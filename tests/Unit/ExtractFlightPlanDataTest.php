@@ -236,7 +236,7 @@ class ExtractFlightPlanDataTest extends TestCase
         $textExtractor = new FlightPlanTextExtractor(
             new Parser,
             app(Repository::class),
-            new PdfImagePageTextExtractor,
+            app(PdfImagePageTextExtractor::class),
         );
         $extractor = new ExtractFlightPlanData(
             $textExtractor,

@@ -105,16 +105,15 @@ class FlightPlanTextExtractor
     private function readPages(array $pages, string $filePath, ?Closure $onProgress): string
     {
         $pageTexts = [];
-        $ocrTexts = [];
+        $ocrPageIndexes = [];
         $pageCount = count($pages);
-        $previousPageUsedOcr = false;
 
         foreach ($pages as $pageIndex => $page) {
             $pageNumber = $pageIndex + 1;
             $pageTextStartedAt = microtime(true);
             $ocrRequired = null;
 
-            if ($pageNumber === 1 || $pageNumber % 10 === 0 || $pageNumber === $pageCount || $previousPageUsedOcr) {
+            if ($pageNumber === 1 || $pageNumber % 10 === 0 || $pageNumber === $pageCount) {
                 $onProgress?->__invoke("Extracting text — page {$pageNumber} of {$pageCount}…");
             }
 
@@ -130,37 +129,38 @@ class FlightPlanTextExtractor
                 ]);
             }
 
-            $previousPageUsedOcr = $ocrRequired;
-
             if (! $ocrRequired) {
                 $pageTexts[] = trim($pageText);
 
                 continue;
             }
 
-            $ocrStartedAt = microtime(true);
-            $onProgress?->__invoke("Extracting text from images — page {$pageNumber} of {$pageCount}…");
-
-            try {
-                $ocrText = $this->imagePageTextExtractor->extract($filePath, $pageIndex);
-            } finally {
-                $this->recordTiming('Flight plan page OCR', $ocrStartedAt, [
-                    'operation' => 'ocr',
-                    'page_index' => $pageIndex,
-                    'page_number' => $pageNumber,
-                    'ocr_required' => true,
-                ]);
-            }
-
-            if ($ocrText !== '') {
-                $ocrTexts[] = $ocrText;
-            }
+            $ocrPageIndexes[] = $pageIndex;
         }
 
         $text = implode("\n\n", $pageTexts);
 
+        if ($ocrPageIndexes === []) {
+            return $text;
+        }
+
+        $ocrPageCount = count($ocrPageIndexes);
+        $ocrStartedAt = microtime(true);
+        $onProgress?->__invoke('Extracting text from images — '.$ocrPageCount.' '.Str::plural('page', $ocrPageCount).'…');
+
+        try {
+            $ocrTexts = $this->imagePageTextExtractor->extractPages($filePath, $ocrPageIndexes);
+        } finally {
+            $this->recordTiming('Flight plan OCR', $ocrStartedAt, [
+                'operation' => 'ocr',
+                'page_count' => $ocrPageCount,
+            ]);
+        }
+
         foreach ($ocrTexts as $ocrText) {
-            $text .= "\n".$ocrText;
+            if ($ocrText !== '') {
+                $text .= "\n".$ocrText;
+            }
         }
 
         return $text;

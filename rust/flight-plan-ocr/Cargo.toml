@@ -1,0 +1,16 @@
+[package]
+name = "flight-plan-ocr"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Spike: render image-only flight plan PDF pages with poppler and OCR them in-process with libtesseract."
+
+[dependencies]
+cairo-rs = "0.22"
+poppler-rs = "0.26"
+serde_json = "1"
+tesseract = "0.15"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
