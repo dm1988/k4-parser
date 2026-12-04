@@ -122,11 +122,11 @@ class CrewBidsTest extends TestCase
             ->assertSet('seat', 'CA')->assertSet('packageId', null)->assertSee('No bid package available yet');
     }
 
-    public function test_bidding_is_the_first_plan_destination_and_admin_panel_stays_in_the_account_menu(): void
+    public function test_bidding_is_current_in_navigation_and_admin_panel_stays_in_the_account_menu(): void
     {
         $this->actingAs(User::factory()->admin()->create())->get(route('crew-bids.index'))->assertOk()
-            ->assertSee('data-section-destinations="plan"', false)
-            ->assertSeeInOrder(['Plan', 'Fly', 'Review', 'Bidding', 'Schedule', 'Admin Panel']);
+            ->assertSee('data-nav-destination="bids" aria-current="page"', false)
+            ->assertSeeInOrder(['id="pilot-account-menu"', route('filament.admin.pages.dashboard')], false);
     }
 
     public function test_flying_and_reserve_choices_share_manual_order_and_survive_reload(): void

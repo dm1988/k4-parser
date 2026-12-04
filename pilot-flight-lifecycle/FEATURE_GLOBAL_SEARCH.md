@@ -1,6 +1,6 @@
 # Global flight search
 
-Give pilots one place to find their flights across **Plan**, **Fly**, and **Review**. A pilot can find a scheduled leg, reopen a saved release, or inspect a confirmed logbook entry using the information they remember. [Pilot navigation](FEATURES_NAVIGATION.md), [Timeline implementation](FEATURES_END_TO_END.md)
+Give pilots one place to find their flights across **Schedule**, **Flight Brief**, and **Logbook**. A pilot can find a scheduled leg, reopen a saved release, or inspect a confirmed logbook entry using the information they remember. [Pilot navigation](FEATURES_NAVIGATION.md), [Timeline implementation](FEATURES_END_TO_END.md)
 
 ## Search experience
 
@@ -23,10 +23,10 @@ To find a particular leg, enter `ANC` as Departure, `YHM` as Destination, and `2
 
 | Workflow | Searchable facts and destination |
 | --- | --- |
-| **Plan → Schedule** | Use the current proposed or accepted scheduled legs. Include flight deadheads and label them. Open the pilot’s timeline leg and show planned dates and times. |
-| **Fly → Dispatch** | Use owner-saved release snapshots and known identifiers. Open the matching saved revision and label its status. If a superseded revision matched a prior tail or route, show that revision as the reason for the match. |
-| **Fly → Logbook** | Use the current confirmed revision of linked and standalone flights, including confirmed LogTen imports. Open the entry with the matched actual or recorded facts. |
-| **Review → Reports / Audits** | Provide links to accessible saved delay reports and audit findings where they are associated with a matching record. Open the report or audit in Review. |
+| **Schedule** | Use the current proposed or accepted scheduled legs. Include flight deadheads and label them. Open the pilot’s timeline leg and show planned dates and times. |
+| **Flight Brief** | Use owner-saved release snapshots and known identifiers. Open the matching saved revision and label its status. If a superseded revision matched a prior tail or route, show that revision as the reason for the match. |
+| **Logbook** | Use the current confirmed revision of linked and standalone flights, including confirmed LogTen imports. Open the entry with the matched actual or recorded facts. |
+| **Delay Reports / future Audits** | Provide links to accessible saved delay reports and audit findings where they are associated with a matching record. Open the report or audit from the matching record. |
 
 Show one result per proven linked leg, with links to the available records. Show independently saved flights or releases as separate results until they are linked. Matching a route, flight number, and date is insufficient to merge two records. Display the matched flight number, route, departure date and its basis, departure time when known, tail when recorded, and source or status. Keep the matched details visible even when the linked leg shows newer facts. Sort exact identifier matches ahead of suggestions, then by the matching date newest first with a stable record-ID tie-breaker.
 

@@ -264,7 +264,7 @@ class LogbookEntryTest extends TestCase
 
         config(['features.pilot_schedule.for_all_users' => true]);
         $this->get(route('logbook.index'))->assertOk();
-        $this->get(route('dashboard'))->assertSee('data-nav-section="fly"', false)->assertSee(route('logbook.index'), false);
+        $this->get(route('dashboard'))->assertSee('href="'.route('logbook.index').'" data-nav-destination="logbook"', false);
     }
 
     public function test_deleting_the_account_removes_releases_logbook_entries_and_imports(): void

@@ -1,6 +1,6 @@
 # Pilot flight lifecycle UI and UX
 
-Keep Plan, Fly, and Review in the existing Crew Compass interface. Phase 1 adds navigation, a schedule timeline, import review, and search. Fly and Review reuse those patterns as their records become available. [Three-phase implementation](FEATURES_IMPLEMENTATION.md), [Navigation](FEATURES_NAVIGATION.md)
+Keep the pilot workspaces in the existing Crew Compass interface. Phase 1 adds navigation, a schedule timeline, import review, and search. Fly and Review reuse those patterns as their records become available. [Three-phase implementation](FEATURES_IMPLEMENTATION.md), [Navigation](FEATURES_NAVIGATION.md)
 
 ## Existing visual language and components
 
@@ -17,7 +17,7 @@ Build with the existing Blade, Livewire, Alpine, and Tailwind patterns. Pass pre
 
 ### Navigation
 
-Keep the existing signed-in header. On desktop, show **Plan**, **Fly**, and **Review** alongside **Search flights**, with the current section’s destinations available below the header. On mobile, show the same sections and permitted destinations in the existing responsive menu. Keep Search reachable directly from the header with an accessible name when only the icon fits. Mark the active page from the named route. Use visible focus and the existing active-link treatment for bookmarked pages and drill-downs. [Navigation layout](../resources/views/layouts/navigation.blade.php), [Destination rules](FEATURES_NAVIGATION.md#navigation-behavior)
+Show **Schedule**, **Flight Brief**, **Logbook**, **Bids**, and **Delay Reports** directly in the signed-in header when accessible. On narrower screens, move the destination links into a compact row beneath the brand, Search, and the user's name. The name and chevron open the menu. Keep Search reachable from the header with an accessible name when only the icon fits. Use the named route to mark the active link on bookmarks and drill-downs. [Navigation layout](../resources/views/layouts/navigation.blade.php), [Destination rules](FEATURES_NAVIGATION.md#navigation-behavior)
 
 ### Bidding to schedule
 
@@ -41,7 +41,7 @@ Keep the bid cards and award view as the starting points. Offer **Add to schedul
 
 Keep the header search compact. Show a short list for a flight number, airport code, or tail, with **See all results** for refinement. On the full page, use labeled Flight number, Departure, Destination, Tail number, and Date filters in a wrapping toolbar on desktop and a disclosure on mobile. Show active filters outside the disclosure and keep **Clear filters** visible when any are active.
 
-Use compact result rows like Delay history. Lead with the matched flight number and route, then show the date basis, tail when known, and the matching source. Open the schedule leg in Phase 1. In later phases, use the same row with links to the matching Dispatch or Logbook record. Preserve search criteria and return position when a pilot comes back. [Existing history rows](../resources/views/flight-release/delay-history.blade.php), [Search behavior and matching](FEATURE_GLOBAL_SEARCH.md)
+Use compact result rows like Delay history. Lead with the matched flight number and route, then show the date basis, tail when known, and the matching source. Open the schedule leg in Phase 1. In later phases, use the same row with links to the matching saved release or Logbook record. Preserve search criteria and return position when a pilot comes back. [Existing history rows](../resources/views/flight-release/delay-history.blade.php), [Search behavior and matching](FEATURE_GLOBAL_SEARCH.md)
 
 ## Fly and Review handoffs
 

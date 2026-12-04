@@ -264,6 +264,16 @@ I'd make page segmentation mode configurable per extraction call.
 
 # Completed Tasks
 
+## [x] Completed: Replace grouped pilot navigation with direct destinations
+
+Outcome (2026-12-03). Schedule, Flight Brief, Logbook, Bids, and Delay Reports have direct links in the signed-in header. On narrow screens, the same links appear in a compact row beneath Search and Account. Theme, profile, bid preferences, pay adjustments, administration, support, and sign-out share the Account menu. The Demo label now appears on Flight Plan Brief. Existing route permissions, saved-release links, delay history, and the legacy extractor fallback continue to work. Updated the lifecycle navigation and UI references. [Pilot navigation](pilot-flight-lifecycle/FEATURES_NAVIGATION.md)
+
+Validation. Sail ran 20 focused PHP tests with 155 assertions and 69 Crew Bids JavaScript tests. Pint, the Vite production build, and one Larastan run passed. A headless Chrome preview of the rendered header verified the destination row, Account disclosure, and Escape focus return at 320, 390, 1024, and 1280 pixels across light and dark. Documentation links and whitespace checks passed.
+
+Commit message `refactor: put pilot destinations directly in the header`
+
+Follow-up. Restored the signed-in user's name and chevron as the menu trigger. The bid seat appears under the name where there is room, and long names truncate in the header with the full name available to assistive technology and inside the menu. Three focused Sail tests and the production build passed. Headless Chrome verified the long-name layout and menu focus at 320, 390, 1024, and 1280 pixels.
+
 ## [x] Completed: Pilot flight lifecycle Phase 2 — Fly
 
 Outcome (2026-12-03). Delivered Phase 2 on `pilot-flight-lifecycle`:

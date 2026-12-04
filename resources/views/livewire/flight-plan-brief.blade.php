@@ -4,7 +4,10 @@
             <header class="flex flex-col items-start justify-between gap-5 border-b border-[#1B365D]/10 bg-[#1B365D] px-4 py-5 text-[#F8F9FA] dark:border-slate-600 dark:bg-[#1B365D] sm:flex-row sm:px-6">
                 <div class="min-w-0">
                     <p class="text-sm font-semibold uppercase tracking-[0.16em] text-[#C5A059]">Flight deck</p>
-                    <h1 class="mt-2 text-3xl font-bold">Flight Plan Brief</h1>
+                    <div class="mt-2 flex flex-wrap items-center gap-2">
+                        <h1 class="text-3xl font-bold">Flight Plan Brief</h1>
+                        <x-demo-badge data-demo-badge />
+                    </div>
                     <p class="mt-3 max-w-2xl text-sm leading-6 text-[#F8F9FA]/80">
                         Your flight release, distilled into the details that matter.
                     </p>

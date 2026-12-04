@@ -1,6 +1,6 @@
 # Pilot flight lifecycle
 
-A pilot can bring a bid line into a personal timeline, reconcile it with a published roster, attach a flight release, and confirm what they flew. Each step supplies different facts about the same flight. The proposed branch is `feature/pilot-flight-lifecycle`. [Plan, Fly, and Review navigation](FEATURES_NAVIGATION.md), [Implementation plan](FEATURES_END_TO_END.md), [Logbook and LogTen Pro import](FEATURE_LOGBOOK.md)
+A pilot can bring a bid line into a personal timeline, reconcile it with a published roster, attach a flight release, and confirm what they flew. Each step supplies different facts about the same flight. The proposed branch is `feature/pilot-flight-lifecycle`. [Pilot navigation](FEATURES_NAVIGATION.md), [Implementation plan](FEATURES_END_TO_END.md), [Logbook and LogTen Pro import](FEATURE_LOGBOOK.md)
 
 ## What pilots see
 

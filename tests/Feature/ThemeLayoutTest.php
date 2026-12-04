@@ -38,7 +38,7 @@ class ThemeLayoutTest extends TestCase
             ->assertSee('value="system"', escape: false);
     }
 
-    public function test_authenticated_layout_renders_theme_controls_for_desktop_and_mobile_navigation(): void
+    public function test_authenticated_layout_renders_one_theme_selector_in_the_shared_account_menu(): void
     {
         $response = $this->actingAs(User::factory()->create())
             ->get(route('dashboard'));
@@ -47,13 +47,14 @@ class ThemeLayoutTest extends TestCase
             ->assertSee('data-theme-initializer', escape: false)
             ->assertSee("localStorage.getItem('theme')", escape: false)
             ->assertSee('data-theme-selector', escape: false)
-            ->assertSee('id="desktop-theme-selector"', escape: false)
-            ->assertSee('id="mobile-theme-selector"', escape: false)
             ->assertSeeInOrder([
+                'id="pilot-account-menu"',
                 'data-theme-menu',
-                'id="desktop-theme-selector"',
+                'id="pilot-theme-selector"',
                 route('profile.edit'),
             ], escape: false);
+
+        $this->assertSame(1, substr_count((string) $response->getContent(), 'data-theme-selector'));
     }
 
     public function test_admin_panel_keeps_filament_dark_mode_enabled(): void

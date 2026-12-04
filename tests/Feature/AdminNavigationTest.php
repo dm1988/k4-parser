@@ -6,7 +6,6 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class AdminNavigationTest extends TestCase
@@ -73,31 +72,19 @@ class AdminNavigationTest extends TestCase
             ->assertDontSee(route('filament.admin.pages.dashboard'), escape: false);
     }
 
-    public function test_verified_demo_users_see_the_badged_dispatch_destination_in_desktop_and_mobile_navigation(): void
+    public function test_verified_demo_users_can_open_the_flight_brief_and_see_its_demo_label(): void
     {
         Config::set('features.flight_release.enabled', true);
         Config::set('features.flight_release.for_all_users', true);
 
-        $response = $this->actingAs(User::factory()->create())
-            ->get(route('dashboard'));
+        $this->actingAs(User::factory()->create())->get(route('dashboard'))->assertOk()
+            ->assertSee('href="'.route('flight-release.index').'" data-nav-destination="flight-brief"', false)
+            ->assertDontSee('data-demo-badge', false);
 
-        $response->assertOk()
-            ->assertSeeText('Dispatch')
-            ->assertDontSeeText('Extract Flight Plan')
-            ->assertSeeText('Demo')
-            ->assertSee('cc-badge inline-flex shrink-0 items-center', escape: false)
-            ->assertSeeInOrder([
-                'data-primary-sections',
-                'data-nav-section="fly"',
-                'data-demo-badge',
-                'id="mobile-navigation"',
-                route('flight-release.index'),
-                'data-demo-badge',
-            ], escape: false);
-
-        $navigation = Str::betweenFirst($response->getContent(), '<nav', '</nav>');
-
-        $this->assertSame(2, preg_match_all('/\sdata-demo-badge[\s=>]/', $navigation));
+        $this->get(route('flight-release.index'))->assertOk()
+            ->assertSeeText('Flight Plan Brief')
+            ->assertSee('data-demo-badge', false)
+            ->assertSeeText('Demo');
     }
 
     public function test_flight_plan_navigation_is_hidden_when_demo_access_is_not_granted(): void
@@ -128,7 +115,6 @@ class AdminNavigationTest extends TestCase
         $response->assertOk()
             ->assertSee('https://buymeacoffee.com/crewcompass', escape: false)
             ->assertSee('rel="noopener noreferrer"', escape: false)
-            ->assertSee('dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300', escape: false)
             ->assertSee('action="'.route('logout').'"', escape: false)
             ->assertDontSee('cdnjs.buymeacoffee.com', escape: false)
             ->assertDontSee('onclick=', escape: false);
