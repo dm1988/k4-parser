@@ -17,4 +17,7 @@ return [
         'enabled' => env('FEATURES_PILOT_SCHEDULE_ENABLED', true),
         'for_all_users' => env('FEATURES_PILOT_SCHEDULE_FOR_ALL_USERS', false),
     ],
+    'pilot_logbook' => [
+        'enabled' => env('FEATURES_PILOT_LOGBOOK_ENABLED', true),
+    ],
 ];

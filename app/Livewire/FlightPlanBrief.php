@@ -4,9 +4,11 @@ namespace App\Livewire;
 
 use App\Actions\FlightPlan\BuildFlightPlanPageData;
 use App\Actions\FlightPlan\HandleFlightPlanExtraction;
+use App\Actions\FlightPlan\SaveReleaseToTimeline;
 use App\Actions\ShouldPromptForCoffee;
 use App\Enums\FlightPlanTask;
 use App\Exceptions\FlightRouteNotFoundException;
+use App\Models\FlightReleaseRevision;
 use App\Models\User;
 use App\Services\Infrastructure\FlightPlanResultStore;
 use App\Validation\FlightPlanValidationRules;
@@ -16,6 +18,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
@@ -51,6 +54,9 @@ class FlightPlanBrief extends Component
     #[Locked]
     public bool $usesTaskRoutes = false;
 
+    /** Shown on the render that follows a save; kept out of the Livewire snapshot. */
+    protected ?string $savedReleaseMessage = null;
+
     protected HandleFlightPlanExtraction $handleFlightPlanExtraction;
 
     protected ShouldPromptForCoffee $shouldPromptForCoffee;
@@ -60,6 +66,8 @@ class FlightPlanBrief extends Component
     protected BuildFlightPlanPageData $buildFlightPlanPageData;
 
     protected FlightReleasePageViewModelFactory $flightReleasePageViewModelFactory;
+
+    protected SaveReleaseToTimeline $saveReleaseToTimeline;
 
     /** @param array<int, array{name: string, size: int, type: string}> $fileInfo */
     #[Renderless]
@@ -120,12 +128,14 @@ class FlightPlanBrief extends Component
         FlightPlanResultStore $flightPlanResultStore,
         BuildFlightPlanPageData $buildFlightPlanPageData,
         FlightReleasePageViewModelFactory $flightReleasePageViewModelFactory,
+        SaveReleaseToTimeline $saveReleaseToTimeline,
     ): void {
         $this->handleFlightPlanExtraction = $handleFlightPlanExtraction;
         $this->shouldPromptForCoffee = $shouldPromptForCoffee;
         $this->flightPlanResultStore = $flightPlanResultStore;
         $this->buildFlightPlanPageData = $buildFlightPlanPageData;
         $this->flightReleasePageViewModelFactory = $flightReleasePageViewModelFactory;
+        $this->saveReleaseToTimeline = $saveReleaseToTimeline;
     }
 
     public function mount(?string $task = null, bool $usesTaskRoutes = false): void
@@ -203,6 +213,7 @@ class FlightPlanBrief extends Component
             $flightPlan = $this->handleFlightPlanExtraction->handle($user, $uploadedFile, $this->streamProgress(...));
             $this->streamProgress('Saving your brief…');
             $this->flightPlanKey = $this->flightPlanResultStore->save($user, $flightPlan);
+            $this->savedReleaseMessage = null;
             $this->dispatch('offline-fuel-release-changed', ownerId: (string) $user->getKey(), flightPlanKey: $this->flightPlanKey);
             $this->activeTask = FlightPlanTask::Overview->value;
             $this->extractionJustCompleted = true;
@@ -266,6 +277,30 @@ class FlightPlanBrief extends Component
         }
     }
 
+    /**
+     * Saves a copy of the active brief to the timeline. A failure leaves the brief workspace
+     * unchanged and usable.
+     */
+    public function saveToTimeline(): void
+    {
+        $user = $this->authorizedUser();
+        Gate::authorize('save-flight-releases');
+        $this->resetErrorBag('saveToTimeline');
+
+        if ($this->flightPlanKey === null) {
+            return;
+        }
+
+        try {
+            $this->savedReleaseMessage = $this->saveReleaseToTimeline->handle($user, $this->flightPlanKey)->message();
+        } catch (ValidationException $exception) {
+            $this->addError('saveToTimeline', (string) $exception->validator->errors()->first());
+        } catch (Throwable $throwable) {
+            report(new RuntimeException('Saving a release to the timeline failed.', previous: $throwable));
+            $this->addError('saveToTimeline', 'We could not save this release. Your brief is unchanged. Please try again.');
+        }
+    }
+
     public function selectTask(string $task): void
     {
         $this->authorizedUser();
@@ -289,7 +324,17 @@ class FlightPlanBrief extends Component
         $viewModel = $this->currentViewModel();
         $user = auth()->user();
 
+        $canSaveToTimeline = $user instanceof User && $this->canAccessFlightRelease($user) && $user->canSaveFlightReleases();
+        $savedRelease = $canSaveToTimeline && $this->flightPlanKey !== null
+            ? $user->flightReleaseRevisions()->with('leg')->where('source_flight_plan_key', $this->flightPlanKey)->latest('id')->first()
+            : null;
+
         return view('livewire.flight-plan-brief', [
+            'canSaveToTimeline' => $canSaveToTimeline,
+            'hasSavedReleases' => $canSaveToTimeline && $user->flightReleaseRevisions()->exists(),
+            'savedRelease' => $savedRelease,
+            'savedReleaseMessage' => $this->savedReleaseMessage,
+            'logFlightUrl' => $this->logFlightUrl($user, $savedRelease),
             'activeTaskCase' => FlightPlanTask::from($this->activeTask),
             'model' => $viewModel,
             'isResultsView' => $viewModel->hasFlightPlan(),
@@ -301,6 +346,15 @@ class FlightPlanBrief extends Component
                 : route('flight-release.fuel-score', ['flightPlanKey' => $this->flightPlanKey]),
             'bugReportAddress' => (string) config('mail.admin_address', ''),
         ]);
+    }
+
+    private function logFlightUrl(mixed $user, ?FlightReleaseRevision $savedRelease): ?string
+    {
+        if (! $user instanceof User || $savedRelease?->leg === null || ! $user->canUsePilotLogbook()) {
+            return null;
+        }
+
+        return route('logbook.entries.create', ['leg' => $savedRelease->leg->public_id]);
     }
 
     private function currentViewModel(): FlightReleasePageViewModel
@@ -333,6 +387,7 @@ class FlightPlanBrief extends Component
         }
 
         $this->reset(['flightRelease', 'flightPlanKey', 'activeTask', 'extractionJustCompleted']);
+        $this->savedReleaseMessage = null;
         $this->resetValidation();
         $this->dispatch('offline-fuel-release-changed', ownerId: (string) $user->getKey(), flightPlanKey: null);
     }

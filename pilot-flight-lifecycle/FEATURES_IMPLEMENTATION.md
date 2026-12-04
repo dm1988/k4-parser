@@ -41,15 +41,69 @@ Delivered on the `pilot-flight-lifecycle` branch, not `feature/pilot-flight-life
 
 Pilots can reopen the release they saved and confirm what they flew from Dispatch, a manual entry, or a LogTen Pro import. The Phase 1 leg identifier ties together records when the match is established.
 
-1. Add an explicit **Save to timeline** action to Flight Plan Brief. Store distinct owner-scoped release revisions, preserve their dispatch evidence, and link to a leg when identity is known. Hold ambiguous or unmatched releases for review. Keep the current clear and replace behavior for the active brief, and give saved timeline copies their own deletion action. Preserve existing delay reports and link them only when ownership and identity are established.
-2. Add Logbook drafts, confirmations, and amendments. Open the linked draft from Dispatch and allow standalone entries. Capture actual OUT, OFF, ON, and IN where known, and preserve independently reported durations, role, and landing counts. Provide reviewed **LogTen Pro Export Flights (Tab)** imports and a confirmed-entry CSV download.
-3. Expand **Search flights** to saved release revisions and confirmed flight entries. Show the details that matched on the schedule, release, or logbook and link to the authorized source. Keep unresolved observations available in their source workflows. [Release and logbook model](FEATURES_END_TO_END.md#storage-and-ownership), [Logbook and LogTen Pro](FEATURE_LOGBOOK.md), [Global search](FEATURE_GLOBAL_SEARCH.md)
+1. [x] Add an explicit **Save to timeline** action to Flight Plan Brief. Store distinct owner-scoped release revisions, preserve their dispatch evidence, and link to a leg when identity is known. Hold ambiguous or unmatched releases for review. Keep the current clear and replace behavior for the active brief, and give saved timeline copies their own deletion action. Preserve existing delay reports and link them only when ownership and identity are established.
+   - Outcome: **Save to timeline** stores an encrypted copy of the brief as a release revision, identified by a keyed fingerprint. Saving the same release again changes nothing and reports that it is already saved. A release links to a leg only when the flight number, carrier alias, suffix, and direction between equivalent airports match within one service day, and the scheduled departure is within six hours of the ETD. Other releases wait in Needs review or Unmatched. A leg has at most one selected release. A newer release replaces it only when the evidence orders the two: a higher recall number for the same trip, or the not-preliminary copy of a preliminary release. Releases that cannot be ordered stay saved without replacing the selection. **Saved releases** (`/flight-plan-brief/saved`) lets a pilot link, select, unlink, delete, or reopen a release. It also lists delay reports that match the pilot's own flight. Clearing or replacing the active brief does not touch saved releases. A failed save leaves the brief as it was. Access is gated by `save-flight-releases`, which requires both Flight Release and Pilot Schedule access.
+2. [x] Add Logbook drafts, confirmations, and amendments. Open the linked draft from Dispatch and allow standalone entries. Capture actual OUT, OFF, ON, and IN where known, and preserve independently reported durations, role, and landing counts. Provide reviewed **LogTen Pro Export Flights (Tab)** imports and a confirmed-entry CSV download.
+   - Outcome: **Fly → Logbook** lists confirmed entries with filters and keeps flight, simulator, and non-flying totals separate. An entry starts as a draft and can be standalone or opened from a leg. Entries opened from a leg prefill fields from the schedule or the selected release and label where each value came from. These prefilled values are never treated as actual times. Confirming creates an immutable revision. Amending requires a reason and creates a new revision; the previous confirmed revision stays current until the amendment is confirmed. A version check rejects saves from a stale form.
+     - **Times and durations.** OUT, OFF, ON, and IN are entered in UTC and roll past midnight. Durations are stored in whole seconds from H:MM or decimal-hour input. A difference between the reported total and OUT-to-IN is shown, and both values are kept.
+     - **CSV export.** Exports only current confirmed revisions, escapes formulas, and includes remarks only on request.
+     - **LogTen Pro import.** Imports are previewed before anything is written. Every record is classified as new, already imported, changed, possible duplicate, needs review, or invalid. Records with malformed boundaries, duplicate headers, or nonexistent local times block the import or go to review. Applying an import affects only the selected rows. Changes to a confirmed entry become amendment revisions, and the totals before and after are recorded.
+     - **Entry points.** The Dispatch brief and the schedule timeline link to **Log flight** or the existing entry.
+3. [x] Expand **Search flights** to saved release revisions and confirmed flight entries. Show the details that matched on the schedule, release, or logbook and link to the authorized source. Keep unresolved observations available in their source workflows. [Release and logbook model](FEATURES_END_TO_END.md#storage-and-ownership), [Logbook and LogTen Pro](FEATURE_LOGBOOK.md), [Global search](FEATURE_GLOBAL_SEARCH.md)
+   - Outcome: Search covers schedule legs, saved releases, and confirmed logbook entries. All filters must match the same source record. A release or entry linked to a leg appears in that leg's result, which lists every source that matched; unlinked records appear as their own results. A **Source** filter narrows the search to one source. Drafts, other pilots' records, and sources the pilot cannot access are excluded.
 
 **Release checkpoint**
 
-- Repeated uploads, preliminary releases, out-of-order revisions, and changed routes preserve revision history and the chosen release. Clearing or replacing the active brief leaves explicitly saved releases and existing delay reports available. A failed save or link leaves the current workspace usable.
-- A pilot can confirm and amend a linked or standalone entry. Reported durations and confirmed actuals survive schedule and release changes. CSV exports reflect the current confirmed revision. Where totals are shown, flight, simulator, and non-flying totals appear separately.
-- The LogTen import accounts for every row, deduplicates exact and overlapping imports, and exposes changes to confirmed entries for review. Check the private sample locally and use synthetic fixtures in the repository. Verify that linked search results appear once, identify the matching source, and respect ownership and feature permissions.
+- [x] Repeated uploads, preliminary releases, out-of-order revisions, and changed routes preserve revision history and the chosen release. Clearing or replacing the active brief leaves explicitly saved releases and existing delay reports available. A failed save or link leaves the current workspace usable.
+- [x] A pilot can confirm and amend a linked or standalone entry. Reported durations and confirmed actuals survive schedule and release changes. CSV exports reflect the current confirmed revision. Where totals are shown, flight, simulator, and non-flying totals appear separately.
+- [ ] The LogTen import accounts for every row, deduplicates exact and overlapping imports, and exposes changes to confirmed entries for review. Check the private sample locally and use synthetic fixtures in the repository. Verify that linked search results appear once, identify the matching source, and respect ownership and feature permissions.
+  - Status: The synthetic fixtures and search checks pass. The private 1,646-record sample has not been reconciled yet.
+
+**Phase 2 outcome (2026-12-03)**
+
+Delivered on `pilot-flight-lifecycle`. All checks ran through Sail, one file at a time.
+
+- [x] 51 new tests passed:
+  - Saved releases (10):
+    - a release links to its leg and survives clearing the brief;
+    - saving again returns the existing copy, and the database rejects a duplicate;
+    - ambiguous and shifted releases wait in review, and unmatched releases are kept;
+    - recall-number ordering;
+    - deleting a copy, then reopening it with its delay report;
+    - a failed save;
+    - another pilot's releases and legs are off limits, and the cohort gate applies.
+  - Logbook entries (12):
+    - a draft is confirmed with times rolled past midnight;
+    - a reported total that differs from OUT to IN is kept, and invalid times and spans are rejected;
+    - a leg prefills labelled details and is marked flown;
+    - an amendment draft leaves totals and exports on the confirmed revision;
+    - a form from a stale tab is rejected, and discarding a draft works;
+    - flight and simulator totals stay separate;
+    - CSV escaping and the remarks option;
+    - another pilot's entries are off limits, and the feature switch and cohort gate apply;
+    - account deletion.
+  - LogTen import (6):
+    - a preview of a BOM, CRLF, and multiline fixture accounts for every record;
+    - applying selected records reports the totals;
+    - re-uploading reopens the import, and a changed export amends only the selected records;
+    - local times convert, and times at daylight-saving edges go to review;
+    - a record with the wrong field count blocks the import;
+    - unrecognized files are rejected, and imports are private.
+  - Search flights (4): grouping linked sources, the source filter, combined filters on one record, and excluded records.
+  - Unit tests (19 cases): release ordering, including preliminary status, and duration conversion.
+- [x] 318 existing tests passed; one upload test was skipped because its private fixture is not available.
+  - The suites cover navigation, the pilot schedule workflow and access, delay history and delay forms, flight plan upload, task routes, result storage, preliminary releases, profile and account deletion, Crew Bids, model conventions, the flight release controller and status, the Flight Plan Brief Livewire tests, and the 9 earlier Search flights tests.
+  - One regression was fixed: the save-to-timeline message had been stored in the brief's Livewire snapshot, which a privacy test limits to a fixed set of fields. The message now lasts for one request, and the saved-release status still shows on later visits.
+- [x] Pint passed. Larastan passed with zero errors after fixing 19 findings. 16 came from the `casts()` docblock on `LogbookEntryRevision`, which hid the model's casts; it now lists every cast with its type, as the other models do. The other 3 were an unneeded nullsafe access, a redundant `array_filter`, and an input guard. The guard is still in place, because the form receives values from the browser.
+- [ ] Reconcile the private LogTen sample (1,646 records) against its preview counts.
+- [ ] Exercise save, link, and import concurrency on MySQL, and check query plans for the release, logbook, and search indexes.
+- [ ] Check Saved releases, Logbook, the entry editor, import review, and search in a browser on desktop and mobile, in light and dark themes, with the keyboard.
+- [ ] Known limits:
+  - Search combines its sources in memory, reading up to 500 records from each.
+  - Release fingerprints change if the application key rotates.
+  - Ambiguous DST times are detected by a heuristic.
+  - The CSV remarks option has no control in the UI yet.
+  - An unmatched release does not create a leg of its own.
 
 ## Phase 3. Review
 

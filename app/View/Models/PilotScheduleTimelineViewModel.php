@@ -15,7 +15,7 @@ use Illuminate\Support\Collection;
  * the stable public ID as tie-breaker. Each entry shows its status, its source, and how
  * the current plan differs from the original bid or award baseline.
  *
- * @phpstan-type Entry array{id: string, anchor: string, kind: string, time: string, title: string, subtitle: ?string, status: string, statusClasses: string, source: string, badges: list<string>, baseline: ?string, cancelled: bool, downloadHref: string}
+ * @phpstan-type Entry array{id: string, anchor: string, kind: string, time: string, title: string, subtitle: ?string, status: string, statusClasses: string, source: string, badges: list<string>, baseline: ?string, cancelled: bool, downloadHref: string, links: list<array{label: string, href: string}>}
  */
 final readonly class PilotScheduleTimelineViewModel
 {
@@ -34,10 +34,10 @@ final readonly class PilotScheduleTimelineViewModel
      * @param  Collection<int, PilotFlightLeg>  $legs
      * @param  Collection<int, ScheduleActivity>  $activities
      */
-    public static function build(CarbonImmutable $month, Collection $legs, Collection $activities): self
+    public static function build(CarbonImmutable $month, Collection $legs, Collection $activities, bool $canLog = false, bool $canOpenReleases = false): self
     {
         $entries = [
-            ...$legs->map(fn (PilotFlightLeg $leg): array => ['sort' => [$leg->scheduled_departure_at->getTimestamp(), $leg->public_id], 'date' => $leg->service_date->toDateString(), 'entry' => self::legEntry($leg)])->all(),
+            ...$legs->map(fn (PilotFlightLeg $leg): array => ['sort' => [$leg->scheduled_departure_at->getTimestamp(), $leg->public_id], 'date' => $leg->service_date->toDateString(), 'entry' => self::legEntry($leg, $canLog, $canOpenReleases)])->all(),
             ...$activities->map(fn (ScheduleActivity $activity): array => ['sort' => [($activity->starts_at ?? $activity->service_date->startOfDay())->getTimestamp(), $activity->public_id], 'date' => $activity->service_date->toDateString(), 'entry' => self::activityEntry($activity)])->all(),
         ];
         usort($entries, static fn (array $left, array $right): int => $left['sort'] <=> $right['sort']);
@@ -62,8 +62,12 @@ final readonly class PilotScheduleTimelineViewModel
     /**
      * @return Entry
      */
-    private static function legEntry(PilotFlightLeg $leg): array
+    private static function legEntry(PilotFlightLeg $leg, bool $canLog, bool $canOpenReleases): array
     {
+        $entry = $canLog && $leg->relationLoaded('logbookEntry') ? $leg->logbookEntry : null;
+        $release = $canOpenReleases && $leg->relationLoaded('selectedRelease') ? $leg->selectedRelease : null;
+        $flown = $entry?->isConfirmed() === true && $leg->participation === FlightParticipation::Operating;
+
         $baseline = $leg->baselineObservation === null ? null : ScheduleObservationData::fromArray($leg->baselineObservation->occurrence_key, $leg->baselineObservation->payload);
         $baselineNote = null;
 
@@ -85,10 +89,17 @@ final readonly class PilotScheduleTimelineViewModel
             'badges' => array_values(array_filter([
                 $leg->participation === FlightParticipation::Operating ? null : $leg->participation->label(),
                 $leg->tail_number === null ? null : 'Tail '.$leg->tail_number,
+                $flown ? 'Flown' : null,
             ])),
             'baseline' => $baselineNote,
             'cancelled' => $leg->disposition === ScheduleDisposition::Cancelled,
             'downloadHref' => route('schedule.calendar.event', ['eventId' => $leg->public_id]),
+            'links' => array_values(array_filter([
+                $release === null ? null : ['label' => 'Release'.($release->recall_number === null ? '' : ' · recall '.$release->recall_number), 'href' => route('flight-release.saved.index', ['release' => $release->public_id])],
+                ! $canLog ? null : ($entry === null
+                    ? ['label' => 'Log flight', 'href' => route('logbook.entries.create', ['leg' => $leg->public_id])]
+                    : ['label' => 'Logbook · '.$entry->statusLabel(), 'href' => route('logbook.entries.show', $entry->public_id)]),
+            ])),
         ];
     }
 
@@ -115,6 +126,7 @@ final readonly class PilotScheduleTimelineViewModel
             'baseline' => null,
             'cancelled' => $activity->disposition === ScheduleDisposition::Cancelled,
             'downloadHref' => route('schedule.calendar.event', ['eventId' => $activity->public_id]),
+            'links' => [],
         ];
     }
 }

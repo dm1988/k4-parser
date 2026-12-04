@@ -52,6 +52,10 @@ final readonly class PrimaryNavigation
             $review[] = self::destination('reports', 'Reports', route('flight-delays.index'), $is('flight-delays.*'));
         }
 
+        if ($user->canUsePilotLogbook()) {
+            $fly[] = self::destination('logbook', 'Logbook', route('logbook.index'), $is('logbook.*'));
+        }
+
         $sections = array_values(array_filter([
             self::section('plan', 'Plan', $plan, default: 'schedule'),
             self::section('fly', 'Fly', $fly, default: 'dispatch'),

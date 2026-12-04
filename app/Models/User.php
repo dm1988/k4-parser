@@ -141,6 +141,24 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
         return $this->hasMany(ScheduleImport::class);
     }
 
+    /** @return HasMany<FlightReleaseRevision, $this> */
+    public function flightReleaseRevisions(): HasMany
+    {
+        return $this->hasMany(FlightReleaseRevision::class);
+    }
+
+    /** @return HasMany<LogbookEntry, $this> */
+    public function logbookEntries(): HasMany
+    {
+        return $this->hasMany(LogbookEntry::class);
+    }
+
+    /** @return HasMany<LogbookImport, $this> */
+    public function logbookImports(): HasMany
+    {
+        return $this->hasMany(LogbookImport::class);
+    }
+
     public function canUseCrewBids(): bool
     {
         return $this->is_active
@@ -187,6 +205,24 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
             enabled: (bool) config('features.pilot_schedule.enabled', true),
             forAllUsers: (bool) config('features.pilot_schedule.for_all_users', false),
         );
+    }
+
+    /**
+     * Saving a release to the timeline needs both the brief workspace and the persistent
+     * schedule it links into.
+     */
+    public function canSaveFlightReleases(): bool
+    {
+        return $this->canUseFlightRelease() && $this->canUsePilotSchedule();
+    }
+
+    /**
+     * The logbook follows the pilot schedule cohort and has its own switch, so it can be
+     * withdrawn without affecting Plan.
+     */
+    public function canUsePilotLogbook(): bool
+    {
+        return (bool) config('features.pilot_logbook.enabled', true) && $this->canUsePilotSchedule();
     }
 
     public function canExportScheduleExtractorDuty(): bool

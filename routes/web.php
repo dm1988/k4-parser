@@ -10,6 +10,7 @@ use App\Http\Controllers\ExtractController;
 use App\Http\Controllers\FlightDelayController;
 use App\Http\Controllers\FlightReleaseController;
 use App\Http\Controllers\FlightSearchController;
+use App\Http\Controllers\LogbookExportController;
 use App\Http\Controllers\OfflineFuelScoreController;
 use App\Http\Controllers\PilotScheduleCalendarController;
 use App\Http\Controllers\ProfileController;
@@ -18,7 +19,12 @@ use App\Http\Controllers\WelcomeController;
 use App\Http\Middleware\UseSavedCrewBidCredentials;
 use App\Livewire\CrewBids;
 use App\Livewire\FlightPlanBrief;
+use App\Livewire\Logbook;
+use App\Livewire\LogbookEntryEditor;
+use App\Livewire\LogbookImportReview;
+use App\Livewire\LogbookImportUpload;
 use App\Livewire\PilotSchedule;
+use App\Livewire\SavedFlightReleases;
 use App\Livewire\ScheduleImportReview;
 use Illuminate\Support\Facades\Route;
 
@@ -92,6 +98,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/flights/search', FlightSearchController::class)
             ->middleware('throttle:60,1')
             ->name('flights.search');
+
+        Route::middleware(['feature:pilot_logbook', 'can:use-pilot-logbook'])->prefix('logbook')->name('logbook.')->group(function () {
+            Route::livewire('/', Logbook::class)->name('index');
+            Route::livewire('/entries/new', LogbookEntryEditor::class)->name('entries.create');
+            Route::livewire('/entries/{entry}', LogbookEntryEditor::class)->whereUlid('entry')->name('entries.show');
+            Route::get('/export', LogbookExportController::class)->middleware('throttle:30,1')->name('export');
+            Route::livewire('/imports/new', LogbookImportUpload::class)->name('imports.create');
+            Route::livewire('/imports/{import}', LogbookImportReview::class)->whereUlid('import')->name('imports.show');
+        });
     });
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -120,6 +135,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->name('flight-delays.show');
         Route::livewire('/flight-plan-brief', FlightPlanBrief::class)
             ->name('flight-release.index');
+        Route::livewire('/flight-plan-brief/saved', SavedFlightReleases::class)
+            ->middleware(['feature:pilot_schedule', 'can:save-flight-releases'])
+            ->name('flight-release.saved.index');
         Route::get('/flight-plan-brief/fuel-score/{flightPlanKey}', OfflineFuelScoreController::class)
             ->whereUlid('flightPlanKey')
             ->name('flight-release.fuel-score');

@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * One pilot's flight assignment. The public ID and calendar UID are assigned once and
@@ -93,6 +94,18 @@ class PilotFlightLeg extends Model
     public function currentObservation(): BelongsTo
     {
         return $this->belongsTo(ScheduleObservation::class, 'current_observation_id');
+    }
+
+    /** @return HasOne<LogbookEntry, $this> */
+    public function logbookEntry(): HasOne
+    {
+        return $this->hasOne(LogbookEntry::class);
+    }
+
+    /** @return HasOne<FlightReleaseRevision, $this> */
+    public function selectedRelease(): HasOne
+    {
+        return $this->hasOne(FlightReleaseRevision::class, 'selected_for_leg_id');
     }
 
     #[Scope]

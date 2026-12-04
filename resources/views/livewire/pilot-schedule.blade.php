@@ -77,6 +77,13 @@
                                 {{ implode(' · ', array_filter([$entry['subtitle'], ...$entry['badges'], $entry['source']])) }}
                             </span>
                             @if ($entry['baseline'])<span class="block text-xs text-[#4A5568] dark:text-slate-400">{{ $entry['baseline'] }}</span>@endif
+                            @if ($entry['links'] !== [])
+                                <span class="mt-1 flex flex-wrap gap-3 text-xs">
+                                    @foreach ($entry['links'] as $link)
+                                        <a href="{{ $link['href'] }}" wire:navigate class="font-semibold text-[#1B365D] underline decoration-[#C5A059] underline-offset-2 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200">{{ $link['label'] }}</a>
+                                    @endforeach
+                                </span>
+                            @endif
                         </span>
                         <span class="flex items-center gap-2 sm:justify-end">
                             <span class="rounded-full px-2 py-0.5 text-xs {{ $entry['statusClasses'] }}">{{ $entry['status'] }}</span>

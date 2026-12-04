@@ -73,14 +73,14 @@ class PilotSchedule extends Component
         $user = $this->authorizedUser();
         $month = $this->monthStart();
         $range = [$month, $month->endOfMonth()->startOfDay()];
-        $legs = $user->pilotFlightLegs()->with(['trip', 'baselineObservation'])->whereBetween('service_date', $range)
+        $legs = $user->pilotFlightLegs()->with(['trip', 'baselineObservation', 'logbookEntry', 'selectedRelease'])->whereBetween('service_date', $range)
             ->orderBy('scheduled_departure_at')->orderBy('public_id')->get();
         $activities = $user->scheduleActivities()->with('trip')->whereBetween('service_date', $range)
             ->orderBy('service_date')->orderBy('public_id')->get();
         $pendingQuery = ScheduleObservation::query()->ownedBy($user)->pendingReview();
 
         return view('livewire.pilot-schedule', [
-            'timeline' => PilotScheduleTimelineViewModel::build($month, $legs, $activities),
+            'timeline' => PilotScheduleTimelineViewModel::build($month, $legs, $activities, canLog: $user->canUsePilotLogbook(), canOpenReleases: $user->canSaveFlightReleases()),
             'pendingCount' => (clone $pendingQuery)->count(),
             'pending' => $pendingQuery->with('import')->orderBy('id')->limit(self::PENDING_LIMIT)->get()
                 ->map(fn (ScheduleObservation $observation): array => $this->pendingItem($user, $observation))->all(),

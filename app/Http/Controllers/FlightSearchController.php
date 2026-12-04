@@ -16,12 +16,16 @@ class FlightSearchController extends Controller
         abort_unless($user instanceof User, 403);
         /** @var array<string, ?string> $criteria */
         $criteria = $request->safe()->only(SearchPilotFlights::FILTERS);
-        $results = $search->hasCriteria($criteria) ? $search->handle($user, $criteria) : null;
+        $sources = $search->sources($user);
+        $source = in_array($request->validated('source'), $sources, true) ? (string) $request->validated('source') : null;
+        $results = $search->hasCriteria($criteria) ? $search->handle($user, $criteria, $source) : null;
 
         return view('schedule.search', [
             'criteria' => $criteria,
+            'source' => $source,
+            'sources' => $sources,
             'results' => $results,
-            'rows' => $results === null ? [] : FlightSearchResultViewModel::collection($results->getCollection()),
+            'rows' => $results === null ? [] : FlightSearchResultViewModel::collection($user, $results->getCollection()),
             'matchedOn' => FlightSearchResultViewModel::matchedOn($criteria),
         ]);
     }

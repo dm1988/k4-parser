@@ -24,6 +24,25 @@ class FlightPlanResultStore
         return $resultKey;
     }
 
+    /**
+     * Makes a saved release the active brief again under its original key, so a delay report
+     * recorded against that brief reattaches. Like saving, it replaces the active brief.
+     *
+     * @param  array<string, mixed>  $flightPlan
+     */
+    public function restore(User $user, string $resultKey, array $flightPlan): string
+    {
+        FlightPlanResult::query()->updateOrCreate(
+            ['user_id' => $user->getKey()],
+            [
+                'result_key' => $resultKey,
+                'payload' => $flightPlan,
+            ],
+        );
+
+        return $resultKey;
+    }
+
     /** @return array<string, mixed>|null */
     public function get(User $user, string $resultKey): ?array
     {

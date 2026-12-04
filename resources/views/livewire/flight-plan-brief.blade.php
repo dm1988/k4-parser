@@ -10,12 +10,32 @@
                     </p>
                 </div>
 
-                @if ($hasDelayHistory)
-                    <a href="{{ route('flight-delays.index') }}" wire:navigate class="rounded-md px-3 py-2 text-sm font-semibold text-[#F8F9FA] underline decoration-[#C5A059] underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C5A059]">Delay history</a>
+                @if ($hasDelayHistory || $hasSavedReleases)
+                    <div class="flex flex-wrap items-center gap-1">
+                        @if ($hasSavedReleases)
+                            <a href="{{ route('flight-release.saved.index') }}" wire:navigate class="rounded-md px-3 py-2 text-sm font-semibold text-[#F8F9FA] underline decoration-[#C5A059] underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C5A059]">Saved releases</a>
+                        @endif
+                        @if ($hasDelayHistory)
+                            <a href="{{ route('flight-delays.index') }}" wire:navigate class="rounded-md px-3 py-2 text-sm font-semibold text-[#F8F9FA] underline decoration-[#C5A059] underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C5A059]">Delay history</a>
+                        @endif
+                    </div>
                 @endif
 
                 @if ($isResultsView)
                     <div class="flex w-full flex-col gap-2 sm:w-auto sm:shrink-0" role="group" aria-label="Flight plan actions">
+                        @if ($canSaveToTimeline && $savedRelease === null)
+                            <button
+                                type="button"
+                                wire:click="saveToTimeline"
+                                wire:loading.attr="disabled"
+                                data-save-to-timeline
+                                class="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-[#C5A059] px-3 py-2 text-sm font-semibold text-[#0B0E14] transition hover:bg-[#d4b273] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F8F9FA] disabled:cursor-wait disabled:opacity-60"
+                            >
+                                <x-heroicon-o-bookmark class="h-4 w-4 shrink-0" aria-hidden="true" />
+                                <span wire:loading.remove wire:target="saveToTimeline">Save to timeline</span>
+                                <span wire:loading wire:target="saveToTimeline" role="status">Saving…</span>
+                            </button>
+                        @endif
                         <button
                             type="button"
                             wire:click="extractAnotherFlightPlan"
@@ -112,6 +132,32 @@
         </div>
     @else
         <section wire:key="flight-plan-brief-results" class="flex flex-col gap-6">
+            @if ($canSaveToTimeline && ($savedRelease !== null || $savedReleaseMessage !== null || $errors->has('saveToTimeline')))
+                <div data-saved-release-status class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#1B365D]/15 bg-[#F8F9FA] px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-800/60" aria-live="polite">
+                    <div class="min-w-0">
+                        @if ($savedReleaseMessage)
+                            <p class="text-[#0B0E14] dark:text-slate-100" role="status">{{ $savedReleaseMessage }}</p>
+                        @elseif ($savedRelease)
+                            <p class="text-[#0B0E14] dark:text-slate-100">
+                                <span class="font-mono font-semibold">{{ $savedRelease->displayDesignator() }} {{ $savedRelease->routeLabel() }}</span>
+                                · Saved to timeline · {{ $savedRelease->link_status->label() }}@if ($savedRelease->leg) to {{ $savedRelease->leg->displayDesignator() }} {{ $savedRelease->leg->service_date->format('M j') }}@endif
+                                @if ($savedRelease->isSelected()) · Selected release @endif
+                            </p>
+                        @endif
+                        <x-input-error :messages="$errors->get('saveToTimeline')" class="mt-1" />
+                    </div>
+                    @if ($savedRelease)
+                        <div class="flex flex-wrap items-center gap-3">
+                            <a href="{{ route('flight-release.saved.index') }}#release-{{ $savedRelease->public_id }}" wire:navigate class="font-semibold text-[#1B365D] underline decoration-[#C5A059] underline-offset-4 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-100">Saved releases</a>
+                            @if ($logFlightUrl)
+                                <a href="{{ $logFlightUrl }}" wire:navigate data-log-flight class="inline-flex min-h-10 items-center gap-2 rounded-md bg-[#1B365D] px-3 font-semibold text-white focus-visible:ring-2 focus-visible:ring-[#C5A059]">
+                                    <x-heroicon-o-pencil-square class="h-4 w-4" aria-hidden="true" />Log flight
+                                </a>
+                            @endif
+                        </div>
+                    @endif
+                </div>
+            @endif
             <x-flight-release.workspace
                 :tasks="$tasks"
                 :active-task="$activeTaskCase"

@@ -264,6 +264,21 @@ I'd make page segmentation mode configurable per extraction call.
 
 # Completed Tasks
 
+## [x] Completed: Pilot flight lifecycle Phase 2 — Fly
+
+Outcome (2026-12-03). Delivered Phase 2 on `pilot-flight-lifecycle`:
+- **Save to timeline** stores release revisions that link to a leg only on an established match and keep the selected release.
+- **Saved releases** lets a pilot review, delete, and reopen releases, with delay report links.
+- **Fly → Logbook** adds drafts, immutable confirmed revisions, amendments with a reason, OOOI times, separate totals, and CSV export.
+- A reviewed LogTen Pro tab import.
+- **Search flights** now covers releases and confirmed logbook entries.
+
+The step-by-step outcomes, validation, and open items are recorded in [FEATURES_IMPLEMENTATION.md](pilot-flight-lifecycle/FEATURES_IMPLEMENTATION.md#phase-2-fly).
+
+Validation. Through Sail, 51 new tests and 318 related existing tests passed. One existing upload test was skipped because its private fixture is not available. A regression in the brief's Livewire snapshot was fixed. Pint passed. Larastan reported zero errors after fixing 19 findings. Remaining gaps: reconciling the private LogTen sample, MySQL concurrency and query plans, and a browser check across viewports and themes.
+
+Commit message `feat: save releases to the timeline, add the pilot logbook with LogTen import, and search releases and logbook entries`
+
 ## [x] Completed: Pilot flight lifecycle Phase 1 — Plan
 
 Outcome (2026-12-03). Delivered the Phase 1 release checkpoint on `pilot-flight-lifecycle`: Plan, Fly, and Review navigation, the persistent pilot-owned schedule with reconciliation review, private schedule ICS downloads with stable event UIDs, and Search flights. Existing award and extractor exports are unchanged. The step-by-step outcomes, validation, and open items are recorded in [FEATURES_IMPLEMENTATION.md](pilot-flight-lifecycle/FEATURES_IMPLEMENTATION.md#phase-1-plan).

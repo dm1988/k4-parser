@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\DTOs\AirportData;
 use App\DTOs\AirportResolution;
 use App\Models\Airline;
+use App\Models\FlightReleaseRevision;
+use App\Models\LogbookEntry;
 use App\Models\PilotFlightLeg;
 use App\Models\User;
 use App\Services\Infrastructure\AirportCodeCache;
@@ -96,5 +98,79 @@ class FlightSearchTest extends TestCase
         $this->actingAs(User::factory()->create())->get(route('flights.search'))->assertOk()
             ->assertSee('Enter a flight number, airport, tail number, or date')
             ->assertDontSee('data-search-result=', false);
+    }
+
+    public function test_a_leg_with_its_release_and_logbook_entry_is_one_result_showing_each_matching_source(): void
+    {
+        config(['features.flight_release.for_all_users' => true]);
+        $user = User::factory()->create();
+        $leg = PilotFlightLeg::factory()->for($user)->create(['tail_number' => 'N700CK']);
+        $release = FlightReleaseRevision::factory()->linkedTo($leg)->create(['tail_number' => 'N773CK']);
+        $entry = LogbookEntry::factory()->for($user)->confirmed(['tail_number' => 'N773CK'])->create(['pilot_flight_leg_id' => $leg->id]);
+
+        $response = $this->actingAs($user)->get(route('flights.search', ['tail' => 'N773CK']))->assertOk()
+            ->assertSee('1 saved flight matches')
+            ->assertSee('data-search-result="'.$leg->public_id.'"', false)
+            ->assertSee('data-search-match="dispatch"', false)
+            ->assertSee('data-search-match="logbook"', false)
+            ->assertDontSee('data-search-match="schedule"', false)
+            ->assertSee(route('flight-release.saved.index', ['release' => $release->public_id]), false)
+            ->assertSee(route('logbook.entries.show', $entry->public_id), false);
+
+        $this->assertSame(1, substr_count($response->getContent(), 'data-search-result='));
+    }
+
+    public function test_unlinked_records_are_separate_results_and_the_source_filter_narrows_them(): void
+    {
+        config(['features.flight_release.for_all_users' => true]);
+        $user = User::factory()->create();
+        $leg = PilotFlightLeg::factory()->for($user)->create();
+        $release = FlightReleaseRevision::factory()->for($user)->create();
+        $entry = LogbookEntry::factory()->for($user)->confirmed()->create();
+
+        $this->actingAs($user)->get(route('flights.search', ['flight' => '255']))->assertOk()
+            ->assertSee('3 saved flights match')
+            ->assertSee('data-search-result="'.$leg->public_id.'"', false)
+            ->assertSee('data-search-result="'.$release->public_id.'"', false)
+            ->assertSee('data-search-result="'.$entry->public_id.'"', false);
+
+        $this->get(route('flights.search', ['flight' => '255', 'source' => 'logbook']))->assertOk()
+            ->assertSee('1 saved flight matches')
+            ->assertSee('data-search-result="'.$entry->public_id.'"', false)
+            ->assertDontSee('data-search-result="'.$release->public_id.'"', false);
+    }
+
+    public function test_combined_filters_must_match_the_same_source_record(): void
+    {
+        config(['features.flight_release.for_all_users' => true]);
+        $user = User::factory()->create();
+        $leg = PilotFlightLeg::factory()->for($user)->create(['tail_number' => null]);
+        FlightReleaseRevision::factory()->linkedTo($leg)->create(['tail_number' => 'N773CK', 'destination' => 'KORD']);
+        LogbookEntry::factory()->for($user)->confirmed(['tail_number' => 'N774CK', 'destination' => 'YHM'])->create(['pilot_flight_leg_id' => $leg->id]);
+
+        $this->actingAs($user)->get(route('flights.search', ['tail' => 'N773CK', 'to' => 'YHM']))->assertOk()
+            ->assertSee('No saved flights match');
+        $this->get(route('flights.search', ['tail' => 'N774CK', 'to' => 'YHM']))->assertOk()
+            ->assertSee('data-search-result="'.$leg->public_id.'"', false);
+    }
+
+    public function test_drafts_other_pilots_and_disabled_sources_are_not_searchable(): void
+    {
+        $user = User::factory()->create();
+        $draft = LogbookEntry::factory()->for($user)->create(['draft' => ['flight' => 'K4 255']]);
+        $confirmed = LogbookEntry::factory()->for($user)->confirmed()->create();
+        $theirs = LogbookEntry::factory()->confirmed()->create();
+        $theirRelease = FlightReleaseRevision::factory()->create();
+
+        $this->actingAs($user)->get(route('flights.search', ['flight' => '255']))->assertOk()
+            ->assertSee('data-search-result="'.$confirmed->public_id.'"', false)
+            ->assertDontSee($draft->public_id)
+            ->assertDontSee($theirs->public_id)
+            ->assertDontSee($theirRelease->public_id);
+
+        config(['features.pilot_logbook.enabled' => false]);
+        $this->get(route('flights.search', ['flight' => '255']))->assertOk()
+            ->assertDontSee($confirmed->public_id)
+            ->assertDontSee(route('logbook.index'), false);
     }
 }

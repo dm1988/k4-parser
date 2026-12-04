@@ -28,6 +28,7 @@ class SearchFlightsRequest extends FormRequest
             'tail' => ['nullable', 'string', 'regex:/\A[A-Za-z0-9 \-]{2,12}\z/'],
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
+            'source' => ['nullable', 'string', 'in:schedule,dispatch,logbook'],
         ];
     }
 
@@ -64,7 +65,7 @@ class SearchFlightsRequest extends FormRequest
     {
         $this->merge(array_map(
             static fn (mixed $value): mixed => is_string($value) && trim($value) === '' ? null : (is_string($value) ? trim($value) : $value),
-            $this->only(['flight', 'from', 'to', 'tail', 'date_from', 'date_to']),
+            $this->only(['flight', 'from', 'to', 'tail', 'date_from', 'date_to', 'source']),
         ));
     }
 }
