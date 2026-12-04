@@ -5,7 +5,10 @@
             "args": [
                 "artisan",
                 "boost:mcp"
-            ]
+            ],
+            "env": {
+                "DOCKER_HOST": "unix://${HOME}/.colima/default/docker.sock"
+            }
         }
     }
 }
