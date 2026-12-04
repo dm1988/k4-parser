@@ -4,6 +4,8 @@ namespace Tests\Unit;
 
 use App\Exceptions\FlightRouteNotFoundException;
 use App\Services\FlightPlan\Extractor\PdfImagePageTextExtractor;
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Repository;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Tests\TestCase;
@@ -22,28 +24,94 @@ class PdfImagePageTextExtractorTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_it_renders_the_selected_one_based_page_and_reads_its_png(): void
+    public function test_it_renders_each_contiguous_page_run_once_and_returns_text_keyed_by_page_index(): void
     {
         $argumentLog = $this->temporaryFile();
-        $pdftoppm = $this->executable(
-            'printf "%s\n" "$@" > '.escapeshellarg($argumentLog)."\n".
-            'for argument in "$@"; do output="$argument"; done'."\n".
-            'printf png > "$output.png"'."\n",
-        );
-        $tesseract = $this->executable(
-            '[ -f "$1" ] && [ "$2" = stdout ] && [ "$3" = --psm ] && [ "$4" = 6 ] || exit 1'."\n".
-            'printf "  FLIGHT PLAN  \\n"'."\n",
-        );
-        config()->set('services.ocr.pdftoppm_path', $pdftoppm);
-        config()->set('services.ocr.tesseract_path', $tesseract);
+        config()->set('services.ocr.pdftoppm_path', $this->pdftoppm(
+            'printf "%s\n" "$*" >> '.escapeshellarg($argumentLog),
+            'printf "  PAGE %s  \n" "$i"',
+        ));
+        config()->set('services.ocr.tesseract_path', $this->tesseract('text=$(cat "$1")'));
         $before = $this->ocrTemporaryFiles();
 
-        $this->assertSame('FLIGHT PLAN', (new PdfImagePageTextExtractor)->extract('/tmp/release.pdf', 1));
+        $texts = $this->extractor()->extractPages('/tmp/release.pdf', [4, 1, 2]);
 
-        $arguments = file($argumentLog, FILE_IGNORE_NEW_LINES);
-        $this->assertIsArray($arguments);
-        $this->assertSame(['-f', '2', '-l', '2', '-singlefile', '-r', '200', '-png', '/tmp/release.pdf'], array_slice($arguments, 0, 9));
+        $this->assertSame([1 => 'PAGE 2', 2 => 'PAGE 3', 4 => 'PAGE 5'], $texts);
+        $calls = file($argumentLog, FILE_IGNORE_NEW_LINES);
+        $this->assertIsArray($calls);
+        sort($calls);
+        $this->assertCount(2, $calls);
+        $this->assertStringStartsWith('-f 2 -l 3 -r 200 -gray /tmp/release.pdf ', $calls[0]);
+        $this->assertStringStartsWith('-f 5 -l 5 -r 200 -gray /tmp/release.pdf ', $calls[1]);
         $this->assertSame($before, $this->ocrTemporaryFiles());
+    }
+
+    public function test_identical_rendered_pages_are_ocred_once_and_reused_across_documents(): void
+    {
+        $ocrRunLog = $this->temporaryFile();
+        config()->set('services.ocr.pdftoppm_path', $this->pdftoppm('', 'printf "P5\n2 1\n255\nAB"'));
+        config()->set('services.ocr.tesseract_path', $this->tesseract(
+            'printf run >> '.escapeshellarg($ocrRunLog).'; text="HONG KONG AIC"',
+        ));
+        $extractor = $this->extractor();
+
+        $firstRelease = $extractor->extractPages('/tmp/first-release.pdf', [0, 1]);
+        $secondRelease = $extractor->extractPages('/tmp/second-release.pdf', [7]);
+
+        $this->assertSame([0 => 'HONG KONG AIC', 1 => 'HONG KONG AIC'], $firstRelease);
+        $this->assertSame([7 => 'HONG KONG AIC'], $secondRelease);
+        $this->assertSame('run', file_get_contents($ocrRunLog));
+    }
+
+    public function test_upside_down_pages_are_recognized_after_a_half_turn(): void
+    {
+        config()->set('services.ocr.pdftoppm_path', $this->pdftoppm('', 'printf "P5\n2 1\n255\nAB"'));
+        config()->set('services.ocr.tesseract_path', $this->tesseract(
+            'case "$(tail -c 2 "$1")" in BA) text="PAGE 2 OF 2"; confidence=94;; *) text="Z JO Z OBVd"; confidence=31;; esac',
+        ));
+
+        $texts = $this->extractor()->extractPages('/tmp/release.pdf', [0]);
+
+        $this->assertSame([0 => 'PAGE 2 OF 2'], $texts);
+    }
+
+    public function test_low_confidence_pages_keep_upright_text_when_a_half_turn_is_not_more_confident(): void
+    {
+        config()->set('services.ocr.pdftoppm_path', $this->pdftoppm('', 'printf "P5\n2 1\n255\nAB"'));
+        config()->set('services.ocr.tesseract_path', $this->tesseract(
+            'case "$(tail -c 2 "$1")" in BA) text="SIHT"; confidence=20;; *) text="FAINT SCAN"; confidence=45;; esac',
+        ));
+
+        $texts = $this->extractor()->extractPages('/tmp/release.pdf', [0]);
+
+        $this->assertSame([0 => 'FAINT SCAN'], $texts);
+    }
+
+    public function test_failed_ocr_is_logged_and_not_cached(): void
+    {
+        $log = Log::spy();
+        config()->set('services.ocr.pdftoppm_path', $this->pdftoppm('', 'printf "FLIGHT PLAN"'));
+        config()->set('services.ocr.tesseract_path', $this->executable(
+            'printf "PRIVATE RELEASE CONTENT" >&2'."\n".
+            'exit 3',
+        ));
+        $extractor = $this->extractor();
+
+        try {
+            $extractor->extractPages('/tmp/release.pdf', [1]);
+            $this->fail('Expected OCR failure was not thrown.');
+        } catch (FlightRouteNotFoundException $exception) {
+            $this->assertSame('An image-only page in the uploaded PDF could not be read by OCR.', $exception->getMessage());
+        }
+
+        $log->shouldHaveReceived('error')->once()->with('Flight plan image page extraction failed', [
+            'stage' => 'ocr',
+            'page_number' => 2,
+            'error_code' => ProcessFailedException::class,
+            'exit_code' => 3,
+        ]);
+        config()->set('services.ocr.tesseract_path', $this->tesseract('text=$(cat "$1")'));
+        $this->assertSame([1 => 'FLIGHT PLAN'], $extractor->extractPages('/tmp/release.pdf', [1]));
     }
 
     public function test_it_reports_missing_poppler_as_unavailable(): void
@@ -53,23 +121,18 @@ class PdfImagePageTextExtractorTest extends TestCase
         $this->expectException(FlightRouteNotFoundException::class);
         $this->expectExceptionMessage('OCR is unavailable');
 
-        (new PdfImagePageTextExtractor)->extract('/tmp/release.pdf', 0);
+        $this->extractor()->extractPages('/tmp/release.pdf', [0]);
     }
 
     public function test_ocr_uses_one_thread_without_changing_the_parent_process_environment(): void
     {
-        $pdftoppm = $this->executable(
-            'for argument in "$@"; do output="$argument"; done'."\n".
-            'printf png > "$output.png"'."\n",
-        );
-        $tesseract = $this->executable('printf "%s" "$OMP_THREAD_LIMIT"');
-        config()->set('services.ocr.pdftoppm_path', $pdftoppm);
-        config()->set('services.ocr.tesseract_path', $tesseract);
+        config()->set('services.ocr.pdftoppm_path', $this->pdftoppm('', 'printf pgm'));
+        config()->set('services.ocr.tesseract_path', $this->tesseract('text=$OMP_THREAD_LIMIT'));
         $previousLimit = getenv('OMP_THREAD_LIMIT');
         putenv('OMP_THREAD_LIMIT=8');
 
         try {
-            $this->assertSame('1', (new PdfImagePageTextExtractor)->extract('/tmp/release.pdf', 0));
+            $this->assertSame([0 => '1'], $this->extractor()->extractPages('/tmp/release.pdf', [0]));
             $this->assertSame('8', getenv('OMP_THREAD_LIMIT'));
         } finally {
             putenv($previousLimit === false ? 'OMP_THREAD_LIMIT' : 'OMP_THREAD_LIMIT='.$previousLimit);
@@ -84,24 +147,22 @@ class PdfImagePageTextExtractorTest extends TestCase
         $this->expectException(FlightRouteNotFoundException::class);
         $this->expectExceptionMessage('could not be read by OCR');
 
-        (new PdfImagePageTextExtractor)->extract('/tmp/release.pdf', -1);
+        $this->extractor()->extractPages('/tmp/release.pdf', [-1, 0]);
     }
 
-    public function test_it_cleans_up_partial_pngs_after_rendering_fails(): void
+    public function test_it_cleans_up_partial_images_after_rendering_fails(): void
     {
         $log = Log::spy();
-        $pdftoppm = $this->executable(
-            'for argument in "$@"; do output="$argument"; done'."\n".
-            'printf partial > "$output.png"'."\n".
-            'printf "PRIVATE RELEASE CONTENT /private/release.pdf" >&2'."\n".
-            'exit 2'."\n",
-        );
-        config()->set('services.ocr.pdftoppm_path', $pdftoppm);
+        config()->set('services.ocr.pdftoppm_path', $this->pdftoppm(
+            '',
+            'printf partial',
+            'printf "PRIVATE RELEASE CONTENT /private/release.pdf" >&2'."\n".'exit 2',
+        ));
         config()->set('services.ocr.tesseract_path', $this->executable('exit 0'));
         $before = $this->ocrTemporaryFiles();
 
         try {
-            (new PdfImagePageTextExtractor)->extract('/tmp/release.pdf', 0);
+            $this->extractor()->extractPages('/tmp/release.pdf', [0]);
             $this->fail('Expected OCR failure was not thrown.');
         } catch (FlightRouteNotFoundException $exception) {
             $this->assertSame('An image-only page in the uploaded PDF could not be read by OCR.', $exception->getMessage());
@@ -116,20 +177,57 @@ class PdfImagePageTextExtractorTest extends TestCase
         ]);
     }
 
-    public function test_it_fails_when_poppler_does_not_write_a_png(): void
+    public function test_it_fails_when_poppler_does_not_write_an_image_for_a_requested_page(): void
     {
         config()->set('services.ocr.pdftoppm_path', $this->executable('exit 0'));
         config()->set('services.ocr.tesseract_path', $this->executable('exit 0'));
         $before = $this->ocrTemporaryFiles();
 
         try {
-            (new PdfImagePageTextExtractor)->extract('/tmp/release.pdf', 0);
+            $this->extractor()->extractPages('/tmp/release.pdf', [0]);
             $this->fail('Expected OCR failure was not thrown.');
         } catch (FlightRouteNotFoundException $exception) {
             $this->assertSame('An image-only page in the uploaded PDF could not be read by OCR.', $exception->getMessage());
         }
 
         $this->assertSame($before, $this->ocrTemporaryFiles());
+    }
+
+    private function extractor(): PdfImagePageTextExtractor
+    {
+        return new PdfImagePageTextExtractor(new Repository(new ArrayStore));
+    }
+
+    /**
+     * Builds a fake pdftoppm that writes one `{prefix}-{page}.pgm` per page in the `-f`/`-l` range.
+     *
+     * @param  string  $beforeRender  Shell commands run with the original arguments.
+     * @param  string  $writePage  Shell command whose stdout becomes the image for page `$i`.
+     */
+    private function pdftoppm(string $beforeRender, string $writePage, string $afterRender = ''): string
+    {
+        return $this->executable(
+            $beforeRender."\n".
+            'while [ $# -gt 0 ]; do case "$1" in -f) first=$2; shift 2;; -l) last=$2; shift 2;; *) output=$1; shift;; esac; done'."\n".
+            'i=$first; while [ "$i" -le "$last" ]; do '.$writePage.' > "$output-$i.pgm"; i=$((i+1)); done'."\n".
+            $afterRender,
+        );
+    }
+
+    /**
+     * Builds a fake tesseract that writes `{base}.txt` and a one-word `{base}.tsv`, like `tesseract <image> <base> --psm 6 txt tsv`.
+     *
+     * @param  string  $recognize  Shell commands that set `$text` and, optionally, `$confidence` (defaults to 95).
+     */
+    private function tesseract(string $recognize): string
+    {
+        return $this->executable(
+            '[ -f "$1" ] && [ "$3" = --psm ] && [ "$4" = 6 ] && [ "$5" = txt ] && [ "$6" = tsv ] || exit 1'."\n".
+            $recognize."\n".
+            'printf "%s" "$text" > "$2.txt"'."\n".
+            'printf "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n" > "$2.tsv"'."\n".
+            'printf "5\t1\t1\t1\t1\t1\t0\t0\t1\t1\t%s\tword\n" "${confidence:-95}" >> "$2.tsv"',
+        );
     }
 
     private function temporaryFile(): string
@@ -153,6 +251,6 @@ class PdfImagePageTextExtractorTest extends TestCase
     /** @return list<string> */
     private function ocrTemporaryFiles(): array
     {
-        return glob(storage_path('app/flight-plan-ocr-*')) ?: [];
+        return glob(sys_get_temp_dir().'/flight-plan-ocr-*') ?: [];
     }
 }

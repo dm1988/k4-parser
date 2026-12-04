@@ -629,11 +629,13 @@ TEXT;
         ?AirportLookupClient $airportLookupClient = null,
         ?Repository $cache = null,
     ): FlightRouteExtractor {
+        $cache ??= new CacheRepository(new ArrayStore);
+
         return new FlightRouteExtractor(
             new FlightPlanTextExtractor(
                 $parser ?? new Parser,
-                $cache ?? new CacheRepository(new ArrayStore),
-                new PdfImagePageTextExtractor,
+                $cache,
+                new PdfImagePageTextExtractor($cache),
             ),
             $airportLookupClient ?? $this->fakeAirportLookupClient(),
             app(AirportCodeCache::class),
