@@ -264,6 +264,32 @@ I'd make page segmentation mode configurable per extraction call.
 
 # Completed Tasks
 
+## [x] Completed: Plan global flight search
+
+Outcome (2026-12-03). Documented [FEATURE_GLOBAL_SEARCH.md](pilot-flight-lifecycle/FEATURE_GLOBAL_SEARCH.md) with flight number, departure, destination, tail number, and date filters. The plan defines source-specific matches, permission-aware results, linked flight grouping, and a rollout from the durable schedule to saved releases and confirmed logbook entries. Linked the plan from navigation and implementation. Verified local documentation links and whitespace.
+
+Commit message `docs: plan global flight search`
+
+## [x] Completed: Define Plan, Fly, and Review navigation
+
+Outcome (2026-12-03). Documented the proposed pilot navigation in [FEATURES_NAVIGATION.md](pilot-flight-lifecycle/FEATURES_NAVIGATION.md). Plan contains Bidding and Schedule. Fly contains Dispatch and Logbook. Review contains Reports and Audits. The document maps existing routes, places delay capture in Dispatch and saved delay reports in Review, and covers permission-aware defaults and links between workflows. Linked the navigation plan from the other feature documents.
+
+Commit message `docs: define plan fly review navigation`
+
+## [x] Completed: Document the pilot logbook and LogTen Pro import
+
+Outcome (2026-12-03). Proposed `feature/pilot-flight-lifecycle` and grouped the three feature documents in `pilot-flight-lifecycle/`. [FEATURE_LOGBOOK.md](pilot-flight-lifecycle/FEATURE_LOGBOOK.md) defines manual and linked flight logging, revisions, exports, and LogTen Pro import preview, field mapping, duplicate handling, and confirmation. The private example contained 1,646 records across 281 columns. The inspection verified its trimmed header names, multiline records, date and time shapes, source key coverage, and simulator rows. Updated the feature documents and TODO links to their new locations.
+
+Commit message `docs: specify logbook and LogTen Pro import`
+
+## [x] Completed: Review the end-to-end pilot flight lifecycle plan
+
+Outcome (2026-12-03). Reviewed the current bid and award, roster extraction, Flight Plan Brief, delay history, aircraft, and fleet storage with Laravel Boost and the Laravel best practices skill. Updated [FEATURE_BRIDGE.md](pilot-flight-lifecycle/FEATURE_BRIDGE.md) with the current workflows and [FEATURES_END_TO_END.md](pilot-flight-lifecycle/FEATURES_END_TO_END.md) with the proposed Eloquent model, source-specific reconciliation, authorization boundaries, and phased branch cutover. The plan gives each pilot’s leg a stable identity and preserves the proposed baseline, accepted schedule, release revisions, and confirmed logbook facts. The first branch milestone connects the bid or award workflow to roster reconciliation and a stable calendar export.
+
+Validation. Boost confirmed the current local SQLite schema and flight table constraints. The focused Sail baseline passed 53 tests with 306 assertions across bid awards, roster merge, saved briefs, delay history, and fleet events. Larastan passed in one run with zero errors. Local documentation links and whitespace checks passed.
+
+Commit message `docs: define the end-to-end pilot flight lifecycle`
+
 -------------------------------------------------------
 
 ## [x] Completed: Schedule: Recognize the NGO–CVG deadhead screenshot

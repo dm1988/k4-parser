@@ -36,7 +36,7 @@ class FlightPlanTextExtractorTest extends TestCase
         $parser = $this->createMock(Parser::class);
         $parser->expects($this->once())->method('parseFile')->with($path)->willReturn($document);
         $ocr = $this->createMock(PdfImagePageTextExtractor::class);
-        $ocr->expects($this->once())->method('extract')->with($path, 1)->willReturn("OCR\x00 PAGE 2 OF 2");
+        $ocr->expects($this->once())->method('extractPages')->with($path, [1])->willReturn([1 => "OCR\x00 PAGE 2 OF 2"]);
         $extractor = new FlightPlanTextExtractor($parser, new Repository(new ArrayStore), $ocr);
 
         try {
@@ -58,7 +58,7 @@ class FlightPlanTextExtractorTest extends TestCase
         $cache->put('flight-plan-extractor:v3:pdf-text:'.hash_file('sha256', $path), 'CACHED KALITTA BRIEF PAGE 1 OF 1');
         $parser = $this->createMock(Parser::class);
         $parser->expects($this->never())->method('parseFile');
-        $extractor = new FlightPlanTextExtractor($parser, $cache, new PdfImagePageTextExtractor);
+        $extractor = new FlightPlanTextExtractor($parser, $cache, app(PdfImagePageTextExtractor::class));
 
         try {
             $this->assertSame("CACHED \f", $extractor->extract($path));
@@ -74,7 +74,7 @@ class FlightPlanTextExtractorTest extends TestCase
         $document->expects($this->once())->method('getText')->willReturn('BEFORE KALITTA BRIEF PAGE 1 OF 1 AFTER');
         $parser = $this->createMock(Parser::class);
         $parser->expects($this->once())->method('parseFile')->willReturn($document);
-        $extractor = new FlightPlanTextExtractor($parser, new Repository(new ArrayStore), new PdfImagePageTextExtractor);
+        $extractor = new FlightPlanTextExtractor($parser, new Repository(new ArrayStore), app(PdfImagePageTextExtractor::class));
 
         $this->assertSame("BEFORE \f AFTER", $extractor->extract('/tmp/missing-flight-plan-header-test.pdf'));
     }
@@ -94,7 +94,7 @@ class FlightPlanTextExtractorTest extends TestCase
         $parser = $this->createMock(Parser::class);
         $parser->expects($this->once())->method('parseFile')->with($path)->willReturn($document);
         $ocr = $this->createMock(PdfImagePageTextExtractor::class);
-        $ocr->expects($this->once())->method('extract')->with($path, 0)->willReturn('***'.$warning.'***KALITTA AIR');
+        $ocr->expects($this->once())->method('extractPages')->with($path, [0])->willReturn([0 => '***'.$warning.'***KALITTA AIR']);
         $extractor = new FlightPlanTextExtractor($parser, new Repository(new ArrayStore), $ocr);
         $statusExtractor = new ReleaseStatusExtractor;
 
@@ -125,8 +125,8 @@ class FlightPlanTextExtractorTest extends TestCase
         $cache = new Repository(new ArrayStore);
 
         try {
-            $first = new FlightPlanTextExtractor($parser, $cache, new PdfImagePageTextExtractor);
-            $second = new FlightPlanTextExtractor($parser, $cache, new PdfImagePageTextExtractor);
+            $first = new FlightPlanTextExtractor($parser, $cache, app(PdfImagePageTextExtractor::class));
+            $second = new FlightPlanTextExtractor($parser, $cache, app(PdfImagePageTextExtractor::class));
 
             $messages = [];
             $progress = function (string $message) use (&$messages): void {
@@ -156,7 +156,7 @@ class FlightPlanTextExtractorTest extends TestCase
         $extractor = new FlightPlanTextExtractor(
             $parser,
             new Repository(new ArrayStore),
-            new PdfImagePageTextExtractor,
+            app(PdfImagePageTextExtractor::class),
         );
 
         $this->expectException(FlightRouteNotFoundException::class);
@@ -191,9 +191,9 @@ class FlightPlanTextExtractorTest extends TestCase
 
         $imagePageTextExtractor = $this->createMock(PdfImagePageTextExtractor::class);
         $imagePageTextExtractor->expects($this->once())
-            ->method('extract')
-            ->with($path, 1)
-            ->willReturn('General Declaration (Outward/Inward)');
+            ->method('extractPages')
+            ->with($path, [1])
+            ->willReturn([1 => 'General Declaration (Outward/Inward)']);
 
         try {
             $extractor = new FlightPlanTextExtractor(
@@ -213,7 +213,7 @@ class FlightPlanTextExtractorTest extends TestCase
                 'Reading PDF…',
                 'Extracting text — page 1 of 2…',
                 'Extracting text — page 2 of 2…',
-                'Extracting text from images — page 2 of 2…',
+                'Extracting text from images — 1 page…',
             ], $messages);
         } finally {
             unlink($path);
@@ -235,8 +235,8 @@ class FlightPlanTextExtractorTest extends TestCase
         $parser->expects($this->exactly(2))->method('parseFile')->with($path)->willReturn($document);
         $imagePageTextExtractor = $this->createMock(PdfImagePageTextExtractor::class);
         $imagePageTextExtractor->expects($this->exactly(2))
-            ->method('extract')
-            ->with($path, 0)
+            ->method('extractPages')
+            ->with($path, [0])
             ->willThrowException(FlightRouteNotFoundException::ocrUnavailable());
         $extractor = new FlightPlanTextExtractor(
             $parser,
@@ -277,8 +277,8 @@ class FlightPlanTextExtractorTest extends TestCase
         $parser->expects($this->exactly(2))->method('parseFile')->with($path)->willReturn($document);
         $imagePageTextExtractor = $this->createMock(PdfImagePageTextExtractor::class);
         $imagePageTextExtractor->expects($this->exactly(2))
-            ->method('extract')
-            ->with($path, 1)
+            ->method('extractPages')
+            ->with($path, [1])
             ->willThrowException(FlightRouteNotFoundException::ocrFailed());
         $extractor = new FlightPlanTextExtractor(
             $parser,
@@ -310,7 +310,7 @@ class FlightPlanTextExtractorTest extends TestCase
         $this->expectException(FlightRouteNotFoundException::class);
         $this->expectExceptionMessage('The uploaded PDF contains image-only pages, but OCR is unavailable.');
 
-        (new PdfImagePageTextExtractor)->extract('/tmp/flight-plan.pdf', 0);
+        app(PdfImagePageTextExtractor::class)->extractPages('/tmp/flight-plan.pdf', [0]);
     }
 
     public function test_it_records_safe_pdf_page_and_ocr_timing_context(): void
@@ -329,7 +329,7 @@ class FlightPlanTextExtractorTest extends TestCase
         $parser = $this->createMock(Parser::class);
         $parser->method('parseFile')->with($path)->willReturn($document);
         $imagePageTextExtractor = $this->createMock(PdfImagePageTextExtractor::class);
-        $imagePageTextExtractor->method('extract')->with($path, 1)->willReturn('PRIVATE OCR CONTENT');
+        $imagePageTextExtractor->method('extractPages')->with($path, [1])->willReturn([1 => 'PRIVATE OCR CONTENT']);
 
         $timings = [];
         $debugbar = $this->createMock(LaravelDebugbar::class);
@@ -361,13 +361,13 @@ class FlightPlanTextExtractorTest extends TestCase
                 ['operation' => 'parse_file'],
                 ['operation' => 'page_text', 'page_index' => 0, 'page_number' => 1, 'ocr_required' => false],
                 ['operation' => 'page_text', 'page_index' => 1, 'page_number' => 2, 'ocr_required' => true],
-                ['operation' => 'ocr', 'page_index' => 1, 'page_number' => 2, 'ocr_required' => true],
+                ['operation' => 'ocr', 'page_count' => 1],
             ], array_column($timings, 'context'));
             $this->assertSame([
                 'Flight plan PDF parse',
                 'Flight plan page text extraction',
                 'Flight plan page text extraction',
-                'Flight plan page OCR',
+                'Flight plan OCR',
             ], array_column($timings, 'label'));
             $this->assertSame(['time'], array_values(array_unique(array_column($timings, 'collector'))));
             $this->assertSame(['Flight plan extraction'], array_values(array_unique(array_column($timings, 'group'))));
@@ -388,7 +388,7 @@ class FlightPlanTextExtractorTest extends TestCase
         $text = (new FlightPlanTextExtractor(
             new Parser,
             new Repository(new ArrayStore),
-            new PdfImagePageTextExtractor,
+            app(PdfImagePageTextExtractor::class),
         ))->extract($path);
 
         $result = (new GeneralDeclarationExtractor)->extract($text);
@@ -407,7 +407,7 @@ class FlightPlanTextExtractorTest extends TestCase
         $text = (new FlightPlanTextExtractor(
             new Parser,
             new Repository(new ArrayStore),
-            new PdfImagePageTextExtractor,
+            app(PdfImagePageTextExtractor::class),
         ))->extract($path);
 
         $result = (new EtopsRouteExtractor)->extract($text);
