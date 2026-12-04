@@ -54,6 +54,13 @@ class UserForm
                     ->timezone('UTC')
                     ->disabled()
                     ->dehydrated(false),
+                DateTimePicker::make('marketing_emails_opted_out_at')
+                    ->label('Unsubscribed from product updates')
+                    ->placeholder('Subscribed')
+                    ->disabled()
+                    ->dehydrated(false)
+                    ->hiddenOn('create')
+                    ->helperText('Users manage product updates from their profile or the unsubscribe link in each email. Use the header action to record an unsubscribe a user asks for.'),
                 Toggle::make('has_bought_coffee')
                     ->label('Bought a coffee')
                     ->default(false),

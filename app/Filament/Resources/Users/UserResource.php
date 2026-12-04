@@ -30,6 +30,28 @@ class UserResource extends Resource
         return Gate::allows('update', $record) && $record->id !== Auth::id() && $record->role !== 'super_admin';
     }
 
+    /**
+     * Records an unsubscribe the user asked an admin to make. Only the user can turn
+     * product updates back on, from their profile.
+     */
+    public static function unsubscribeFromMarketingEmailsAction(): Action
+    {
+        return Action::make('unsubscribeFromMarketingEmails')
+            ->label('Unsubscribe from product updates')
+            ->authorize('update')
+            ->visible(fn (User $record): bool => $record->receivesMarketingEmails())
+            ->requiresConfirmation()
+            ->modalDescription('Stop product update emails for this account. Account and security messages still arrive. Only the user can turn product updates back on, from their profile.')
+            ->action(function (User $record, Page $livewire): void {
+                Gate::authorize('update', $record);
+                $record->optOutOfMarketingEmails();
+                if ($livewire instanceof EditUser) {
+                    $livewire->refreshFormData(['marketing_emails_opted_out_at']);
+                }
+                Notification::make()->success()->title('Unsubscribed from product updates')->send();
+            });
+    }
+
     public static function unlinkEmployeeAction(): Action
     {
         return Action::make('unlinkEmployee')

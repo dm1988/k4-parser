@@ -15,6 +15,12 @@
 
             <div class="bg-white p-4 shadow dark:bg-gray-900 dark:shadow-black/20 sm:rounded-lg sm:p-6">
                 <div class="max-w-xl">
+                    @include('profile.partials.update-email-preferences-form')
+                </div>
+            </div>
+
+            <div class="bg-white p-4 shadow dark:bg-gray-900 dark:shadow-black/20 sm:rounded-lg sm:p-6">
+                <div class="max-w-xl">
                     @include('profile.partials.update-password-form')
                 </div>
             </div>

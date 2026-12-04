@@ -6,9 +6,11 @@ use App\Http\Controllers\CrewBidEmployeeController;
 use App\Http\Controllers\CrewBidSubmissionController;
 use App\Http\Controllers\CrewBidSyncController;
 use App\Http\Controllers\CrewBidVaultController;
+use App\Http\Controllers\EmailPreferenceController;
 use App\Http\Controllers\ExtractController;
 use App\Http\Controllers\FlightDelayController;
 use App\Http\Controllers\FlightReleaseController;
+use App\Http\Controllers\MarketingEmailUnsubscribeController;
 use App\Http\Controllers\OfflineFuelScoreController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SubmittedBidRefreshController;
@@ -23,6 +25,11 @@ Route::get('/', WelcomeController::class)->name('welcome');
 Route::get('/privacy-policy', function () {
     return view('privacy-policy');
 })->name('privacy.policy');
+
+Route::middleware(['signed', 'throttle:30,1'])->group(function () {
+    Route::get('/email/unsubscribe/{user}', [MarketingEmailUnsubscribeController::class, 'show'])->whereNumber('user')->name('email-preferences.unsubscribe');
+    Route::post('/email/unsubscribe/{user}', [MarketingEmailUnsubscribeController::class, 'store'])->whereNumber('user')->name('email-preferences.unsubscribe.store');
+});
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('/crew-bids', CrewBids::class)
@@ -65,6 +72,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::patch('/profile/email-preferences', [EmailPreferenceController::class, 'update'])->name('profile.email-preferences.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     Route::get('/parse', [ExtractController::class, 'index'])->name('parse.index');
