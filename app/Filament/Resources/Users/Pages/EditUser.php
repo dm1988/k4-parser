@@ -35,6 +35,7 @@ class EditUser extends EditRecord
     {
         return [
             UserResource::unlinkEmployeeAction(),
+            UserResource::unsubscribeFromMarketingEmailsAction(),
             DeleteAction::make()
                 ->modalHeading('Delete user')
                 ->modalDescription(fn (User $record): string => "Are you sure you want to delete {$record->name} ({$record->email})? This action cannot be undone.")

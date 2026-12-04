@@ -38,6 +38,16 @@ class UserFactory extends Factory
     }
 
     /**
+     * The user has unsubscribed from product update emails.
+     */
+    public function optedOutOfMarketingEmails(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'marketing_emails_opted_out_at' => now(),
+        ]);
+    }
+
+    /**
      * Indicate that the model's email address should be unverified.
      */
     public function unverified(): static

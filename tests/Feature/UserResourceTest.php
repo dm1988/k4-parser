@@ -116,6 +116,44 @@ class UserResourceTest extends TestCase
             ->assertTableColumnStateSet('has_bought_coffee', false, $activeUser);
     }
 
+    public function test_users_table_shows_and_filters_product_update_subscriptions(): void
+    {
+        $this->travelTo('2026-12-04 12:00:00');
+        $this->actingAs($this->makeAdminUser());
+        $subscriber = User::factory()->create();
+        $unsubscribed = User::factory()->optedOutOfMarketingEmails()->create();
+
+        Livewire::test(ListUsers::class)
+            ->assertTableColumnFormattedStateSet('marketing_emails_opted_out_at', 'Unsubscribed Dec 4, 2026', $unsubscribed)
+            ->assertTableColumnStateNotSet('marketing_emails_opted_out_at', '2026-12-04 12:00:00', $subscriber)
+            ->filterTable('marketing_emails_opted_out_at', true)
+            ->assertCanSeeTableRecords([$unsubscribed])
+            ->assertCanNotSeeTableRecords([$subscriber])
+            ->filterTable('marketing_emails_opted_out_at', false)
+            ->assertCanSeeTableRecords([$subscriber])
+            ->assertCanNotSeeTableRecords([$unsubscribed]);
+    }
+
+    public function test_admins_can_unsubscribe_a_user_but_not_resubscribe_them(): void
+    {
+        $this->actingAs($this->makeAdminUser());
+        $user = User::factory()->create();
+
+        Livewire::test(EditUser::class, ['record' => $user->getKey()])
+            ->assertFormFieldDisabled('marketing_emails_opted_out_at')
+            ->mountAction('unsubscribeFromMarketingEmails')
+            ->assertMountedActionModalSee('Only the user can turn product updates back on')
+            ->callMountedAction()
+            ->assertNotified('Unsubscribed from product updates')
+            ->assertActionHidden('unsubscribeFromMarketingEmails')
+            ->fillForm(['name' => 'Renamed Pilot'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertFalse($user->fresh()->receivesMarketingEmails());
+        $this->assertSame('Renamed Pilot', $user->fresh()->name);
+    }
+
     public function test_admins_can_not_deactivate_themselves_from_the_form(): void
     {
         $admin = $this->makeAdminUser();

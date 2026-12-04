@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(ProtectBidSubmission::class);
         $middleware->trimStrings(except: ['portal_password', 'app_password']);
+        $middleware->preventRequestForgery(except: ['email/unsubscribe/*']);
         $middleware->web(append: [ManageOfflineFuelScore::class]);
 
         $middleware->alias([

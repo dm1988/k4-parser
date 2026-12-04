@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\URL;
 
 /** @property Carbon|null $email_verification_otp_expires_at */
 #[Fillable(['name', 'email', 'airline_iata_code', 'airline_icao_code', 'flight_tracker_preference', 'crew_bid_seat_preference', 'crew_bids_access', 'crew_pay_settings', 'email_verified_at', 'password', 'remember_token', 'role', 'is_active', 'has_bought_coffee', 'last_admin_login_at', 'stripe_id', 'pm_type', 'pm_last_four', 'trial_ends_at'])]
@@ -36,6 +37,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
         'crew_bid_employee_verified_at' => null,
         'crew_bid_credential_epoch' => '',
         'has_bought_coffee' => false,
+        'marketing_emails_opted_out_at' => null,
     ];
 
     /**
@@ -48,7 +50,8 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
      *     password: 'hashed',
      *     crew_pay_settings: 'encrypted:array',
      *     crew_bid_employee_number: 'encrypted',
-     *     crew_bid_employee_verified_at: 'immutable_datetime'
+     *     crew_bid_employee_verified_at: 'immutable_datetime',
+     *     marketing_emails_opted_out_at: 'immutable_datetime'
      * }
      */
     protected function casts(): array
@@ -63,6 +66,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
             'crew_pay_settings' => 'encrypted:array',
             'crew_bid_employee_number' => 'encrypted',
             'crew_bid_employee_verified_at' => 'immutable_datetime',
+            'marketing_emails_opted_out_at' => 'immutable_datetime',
         ];
     }
 
@@ -76,6 +80,39 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
         ])->save();
 
         $this->notify(new VerifyEmailWithOtp($otp));
+    }
+
+    /**
+     * Product update and announcement emails go only to users who have not opted out.
+     * Account, security, and verification messages are not affected.
+     */
+    public function receivesMarketingEmails(): bool
+    {
+        return $this->marketing_emails_opted_out_at === null;
+    }
+
+    /**
+     * Stops product update emails, keeping the time of the first opt-out.
+     */
+    public function optOutOfMarketingEmails(): void
+    {
+        if ($this->receivesMarketingEmails()) {
+            $this->forceFill(['marketing_emails_opted_out_at' => now()])->save();
+        }
+    }
+
+    public function optInToMarketingEmails(): void
+    {
+        $this->forceFill(['marketing_emails_opted_out_at' => null])->save();
+    }
+
+    /**
+     * A permanent signed link that unsubscribes this user without signing in, so links in
+     * earlier emails keep working.
+     */
+    public function marketingEmailUnsubscribeUrl(): string
+    {
+        return URL::signedRoute('email-preferences.unsubscribe', ['user' => $this->getKey()]);
     }
 
     public static function hashEmailVerificationOtp(string $otp): string
