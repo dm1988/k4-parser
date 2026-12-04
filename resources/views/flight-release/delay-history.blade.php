@@ -1,5 +1,7 @@
 <x-app-layout>
     <div class="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6 sm:px-6">
+        <x-reports.tabs current="delays" />
+
         <header class="flex flex-wrap items-center justify-between gap-3">
             <h1 class="text-2xl font-bold text-[#1B365D] dark:text-slate-100">Delay history</h1>
             <a href="{{ route('flight-release.index') }}" wire:navigate class="rounded text-sm font-semibold text-[#1B365D] underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200">Flight Plan Brief</a>

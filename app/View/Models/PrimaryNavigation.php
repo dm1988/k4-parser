@@ -27,6 +27,7 @@ final readonly class PrimaryNavigation
         $destinations = [];
         $canUseSchedule = $user->canUsePilotSchedule();
         $canUseBrief = $user->canUseFlightRelease();
+        $canUseLogbook = $user->canUsePilotLogbook();
 
         if ($canUseSchedule) {
             $destinations[] = self::destination('schedule', 'Schedule', 'calendar-days', route('schedule.index'), $is('schedule.*', 'dashboard', 'parse.index'));
@@ -38,7 +39,7 @@ final readonly class PrimaryNavigation
             $destinations[] = self::destination('flight-brief', 'Flight Brief', 'document-text', route('flight-release.index'), $is('flight-release.*'), compactLabel: 'Brief');
         }
 
-        if ($user->canUsePilotLogbook()) {
+        if ($canUseLogbook) {
             $destinations[] = self::destination('logbook', 'Logbook', 'book-open', route('logbook.index'), $is('logbook.*'));
         }
 
@@ -46,8 +47,8 @@ final readonly class PrimaryNavigation
             $destinations[] = self::destination('bids', 'Bids', 'list-bullet', route('crew-bids.index'), $is('crew-bids.*'));
         }
 
-        if ($canUseBrief) {
-            $destinations[] = self::destination('delay-reports', 'Delay Reports', 'clock', route('flight-delays.index'), $is('flight-delays.*'), compactLabel: 'Delays');
+        if ($canUseLogbook || $canUseBrief) {
+            $destinations[] = self::destination('reports', 'Reports', 'chart-bar', route($canUseLogbook ? 'reports.flight-time' : 'flight-delays.index'), $is('reports.*', 'flight-delays.*'));
         }
 
         return new self(

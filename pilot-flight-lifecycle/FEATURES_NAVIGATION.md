@@ -1,6 +1,6 @@
 # Pilot navigation
 
-The signed-in Crew Compass header gives each available pilot workspace a direct link. Schedule comes first, followed by the brief and logbook, then bidding and delay history. Plan, Fly, and Review are the names of the implementation phases. [Three-phase implementation](FEATURES_IMPLEMENTATION.md), [Desktop and mobile navigation design](FEATURES_UI_UX.md#navigation)
+The signed-in Crew Compass header gives each available pilot workspace a direct link. Schedule comes first, followed by the brief and logbook, then bidding and reports. Plan, Fly, and Review are the names of the implementation phases. [Three-phase implementation](FEATURES_IMPLEMENTATION.md), [Desktop and mobile navigation design](FEATURES_UI_UX.md#navigation)
 
 ## Destinations
 
@@ -10,13 +10,13 @@ The signed-in Crew Compass header gives each available pilot workspace a direct 
 | **Flight Brief** | `flight-release.index` | Open Flight Plan Brief, work with a release, record delays, and open saved releases from the brief. |
 | **Logbook** | `logbook.index` | Record, confirm, and amend flights, or import LogTen history. [Logbook plan](FEATURE_LOGBOOK.md) |
 | **Bids** | `crew-bids.index` | Browse bid packages, compare lines and estimated pay, submit preferences, and see awards. |
-| **Delay Reports** | `flight-delays.index` | Review saved observations and open individual reports. |
+| **Reports** | `reports.flight-time`, or `flight-delays.index` when the logbook is unavailable | Review confirmed flight, simulator, and non-flying totals for a period, and open saved delay reports. |
 
 ## Navigation behavior
 
-- Show available destinations in one row, inline with the header on desktop and directly below the brand and utilities at narrower widths. Use **Brief** and **Delays** as the compact labels.
+- Show available destinations in one row, inline with the header on desktop and directly below the brand and utilities at narrower widths. Use **Brief** as the compact label for Flight Brief.
 - Keep **Search flights** in the header. Its permission follows the pilot schedule. Use the pilot's name and a chevron to open the menu for theme, profile, bid settings, Admin Panel, support, and sign-out.
-- Mark the destination from the named route. Saved releases belong to Flight Brief, saved delay details belong to Delay Reports, and entries and imports belong to Logbook. The compact and desktop layouts use the same links and permission checks.
+- Mark the destination from the named route. Saved releases belong to Flight Brief, the flight time report and saved delay details belong to Reports, and entries and imports belong to Logbook. Reports shows a Flight time and Delay history tab row when both are available. The compact and desktop layouts use the same links and permission checks.
 - Keep in-context handoffs. **Open brief** on a schedule leg opens the brief. **Log flight** from a release or schedule leg opens the matching Logbook entry. A report or audit finding links to the record that supports it. [Current navigation](../resources/views/layouts/navigation.blade.php), [Current routes](../routes/web.php)
 
 ## Rollout

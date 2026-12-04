@@ -169,11 +169,11 @@ class ApplyLogbookImport
     }
 
     /**
-     * @param  array<string, array{kind: LogbookEntryKind, entries: int, total: int, pic: int, sic: int, night: int}>  $totals
+     * @param  array<string, array{kind: LogbookEntryKind, entries: int, timed: int, durations: array<string, ?int>, counts: array<string, ?int>}>  $totals
      * @return array<string, array{entries: int, total: int}>
      */
     private function totalsSummary(array $totals): array
     {
-        return array_map(static fn (array $total): array => ['entries' => $total['entries'], 'total' => $total['total']], $totals);
+        return array_map(static fn (array $total): array => ['entries' => $total['entries'], 'total' => $total['durations']['total_seconds'] ?? 0], $totals);
     }
 }

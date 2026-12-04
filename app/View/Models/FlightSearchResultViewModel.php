@@ -72,7 +72,7 @@ final readonly class FlightSearchResultViewModel
             $links = [];
 
             if ($leg !== null) {
-                $links[] = ['label' => 'Schedule', 'href' => self::legHref($leg)];
+                $links[] = ['label' => 'Schedule', 'href' => $leg->scheduleUrl()];
                 $release = $releases->get($leg->id);
                 $entry = $entries->get($leg->id);
 
@@ -115,7 +115,7 @@ final readonly class FlightSearchResultViewModel
                 'time' => $record->scheduled_departure_at->utc()->format('H:i').'Z'.($record->scheduled_arrival_at === null ? '' : ' – '.$record->scheduled_arrival_at->utc()->format('H:i').'Z'),
                 'tail' => $record->tail_number,
                 'detail' => null,
-                'href' => self::legHref($record),
+                'href' => $record->scheduleUrl(),
             ],
             $record instanceof FlightReleaseRevision => [
                 'source' => 'dispatch',
@@ -138,11 +138,6 @@ final readonly class FlightSearchResultViewModel
                 'href' => route('logbook.entries.show', $record->entry->public_id),
             ],
         };
-    }
-
-    private static function legHref(PilotFlightLeg $leg): string
-    {
-        return route('schedule.index', ['month' => $leg->service_date->format('Y-m')]).'#leg-'.$leg->public_id;
     }
 
     private static function releaseHref(FlightReleaseRevision $release): string

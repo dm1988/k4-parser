@@ -43,7 +43,7 @@
                         </p>
                         @if ($saved->leg)
                             <p class="mt-1 text-xs text-[#4A5568] dark:text-slate-400">
-                                Flight: <a href="{{ route('schedule.index', ['month' => $saved->leg->service_date->format('Y-m')]) }}#leg-{{ $saved->leg->public_id }}" class="font-mono text-[#1B365D] underline underline-offset-2 dark:text-slate-200">{{ $saved->leg->displayDesignator() }} {{ $saved->leg->routeLabel() }} · {{ $saved->leg->scheduled_departure_at->utc()->format('M j H:i') }}Z</a>
+                                Flight: <a href="{{ $saved->leg->scheduleUrl() }}" class="font-mono text-[#1B365D] underline underline-offset-2 dark:text-slate-200">{{ $saved->leg->displayDesignator() }} {{ $saved->leg->routeLabel() }} · {{ $saved->leg->scheduled_departure_at->utc()->format('M j H:i') }}Z</a>
                             </p>
                         @endif
                     </div>

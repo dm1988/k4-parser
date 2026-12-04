@@ -10,6 +10,9 @@
                 <x-heroicon-o-arrow-up-tray class="h-4 w-4" aria-hidden="true" />Import LogTen Pro
             </a>
             @if ($totals !== [])
+                <a href="{{ route('reports.flight-time') }}" wire:navigate data-logbook-report class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#1B365D]/25 bg-white px-3 text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+                    <x-heroicon-o-chart-bar class="h-4 w-4" aria-hidden="true" />Period report
+                </a>
                 <a href="{{ route('logbook.export', $exportQuery) }}" data-logbook-export class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#1B365D]/25 bg-white px-3 text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
                     <x-heroicon-o-arrow-down-tray class="h-4 w-4" aria-hidden="true" />Download CSV
                 </a>
@@ -31,8 +34,8 @@
                 @foreach ($totals as $total)
                     <div class="rounded-xl border border-[#1B365D]/15 bg-white p-4 dark:border-slate-700 dark:bg-slate-900" data-logbook-total="{{ $total['kind']->value }}">
                         <dt class="text-xs font-semibold uppercase tracking-wide text-[#4A5568] dark:text-slate-400">{{ $total['kind']->label() }} · {{ $total['entries'] }} {{ \Illuminate\Support\Str::plural('entry', $total['entries']) }}</dt>
-                        <dd class="mt-1 font-mono text-2xl font-bold text-[#1B365D] dark:text-slate-100">{{ $clock($total['total']) ?: '0:00' }}</dd>
-                        <dd class="mt-1 font-mono text-xs text-[#4A5568] dark:text-slate-400">PIC {{ $clock($total['pic']) ?: '0:00' }} · SIC {{ $clock($total['sic']) ?: '0:00' }} · Night {{ $clock($total['night']) ?: '0:00' }} (H:MM)</dd>
+                        <dd class="mt-1 font-mono text-2xl font-bold text-[#1B365D] dark:text-slate-100">{{ $clock($total['durations']['total_seconds']) ?: '0:00' }}</dd>
+                        <dd class="mt-1 font-mono text-xs text-[#4A5568] dark:text-slate-400">PIC {{ $clock($total['durations']['pic_seconds']) ?: '0:00' }} · SIC {{ $clock($total['durations']['sic_seconds']) ?: '0:00' }} · Night {{ $clock($total['durations']['night_seconds']) ?: '0:00' }} (H:MM)</dd>
                     </div>
                 @endforeach
             </dl>

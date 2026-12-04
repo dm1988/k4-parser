@@ -123,4 +123,12 @@ class PilotFlightLeg extends Model
     {
         return $this->flight_designator ?? ($this->participation === FlightParticipation::GroundTransfer ? 'Ground transfer' : 'Flight');
     }
+
+    /**
+     * The leg's row in the Schedule agenda for its service month.
+     */
+    public function scheduleUrl(): string
+    {
+        return route('schedule.index', ['month' => $this->service_date->format('Y-m')]).'#leg-'.$this->public_id;
+    }
 }

@@ -21,7 +21,7 @@ class PrimaryNavigationTest extends TestCase
                 'href="'.route('flight-release.index').'" data-nav-destination="flight-brief"',
                 'href="'.route('logbook.index').'" data-nav-destination="logbook"',
                 'href="'.route('crew-bids.index').'" data-nav-destination="bids"',
-                'href="'.route('flight-delays.index').'" data-nav-destination="delay-reports"',
+                'href="'.route('reports.flight-time').'" data-nav-destination="reports"',
             ], false)
             ->assertSee('href="'.route('flights.search').'" data-flight-search-link', false);
     }
@@ -31,7 +31,8 @@ class PrimaryNavigationTest extends TestCase
         config(['features.flight_release.for_all_users' => true, 'features.pilot_schedule.for_all_users' => true]);
         $this->actingAs(User::factory()->create());
 
-        $this->get(route('flight-delays.index'))->assertOk()->assertSee('data-nav-destination="delay-reports" aria-current="page"', false);
+        $this->get(route('flight-delays.index'))->assertOk()->assertSee('data-nav-destination="reports" aria-current="page"', false);
+        $this->get(route('reports.flight-time'))->assertOk()->assertSee('data-nav-destination="reports" aria-current="page"', false);
         $this->get(route('flight-release.saved.index'))->assertOk()->assertSee('data-nav-destination="flight-brief" aria-current="page"', false);
         $this->get(route('flights.search'))->assertOk()->assertSee('data-flight-search-link aria-current="page"', false);
     }
@@ -43,9 +44,29 @@ class PrimaryNavigationTest extends TestCase
         $this->actingAs(User::factory()->create())->get(route('dashboard'))->assertOk()
             ->assertSee('href="'.route('dashboard').'" data-nav-destination="schedule" aria-current="page"', false)
             ->assertDontSee('data-nav-destination="flight-brief"', false)
-            ->assertDontSee('data-nav-destination="delay-reports"', false)
+            ->assertDontSee('data-nav-destination="reports"', false)
             ->assertDontSee('data-nav-destination="logbook"', false)
             ->assertDontSee('data-flight-search-link', false)
             ->assertDontSee(route('crew-bids.index'));
+    }
+
+    public function test_reports_open_delay_history_without_the_flight_time_tab_when_the_logbook_is_off(): void
+    {
+        config(['features.flight_release.for_all_users' => true, 'features.pilot_schedule.for_all_users' => true, 'features.pilot_logbook.enabled' => false]);
+
+        $this->actingAs(User::factory()->create())->get(route('flight-delays.index'))->assertOk()
+            ->assertSee('href="'.route('flight-delays.index').'" data-nav-destination="reports" aria-current="page"', false)
+            ->assertDontSee('data-report-tabs', false);
+    }
+
+    public function test_reports_offer_flight_time_and_delay_history_tabs_when_both_are_available(): void
+    {
+        config(['features.flight_release.for_all_users' => true, 'features.pilot_schedule.for_all_users' => true]);
+
+        $this->actingAs(User::factory()->create())->get(route('flight-delays.index'))->assertOk()
+            ->assertSeeInOrder([
+                'href="'.route('reports.flight-time').'" wire:navigate data-report-tab="flight-time" aria-current="false"',
+                'href="'.route('flight-delays.index').'" wire:navigate data-report-tab="delays" aria-current="page"',
+            ], false);
     }
 }

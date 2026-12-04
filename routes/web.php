@@ -10,6 +10,7 @@ use App\Http\Controllers\ExtractController;
 use App\Http\Controllers\FlightDelayController;
 use App\Http\Controllers\FlightReleaseController;
 use App\Http\Controllers\FlightSearchController;
+use App\Http\Controllers\FlightTimeReportController;
 use App\Http\Controllers\LogbookExportController;
 use App\Http\Controllers\OfflineFuelScoreController;
 use App\Http\Controllers\PilotScheduleCalendarController;
@@ -107,6 +108,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::livewire('/imports/new', LogbookImportUpload::class)->name('imports.create');
             Route::livewire('/imports/{import}', LogbookImportReview::class)->whereUlid('import')->name('imports.show');
         });
+
+        Route::get('/reports/flight-time', FlightTimeReportController::class)
+            ->middleware(['feature:pilot_logbook', 'can:use-pilot-logbook'])
+            ->name('reports.flight-time');
     });
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
