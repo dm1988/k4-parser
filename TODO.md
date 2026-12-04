@@ -264,6 +264,12 @@ I'd make page segmentation mode configurable per extraction call.
 
 # Completed Tasks
 
+## [x] Completed: Consolidate the implementation into three phases
+
+Outcome (2026-12-03). Created [FEATURES_IMPLEMENTATION.md](pilot-flight-lifecycle/FEATURES_IMPLEMENTATION.md) as the branch rollout plan. Plan delivers the persistent schedule, calendar export, and schedule search. Fly adds saved release revisions, the logbook, and LogTen Pro imports. Review adds reports and audits and completes the cutover. Each phase has ordered work and release checkpoints. Replaced the earlier five-phase outline and linked the related feature documents.
+
+Commit message `docs: consolidate the flight lifecycle implementation plan`
+
 ## [x] Completed: Plan global flight search
 
 Outcome (2026-12-03). Documented [FEATURE_GLOBAL_SEARCH.md](pilot-flight-lifecycle/FEATURE_GLOBAL_SEARCH.md) with flight number, departure, destination, tail number, and date filters. The plan defines source-specific matches, permission-aware results, linked flight grouping, and a rollout from the durable schedule to saved releases and confirmed logbook entries. Linked the plan from navigation and implementation. Verified local documentation links and whitespace.

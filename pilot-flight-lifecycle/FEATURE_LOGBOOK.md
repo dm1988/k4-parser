@@ -4,7 +4,7 @@ The logbook is the pilot’s record of what they flew. A pilot can confirm a fli
 
 ## Pilot workflow
 
-Pilots open entries and imports from **Fly → Logbook**. Period reports and audits can link back to the entries that support them. [Pilot navigation](FEATURES_NAVIGATION.md)
+Pilots open entries and imports from **Fly → Logbook**. Period reports and audits can link back to the entries that support them. [Pilot navigation](FEATURES_NAVIGATION.md), [Phase 2 delivery](FEATURES_IMPLEMENTATION.md#phase-2-fly)
 
 1. **Log a timeline flight.** Prefill identity, route, and aircraft from the linked schedule or selected release, with each inferred detail labeled. The pilot can correct the actual route or aircraft and enter actual OUT, OFF, ON, and IN times or a reported block duration. Start with a draft. Confirmation makes the actual facts eligible for the **Flown** label on a linked operating leg.
 2. **Add a manual entry.** Add a flight or simulator session with a date and the available details. Allow a historical flight with no flight number, tail, or timed schedule. A pilot can link it to an owned timeline leg later.
