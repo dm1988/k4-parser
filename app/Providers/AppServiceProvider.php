@@ -43,7 +43,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        DevCommands::artisan('queue:listen crew-bid-refreshes --queue=crew-bid-refreshes --tries=1 --timeout=240', 'bids');
+        DevCommands::artisan('queue:work --tries=1 --timeout=0', 'queue');
+        DevCommands::artisan('queue:work crew-bid-refreshes --queue=crew-bid-refreshes --tries=1 --timeout=240', 'bids');
 
         Model::shouldBeStrict(! $this->app->isProduction());
         RateLimiter::for('crew-bid-vault', fn (Request $request): array => [
