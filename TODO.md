@@ -28,6 +28,14 @@ Optionally add references and constraints.
 - Every interactive control needs keyboard access, visible focus, an accessible name, and a useful loading/empty/error state.
 
 # Tasks
+## Completed: Restore CI and merge the selected Dependabot updates
+
+Outcome (2026-12-04). The CI workflow installs Composer dependencies for the frontend job and Poppler for the PHP test job. The focused Sail checks passed 69 JavaScript tests and 19 crew-bid PDF feature tests. The CI fix merged first, followed by Dependabot PRs #9, #10, and #13 in that order. Each PR passed its GitHub Actions checks before merge. [CI fix](https://github.com/dm1988/k4-parser/pull/14) · [HttpClient](https://github.com/dm1988/k4-parser/pull/9) · [HtmlSanitizer](https://github.com/dm1988/k4-parser/pull/10) · [Laravel](https://github.com/dm1988/k4-parser/pull/13)
+
+All four post-merge CI jobs passed on `main`. The lockfile pins Laravel 13.44.1 and Symfony HttpClient, HtmlSanitizer, HttpKernel, and Routing 8.2.0. [Post-merge CI run](https://github.com/dm1988/k4-parser/actions/runs/47439077593)
+
+Commit message for this record `docs: record CI repair and Dependabot merges`
+
 ## Completed: K4 Parser Laravel Sail migration to Colima
 
 Outcome (2026-11-24). All four K4 Parser services run on Colima with the migrated PHP 8.4 image. Laravel uses the existing SQLite database. The Colima override removes the web build, sets the local app URL and uses the Compose hostname for Redis. Plain Sail uses the project override from the local `.env`, and the web container runs as the host UID and GID `501:20`. The K4-only start and status commands were exercised.
