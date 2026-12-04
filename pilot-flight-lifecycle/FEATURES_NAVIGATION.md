@@ -1,6 +1,6 @@
 # Pilot navigation
 
-Organize the main navigation around **Plan → Fly → Review**. A pilot can open any available section directly. The labels describe what the pilot wants to do, and a flight can be reached from more than one section when the task calls for it.
+Organize the main navigation around **Plan → Fly → Review**. A pilot can open any available section directly. The labels describe what the pilot wants to do, and a flight can be reached from more than one section when the task calls for it. [Desktop and mobile navigation design](FEATURES_UI_UX.md#navigation)
 
 ## Destinations
 

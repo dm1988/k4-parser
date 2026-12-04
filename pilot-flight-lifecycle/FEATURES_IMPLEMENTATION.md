@@ -1,6 +1,6 @@
 # Pilot flight lifecycle implementation
 
-Develop on `feature/pilot-flight-lifecycle` in three phases. **Plan** makes the schedule persistent. **Fly** connects release and logbook records to that schedule. **Review** uses the confirmed records for reporting and audits, then completes the cutover. Each phase has a release checkpoint and can be enabled for a cohort once its checks pass. [Lifecycle and current storage](FEATURE_BRIDGE.md), [Data model and reconciliation](FEATURES_END_TO_END.md)
+Develop on `feature/pilot-flight-lifecycle` in three phases. **Plan** makes the schedule persistent. **Fly** connects release and logbook records to that schedule. **Review** uses the confirmed records for reporting and audits, then completes the cutover. Each phase has a release checkpoint and can be enabled for a cohort once its checks pass. [Lifecycle and current storage](FEATURE_BRIDGE.md), [Data model and reconciliation](FEATURES_END_TO_END.md), [UI and UX plan](FEATURES_UI_UX.md)
 
 ## Phase 1. Plan
 

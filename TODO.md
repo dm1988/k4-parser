@@ -264,6 +264,12 @@ I'd make page segmentation mode configurable per extraction call.
 
 # Completed Tasks
 
+## [x] Completed: Plan the pilot lifecycle UI and UX
+
+Outcome (2026-12-03). Documented [FEATURES_UI_UX.md](pilot-flight-lifecycle/FEATURES_UI_UX.md) using the existing signed-in layout, palette, theme selector, Blade components, and Livewire interactions as references. Specified desktop and mobile navigation, bid and award handoffs, the schedule agenda, roster change review, calendar actions, and flight search. Included accessibility and theme checks and defined the patterns that carry forward into Fly and Review. Linked the UI plan from implementation, navigation, and search.
+
+Commit message `docs: plan the pilot lifecycle UI and UX`
+
 ## [x] Completed: Consolidate the implementation into three phases
 
 Outcome (2026-12-03). Created [FEATURES_IMPLEMENTATION.md](pilot-flight-lifecycle/FEATURES_IMPLEMENTATION.md) as the branch rollout plan. Plan delivers the persistent schedule, calendar export, and schedule search. Fly adds saved release revisions, the logbook, and LogTen Pro imports. Review adds reports and audits and completes the cutover. Each phase has ordered work and release checkpoints. Replaced the earlier five-phase outline and linked the related feature documents.

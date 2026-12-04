@@ -4,7 +4,7 @@ Give pilots one place to find their flights across **Plan**, **Fly**, and **Revi
 
 ## Search experience
 
-Add **Search flights** to the signed-in navigation on desktop and mobile. Provide a quick search for a flight number, airport code, or tail number and a full results page with combinable filters. A date or date range can also start a search on its own. Quick search shows a short list with a link to see all matches. The full page shows active filters, supports keyboard navigation, and restores the criteria when returning from a result.
+Add **Search flights** to the signed-in navigation on desktop and mobile. Provide a quick search for a flight number, airport code, or tail number and a full results page with combinable filters. A date or date range can also start a search on its own. Quick search shows a short list with a link to see all matches. The full page shows active filters, supports keyboard navigation, and restores the criteria when returning from a result. [Search layout](FEATURES_UI_UX.md#search-flights)
 
 | Filter | Matching rule |
 | --- | --- |
