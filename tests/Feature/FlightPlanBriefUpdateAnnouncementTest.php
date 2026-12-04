@@ -10,20 +10,37 @@ class FlightPlanBriefUpdateAnnouncementTest extends TestCase
 {
     private const string UNSUBSCRIBE_URL = 'https://k4.example.test/email/unsubscribe/7?signature=abc123';
 
-    public function test_it_announces_faster_briefs_and_delay_reporting_with_a_sample_report(): void
+    public function test_it_announces_faster_briefs_delay_reporting_and_the_task_overview(): void
     {
         $message = new FlightPlanBriefUpdateAnnouncement('Taylor User', self::UNSUBSCRIBE_URL);
 
         $message->assertSeeInHtml('Hi Taylor,');
-        $message->assertSeeInHtml('Scanned pages load noticeably faster.');
-        $message->assertSeeInHtml('Pages already read in a recent release load almost immediately.');
-        $message->assertSeeInHtml('New: Delay reporting');
-        $message->assertSeeInText('Delay duration: 42 min (entered delay start/end interval)');
+        $message->assertSeeInHtml('Scanned pages attached to your release load noticeably faster');
+        $message->assertSeeInHtml('Delay reporting.');
+        $message->assertSeeInHtml('Your release, organized by task');
+        $message->assertSeeInText('Weight & Balance with planned weights against structural limits');
         $message->assertSeeInHtml(route('flight-release.index'));
         $message->assertDontSeeInText('Logbook');
         $message->assertDontSeeInText('Bids');
         $message->assertDontSeeInText('New Year');
         $this->assertSame('Flight Plan Brief loads scanned pages faster, and delay reports build as the delay happens', $message->envelope()->subject);
+    }
+
+    public function test_html_shows_the_delay_overview_mel_and_weight_and_balance_images_while_text_leaves_them_out(): void
+    {
+        $message = new FlightPlanBriefUpdateAnnouncement('Taylor', self::UNSUBSCRIBE_URL);
+
+        $message->assertSeeInOrderInHtml([
+            'src="'.asset('images/email/07-delay-report-flow.gif').'"',
+            'Your release, organized by task',
+            'src="'.asset('images/email/01-overview.png').'"',
+            'src="'.asset('images/email/02-mels.png').'"',
+            'src="'.asset('images/email/03-weight-and-balance.png').'"',
+            'Open K4 Extractor',
+        ], false);
+        $message->assertSeeInHtml('alt="Delay reporting on a phone:', false);
+        $message->assertDontSeeInText('<img', false);
+        $message->assertDontSeeInText('images/email');
     }
 
     public function test_each_copy_carries_the_recipients_unsubscribe_link_and_one_click_headers(): void

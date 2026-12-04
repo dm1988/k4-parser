@@ -3,55 +3,31 @@
 
 Hi {{ filled($recipientName) ? \Illuminate\Support\Str::before($recipientName, ' ') : 'there' }},
 
-The Flight Plan Brief now reads your flight release faster, and there's a new tool for the part of the day nobody enjoys: writing up a delay.
+Flight Plan Brief now reads your release faster, and it can write up a delay as it happens.
 
-### Faster briefs, especially scanned pages
+### What's new
 
-Scanned pages, such as attached notices and AICs, are the slow part of most releases. We rebuilt how the brief reads them.
+- **Faster scanned pages.** Scanned pages attached to your release load noticeably faster, pages repeated from a recent release load almost immediately, and upside-down scans now read correctly.
+- **Delay reporting.** Tap **Now** to stamp each event in UTC, add the cause, and copy a report that's ready to paste. Reports stay in **Delay history** after you clear your brief.
+- **Clearer, more reliable briefs.** Preliminary flight plans are labeled, sections split across PDF pages come through, and the fuel calculator reads `85` as 85,000 lb.
 
-- **Scanned pages load noticeably faster.**
-- **Pages already read in a recent release load almost immediately.** Many attachments, like the Hong Kong AICs, repeat from release to release.
-- **Upside-down scans now read correctly.** Pages scanned upside down are detected and flipped automatically.
+<x-mail::image :src="asset('images/email/07-delay-report-flow.gif')" alt="Delay reporting on a phone: tap Now to stamp each event in UTC, and the saved report shows a 42-minute delay." />
 
-### New: Delay reporting
+### Your release, organized by task
 
-When a delay starts, open **Delay reporting** from your loaded brief:
+Upload your flight release PDF, and the brief sorts it into the tasks you work through before departure:
 
-- Tap **Now** to stamp each event in UTC as it happens, from logbook received to the new TLR.
-- Record when the delay started and ended. The duration is calculated for you.
-- Add the cause and what you did about it. Everything saves as you type.
-- Tap **Generate report text**, then **Copy report text**, and paste it wherever it needs to go.
+- **Overview:** route, ramp fuel, MEL / CDL status, ETOPS time, and weight alerts at a glance.
+- **Aircraft:** MEL / CDL items from the release, Maintenance Log details, and Weight & Balance with planned weights against structural limits.
+- **Cockpit setup:** Flight Init values for ACARS, the FMS route with runways, SID, and STAR, and Jepp PD-Pro airports and coordinates.
+- **En route:** Fuel Score waypoint tracking that works offline, ETOPS alternates and equal-time points, and METAR, TAF, and RAIM from the release.
+- **Paperwork:** Envelope flight details and crew list, approved Slot Times, dispatcher Notes, and Delay reporting.
 
-Every report stays in **Delay history**, even after you clear or replace your brief. Here's a finished report (sample flight):
+<x-mail::image :src="asset('images/email/01-overview.png')" alt="Flight header showing the flight number, aircraft type, tail, route, and block time." :width="320" />
 
-```
-Flight delay report
-All times UTC
-Flight: CKS241
-Flight date: 2026-11-28
-Tail: N000XX
-Departure: PANC
-Destination: KORD
-Scheduled departure (UTC): 2026-11-28 14:30z
+<x-mail::image :src="asset('images/email/02-mels.png')" alt="MEL / CDL review listing two open MEL items with their reference numbers." />
 
-Recorded event timeline:
-2026-11-28 14:10z — New payload received
-2026-11-28 14:25z — New recall / flight plan
-2026-11-28 14:40z — New TLR
-
-Delay started: 2026-11-28 14:30z
-Delay ended: 2026-11-28 15:12z
-Delay duration: 42 min (entered delay start/end interval)
-
-Delay cause:
-Late payload change required a recall flight plan and a new TLR.
-```
-
-### Also new
-
-- **Preliminary flight plans are clearly labeled.** Their planning fuel and weight figures are marked so they aren't mistaken for the final release.
-- **More reliable reading.** Flight plan sections split across PDF pages now come through correctly.
-- **A smarter fuel calculator.** Type `85` for 85,000 lb, or `85000` for an exact figure. Your inputs survive reloads.
+<x-mail::image :src="asset('images/email/03-weight-and-balance.png')" alt="Weight & Balance showing planned zero-fuel weight at 94.1% of the aircraft's structural limit." />
 
 <x-mail::button :url="route('flight-release.index')">
 Open K4 Extractor
