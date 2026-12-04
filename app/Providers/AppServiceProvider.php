@@ -8,6 +8,7 @@ use App\Services\CrewBids\CrewBidOperationGuard;
 use App\Services\CrewBids\CrewBidSecretStore;
 use App\Services\CrewBids\CrewBidVaultService;
 use App\Services\Schedule\FlightTrackerUrlGenerator;
+use App\View\Models\PrimaryNavigation;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
@@ -49,6 +50,10 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(5)->by('user:'.$request->user()?->id),
             Limit::perMinute(20)->by('ip:'.$request->ip()),
         ]);
+        View::composer('layouts.navigation', function (\Illuminate\View\View $view): void {
+            $user = auth()->user();
+            $view->with('navigation', PrimaryNavigation::for($user instanceof User ? $user : null, request()));
+        });
         View::composer('components.crew-bids.portal-credentials', function (\Illuminate\View\View $view): void {
             $user = request()->user();
             $connection = ['connected' => false, 'unlocked' => false, 'hint' => null];
@@ -92,6 +97,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('export-schedule-extractor-duty', fn (User $user): bool => $user->canExportScheduleExtractorDuty());
         Gate::define('use-flight-release', fn (User $user): bool => $user->canUseFlightRelease());
         Gate::define('use-crew-bids', fn (User $user): bool => $user->canUseCrewBids());
+        Gate::define('use-pilot-schedule', fn (User $user): bool => $user->canUsePilotSchedule());
         Gate::define('manage-crew-bids', fn (User $user): bool => $user->canUseCrewBids() && $user->isAdmin());
     }
 

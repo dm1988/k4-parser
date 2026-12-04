@@ -15,7 +15,7 @@ class IcsDescriptionFormatter
 
     public function format(array $event): string
     {
-        unset($event['metadata']['event_uid']);
+        unset($event['metadata']['event_uid'], $event['metadata']['sequence'], $event['metadata']['cancelled']);
         $metadata = $this->normalizeCrewMetadata(
             is_array($event['metadata'] ?? null) ? $event['metadata'] : []
         );

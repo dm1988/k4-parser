@@ -1,0 +1,374 @@
+<?php
+
+namespace App\Services\PilotSchedule;
+
+use App\DTOs\ReconciliationItem;
+use App\DTOs\ReconciliationPlan;
+use App\DTOs\ScheduleObservationData;
+use App\DTOs\ScheduleRemovalScope;
+use App\Enums\ReconciliationAction;
+use App\Enums\ScheduleDisposition;
+use App\Enums\ScheduleSourceKind;
+use App\Models\PilotFlightLeg;
+use App\Models\ScheduleActivity;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+
+/**
+ * Matches parsed observations to the owner's schedule conservatively. A stable occurrence
+ * reference or a unique strong match is applied; tied candidates, a changed city pair, a
+ * large time shift, or a participation change is left for the pilot to review.
+ */
+class ScheduleReconciler
+{
+    /** Departure difference still treated as the same flight. */
+    private const STRONG_SHIFT_MINUTES = 360;
+
+    /** Bounded search window around an observed departure. */
+    private const CANDIDATE_WINDOW_HOURS = 18;
+
+    /** @var array<string, list<string>> */
+    private array $carriers = [];
+
+    public function __construct(private CarrierAliases $carrierAliases) {}
+
+    /**
+     * @param  list<ScheduleObservationData>  $observations
+     */
+    public function plan(User $user, ScheduleSourceKind $kind, array $observations, ScheduleRemovalScope $removalScope): ReconciliationPlan
+    {
+        if ($observations === []) {
+            return new ReconciliationPlan([], []);
+        }
+
+        [$legs, $activities] = $this->candidates($user, $observations);
+        $this->carriers = $this->carrierAliases->groups([
+            ...$legs->pluck('carrier')->all(),
+            ...array_map(static fn (ScheduleObservationData $observation): ?string => $observation->flight?->carrier, $observations),
+        ]);
+        $claimed = [];
+        $items = [];
+
+        foreach ($observations as $observation) {
+            $item = $observation->isLeg()
+                ? $this->matchLeg($observation, $kind, $legs, $claimed)
+                : $this->matchActivity($observation, $kind, $activities, $claimed);
+
+            if ($item->target !== null) {
+                $claimed[$this->reference($item->target)] = true;
+            }
+
+            foreach ($item->candidates as $candidate) {
+                $claimed[$this->reference($candidate)] = true;
+            }
+
+            $items[] = $item;
+        }
+
+        return new ReconciliationPlan($items, $this->removals($user, $removalScope, $claimed));
+    }
+
+    /**
+     * Load the owner's records inside the bounded window, plus any record sharing a stable
+     * occurrence reference or calendar UID, including cancelled ones that can be reinstated.
+     *
+     * @param  list<ScheduleObservationData>  $observations
+     * @return array{0: Collection<int, PilotFlightLeg>, 1: Collection<int, ScheduleActivity>}
+     */
+    private function candidates(User $user, array $observations): array
+    {
+        $from = min(array_map(static fn (ScheduleObservationData $observation): CarbonImmutable => $observation->interval()[0], $observations))->subHours(self::CANDIDATE_WINDOW_HOURS);
+        $until = max(array_map(static fn (ScheduleObservationData $observation): CarbonImmutable => $observation->interval()[1], $observations))->addHours(self::CANDIDATE_WINDOW_HOURS);
+        $uids = array_values(array_filter(array_map(static fn (ScheduleObservationData $observation): ?string => $observation->calendarUid, $observations)));
+        $tripRefs = array_values(array_unique(array_filter(array_map(static fn (ScheduleObservationData $observation): ?string => $observation->tripRef, $observations))));
+
+        $legs = $user->pilotFlightLegs()->with('trip')
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $window) => $window->active()->whereBetween('scheduled_departure_at', [$from, $until]))
+                ->orWhereIn('calendar_uid', $uids)
+                ->orWhereHas('trip', fn (Builder $trip) => $trip->whereIn('occurrence_ref', $tripRefs)))
+            ->orderBy('scheduled_departure_at')->orderBy('id')->get();
+
+        $activities = $user->scheduleActivities()
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $window) => $window->active()->whereBetween('service_date', [$from->subDay()->startOfDay(), $until->startOfDay()]))
+                ->orWhereIn('calendar_uid', $uids))
+            ->orderBy('service_date')->orderBy('id')->get();
+
+        return [$legs, $activities];
+    }
+
+    /**
+     * @param  Collection<int, PilotFlightLeg>  $legs
+     * @param  array<string, true>  $claimed
+     */
+    private function matchLeg(ScheduleObservationData $observation, ScheduleSourceKind $kind, Collection $legs, array $claimed): ReconciliationItem
+    {
+        $available = $legs->reject(fn (PilotFlightLeg $leg): bool => isset($claimed[$this->reference($leg)]));
+        $exact = $available->filter(fn (PilotFlightLeg $leg): bool => ($observation->tripRef !== null && $observation->legSequence !== null
+            && $leg->trip?->occurrence_ref === $observation->tripRef && $leg->leg_sequence === $observation->legSequence)
+            || ($observation->calendarUid !== null && $leg->calendar_uid === $observation->calendarUid));
+
+        if ($exact->count() === 1) {
+            return $this->legOutcome($observation, $kind, $exact->first());
+        }
+
+        $nearby = $available->filter(fn (PilotFlightLeg $leg): bool => $leg->disposition !== ScheduleDisposition::Cancelled
+            && abs($leg->scheduled_departure_at->diffInMinutes($observation->startsAt)) <= self::CANDIDATE_WINDOW_HOURS * 60);
+        $strong = $nearby->filter(fn (PilotFlightLeg $leg): bool => $this->sameFlight($leg, $observation)
+            && $leg->origin === $observation->origin && $leg->destination === $observation->destination
+            && $leg->participation === $observation->participation
+            && abs($leg->scheduled_departure_at->diffInMinutes($observation->startsAt)) <= self::STRONG_SHIFT_MINUTES);
+
+        if ($strong->count() === 1) {
+            return $this->legOutcome($observation, $kind, $strong->first());
+        }
+
+        if ($strong->count() > 1) {
+            return new ReconciliationItem($observation, ReconciliationAction::Review, candidates: $strong->values()->all(),
+                reason: 'Several assignments match this flight.');
+        }
+
+        $weak = $nearby->filter(fn (PilotFlightLeg $leg): bool => $this->sameFlight($leg, $observation)
+            || ($leg->origin === $observation->origin && $leg->destination === $observation->destination));
+
+        if ($weak->isNotEmpty()) {
+            return new ReconciliationItem($observation, ReconciliationAction::Review, candidates: $weak->values()->all(),
+                reason: $this->weakReason($weak->first(), $observation));
+        }
+
+        return new ReconciliationItem($observation, ReconciliationAction::Create);
+    }
+
+    /**
+     * @param  Collection<int, ScheduleActivity>  $activities
+     * @param  array<string, true>  $claimed
+     */
+    private function matchActivity(ScheduleObservationData $observation, ScheduleSourceKind $kind, Collection $activities, array $claimed): ReconciliationItem
+    {
+        $available = $activities->reject(fn (ScheduleActivity $activity): bool => isset($claimed[$this->reference($activity)]));
+        $exact = $observation->calendarUid === null ? collect()
+            : $available->filter(fn (ScheduleActivity $activity): bool => $activity->calendar_uid === $observation->calendarUid);
+
+        if ($exact->count() === 1) {
+            return $this->activityOutcome($observation, $kind, $exact->first());
+        }
+
+        [$start, $end] = $observation->interval();
+        $overlapping = $available->filter(function (ScheduleActivity $activity) use ($observation, $start, $end): bool {
+            [$activityStart, $activityEnd] = $this->activityInterval($activity);
+
+            return $activity->disposition !== ScheduleDisposition::Cancelled
+                && $activity->kind->matchFamily() === $observation->activityKind?->matchFamily()
+                && ($observation->station === null || $activity->station === null || $activity->station === $observation->station)
+                && $activityStart < $end && $start < $activityEnd;
+        });
+
+        if ($overlapping->count() === 1) {
+            return $this->activityOutcome($observation, $kind, $overlapping->first());
+        }
+
+        if ($overlapping->count() > 1) {
+            return new ReconciliationItem($observation, ReconciliationAction::Review, candidates: $overlapping->values()->all(),
+                reason: 'Several assignments overlap this period.');
+        }
+
+        return new ReconciliationItem($observation, ReconciliationAction::Create);
+    }
+
+    private function legOutcome(ScheduleObservationData $observation, ScheduleSourceKind $kind, PilotFlightLeg $leg): ReconciliationItem
+    {
+        $changes = $this->legChanges($leg, $observation, $kind);
+
+        return new ReconciliationItem($observation, $changes === [] ? ReconciliationAction::Unchanged : ReconciliationAction::Update, $leg, $changes,
+            reason: $leg->authority->outranks($kind) ? 'Kept the '.strtolower($leg->authority->label()).' details, which take precedence.' : null);
+    }
+
+    private function activityOutcome(ScheduleObservationData $observation, ScheduleSourceKind $kind, ScheduleActivity $activity): ReconciliationItem
+    {
+        $changes = $this->activityChanges($activity, $observation, $kind);
+
+        return new ReconciliationItem($observation, $changes === [] ? ReconciliationAction::Unchanged : ReconciliationAction::Update, $activity, $changes,
+            reason: $activity->authority->outranks($kind) ? 'Kept the '.strtolower($activity->authority->label()).' details, which take precedence.' : null);
+    }
+
+    /**
+     * Field changes this observation would apply. Lower-authority evidence changes nothing.
+     *
+     * @return list<string>
+     */
+    public function legChanges(PilotFlightLeg $leg, ScheduleObservationData $observation, ScheduleSourceKind $kind): array
+    {
+        if ($leg->authority->outranks($kind)) {
+            return [];
+        }
+
+        $changes = [];
+        $time = static fn (?CarbonImmutable $value): string => $value?->utc()->format('M j H:i') ?? 'unknown';
+
+        if ($leg->disposition === ScheduleDisposition::Cancelled) {
+            $changes[] = 'Reinstated';
+        }
+
+        if (! $leg->scheduled_departure_at->equalTo($observation->startsAt)) {
+            $changes[] = 'Departure '.$time($leg->scheduled_departure_at).' → '.$time($observation->startsAt).' UTC';
+        }
+
+        if ($observation->endsAt !== null && ($leg->scheduled_arrival_at === null || ! $leg->scheduled_arrival_at->equalTo($observation->endsAt))) {
+            $changes[] = 'Arrival '.$time($leg->scheduled_arrival_at).' → '.$time($observation->endsAt).' UTC';
+        }
+
+        if ($leg->origin !== $observation->origin || $leg->destination !== $observation->destination) {
+            $changes[] = 'Route '.$leg->routeLabel().' → '.$observation->origin.'–'.$observation->destination;
+        }
+
+        if ($observation->flight !== null && $leg->flight_designator !== $observation->flight->display()) {
+            $changes[] = 'Flight '.($leg->flight_designator ?? 'none').' → '.$observation->flight->display();
+        }
+
+        if ($observation->tailNumber !== null && $leg->tail_number !== $observation->tailNumber) {
+            $changes[] = 'Tail '.($leg->tail_number ?? 'not recorded').' → '.$observation->tailNumber;
+        }
+
+        if ($observation->participation !== null && $leg->participation !== $observation->participation) {
+            $changes[] = $leg->participation->label().' → '.$observation->participation->label();
+        }
+
+        return [...$changes, ...$this->authorityChanges($leg, $kind)];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function activityChanges(ScheduleActivity $activity, ScheduleObservationData $observation, ScheduleSourceKind $kind): array
+    {
+        if ($activity->authority->outranks($kind)) {
+            return [];
+        }
+
+        $changes = [];
+        $time = static fn (?CarbonImmutable $value): string => $value?->utc()->format('M j H:i') ?? 'all day';
+
+        if ($activity->disposition === ScheduleDisposition::Cancelled) {
+            $changes[] = 'Reinstated';
+        }
+
+        if ($activity->all_day !== $observation->allDay || ! $this->sameInstant($activity->starts_at, $observation->startsAt) || ! $this->sameInstant($activity->ends_at, $observation->endsAt)) {
+            $changes[] = $time($activity->starts_at).'–'.$time($activity->ends_at).' → '.$time($observation->startsAt).'–'.$time($observation->endsAt).($observation->allDay ? '' : ' UTC');
+        }
+
+        if ($observation->station !== null && $activity->station !== $observation->station) {
+            $changes[] = 'Station '.($activity->station ?? 'unknown').' → '.$observation->station;
+        }
+
+        return [...$changes, ...$this->authorityChanges($activity, $kind)];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function authorityChanges(PilotFlightLeg|ScheduleActivity $record, ScheduleSourceKind $kind): array
+    {
+        $changes = [];
+
+        if ($record->disposition !== ScheduleDisposition::Cancelled && $record->disposition !== $kind->disposition()) {
+            $changes[] = $record->disposition->label().' → '.$kind->disposition()->label();
+        }
+
+        if ($record->authority !== $kind) {
+            $changes[] = 'Source '.$record->authority->label().' → '.$kind->label();
+        }
+
+        return $changes;
+    }
+
+    /**
+     * Records in the source's authoritative scope that it no longer contains. The pilot
+     * approves each removal; nothing outside the scope is offered.
+     *
+     * @param  array<string, true>  $claimed
+     * @return list<PilotFlightLeg|ScheduleActivity>
+     */
+    private function removals(User $user, ScheduleRemovalScope $scope, array $claimed): array
+    {
+        if ($scope->isEmpty()) {
+            return [];
+        }
+
+        $legs = $user->pilotFlightLegs()->active();
+        $activities = $user->scheduleActivities()->active();
+
+        if ($scope->bidPackageId !== null) {
+            $fromPackage = fn (Builder $observation) => $observation->whereHas('import', fn (Builder $import) => $import->where('bid_package_id', $scope->bidPackageId));
+            $legs->where('disposition', ScheduleDisposition::Proposed)->whereHas('currentObservation', $fromPackage);
+            $activities->where('disposition', ScheduleDisposition::Proposed)->whereHas('currentObservation', $fromPackage);
+        } else {
+            $legs->where('scheduled_departure_at', '>=', $scope->from)->where('scheduled_departure_at', '<', $scope->until);
+            $activities->where(fn (Builder $query) => $query
+                ->where(fn (Builder $timed) => $timed->where('all_day', false)->where('starts_at', '>=', $scope->from)->where('starts_at', '<', $scope->until))
+                ->orWhere(fn (Builder $allDay) => $allDay->where('all_day', true)->whereBetween('service_date', [$scope->from->startOfDay(), $scope->until->subSecond()->startOfDay()])));
+        }
+
+        return [
+            ...$legs->orderBy('scheduled_departure_at')->orderBy('id')->get()->reject(fn (PilotFlightLeg $leg): bool => isset($claimed[$this->reference($leg)]))->values()->all(),
+            ...$activities->orderBy('service_date')->orderBy('id')->get()->reject(fn (ScheduleActivity $activity): bool => isset($claimed[$this->reference($activity)]))->values()->all(),
+        ];
+    }
+
+    private function sameFlight(PilotFlightLeg $leg, ScheduleObservationData $observation): bool
+    {
+        if ($leg->flight_number === null || $observation->flight === null) {
+            return false;
+        }
+
+        if ($leg->flight_number !== $observation->flight->number) {
+            return false;
+        }
+
+        if ($leg->flight_suffix !== null && $observation->flight->suffix !== null && $leg->flight_suffix !== $observation->flight->suffix) {
+            return false;
+        }
+
+        if ($leg->carrier === null || $observation->flight->carrier === null) {
+            return true;
+        }
+
+        return in_array($observation->flight->carrier, $this->carriers[$leg->carrier] ?? [$leg->carrier], true);
+    }
+
+    private function weakReason(PilotFlightLeg $leg, ScheduleObservationData $observation): string
+    {
+        return match (true) {
+            $leg->origin !== $observation->origin || $leg->destination !== $observation->destination => 'The flight number matches but the route changed.',
+            $leg->participation !== $observation->participation => 'The route matches but operating or deadhead participation changed.',
+            $this->sameFlight($leg, $observation) => 'The flight matches but its time moved by more than six hours.',
+            default => 'The route and time match a different flight number.',
+        };
+    }
+
+    /**
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private function activityInterval(ScheduleActivity $activity): array
+    {
+        if ($activity->all_day || $activity->starts_at === null) {
+            $day = $activity->service_date->startOfDay();
+
+            return [$day, $day->addDay()];
+        }
+
+        return [$activity->starts_at, $activity->ends_at ?? $activity->starts_at];
+    }
+
+    private function sameInstant(?CarbonImmutable $left, ?CarbonImmutable $right): bool
+    {
+        return $left === null || $right === null ? $left === $right : $left->equalTo($right);
+    }
+
+    private function reference(PilotFlightLeg|ScheduleActivity $record): string
+    {
+        return $record::class.':'.$record->getKey();
+    }
+}

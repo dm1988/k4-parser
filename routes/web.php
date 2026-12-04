@@ -9,13 +9,17 @@ use App\Http\Controllers\CrewBidVaultController;
 use App\Http\Controllers\ExtractController;
 use App\Http\Controllers\FlightDelayController;
 use App\Http\Controllers\FlightReleaseController;
+use App\Http\Controllers\FlightSearchController;
 use App\Http\Controllers\OfflineFuelScoreController;
+use App\Http\Controllers\PilotScheduleCalendarController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SubmittedBidRefreshController;
 use App\Http\Controllers\WelcomeController;
 use App\Http\Middleware\UseSavedCrewBidCredentials;
 use App\Livewire\CrewBids;
 use App\Livewire\FlightPlanBrief;
+use App\Livewire\PilotSchedule;
+use App\Livewire\ScheduleImportReview;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', WelcomeController::class)->name('welcome');
@@ -62,6 +66,33 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::delete('/', [CrewBidVaultController::class, 'destroy'])->middleware('throttle:crew-bid-vault')->name('destroy');
         });
     Route::get('/dashboard', [ExtractController::class, 'dashboard'])->name('dashboard');
+
+    Route::middleware(['feature:pilot_schedule', 'can:use-pilot-schedule'])->group(function () {
+        Route::livewire('/schedule', PilotSchedule::class)->name('schedule.index');
+        Route::get('/schedule/calendar', [PilotScheduleCalendarController::class, 'index'])
+            ->middleware('throttle:30,1')
+            ->name('schedule.calendar');
+        Route::get('/schedule/calendar/{eventId}', [PilotScheduleCalendarController::class, 'event'])
+            ->middleware('throttle:30,1')
+            ->whereUlid('eventId')
+            ->name('schedule.calendar.event');
+        Route::livewire('/schedule/import/roster/{parseKey}', ScheduleImportReview::class)
+            ->middleware(['feature:schedule_extractor', 'can:use-schedule-extractor'])
+            ->whereUlid('parseKey')
+            ->name('schedule.imports.roster');
+        Route::livewire('/schedule/import/bids/{package}/lines/{line}', ScheduleImportReview::class)
+            ->middleware(['feature:crew_bids', 'can:use-crew-bids'])
+            ->whereNumber('package')
+            ->where('line', '[A-Z][A-Z0-9]{0,7}')
+            ->name('schedule.imports.bid-line');
+        Route::livewire('/schedule/import/awards/{report}', ScheduleImportReview::class)
+            ->middleware(['feature:crew_bids', 'can:use-crew-bids'])
+            ->whereNumber('report')
+            ->name('schedule.imports.award');
+        Route::get('/flights/search', FlightSearchController::class)
+            ->middleware('throttle:60,1')
+            ->name('flights.search');
+    });
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');

@@ -23,7 +23,14 @@
         </section>
     @elseif ($view === 'results' && $viewModel?->hasResult())
         <section wire:key="schedule-extractor-results-{{ $parseKey }}" class="mx-auto max-w-4xl space-y-6">
-            <div class="flex justify-end">
+            <div class="flex flex-wrap items-center justify-end gap-3">
+                @if ($canSaveToSchedule)
+                    <a href="{{ route('schedule.imports.roster', ['parseKey' => $parseKey]) }}"
+                        class="inline-flex min-h-10 items-center gap-2 rounded-md border border-[#1B365D]/30 px-4 py-2 text-sm font-semibold text-[#1B365D] transition hover:bg-[#1B365D]/5 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:text-slate-100 dark:hover:bg-slate-800">
+                        <x-heroicon-o-calendar-days class="h-4 w-4" aria-hidden="true" />
+                        Review and save to schedule
+                    </a>
+                @endif
                 <button
                     type="button"
                     wire:click="extractAnotherRoster"

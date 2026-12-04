@@ -1,0 +1,385 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\PilotSchedule\ApplyScheduleImport;
+use App\DTOs\ScheduleObservationData;
+use App\Enums\FlightParticipation;
+use App\Enums\ObservationDecision;
+use App\Enums\ScheduleActivityKind;
+use App\Enums\ScheduleDisposition;
+use App\Enums\ScheduleSourceKind;
+use App\Livewire\PilotSchedule;
+use App\Livewire\ScheduleExtractor;
+use App\Livewire\ScheduleImportReview;
+use App\Models\BidAwardReport;
+use App\Models\BidPackage;
+use App\Models\PilotFlightLeg;
+use App\Models\ScheduleActivity;
+use App\Models\ScheduleImport;
+use App\Models\ScheduleObservation;
+use App\Models\User;
+use App\Services\Clients\AirportLookupClient;
+use App\Services\Infrastructure\EngineResultCache;
+use App\Services\PilotSchedule\BidScheduleSource;
+use App\Services\PilotSchedule\ScheduleReconciler;
+use App\Services\Schedule\Extractor\ScheduleFormatParser;
+use App\Services\Schedule\ScheduleInputResolver;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Mockery\MockInterface;
+use Tests\TestCase;
+
+class PilotScheduleWorkflowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['features.pilot_schedule.for_all_users' => true, 'features.schedule_extractor.for_all_users' => true]);
+        $this->mock(AirportLookupClient::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('lookupByIataOrFail')->andReturnNull();
+            $mock->shouldReceive('lookupByIcaoOrFail')->andReturnNull();
+        });
+    }
+
+    public function test_pilot_adds_a_bid_line_accepts_a_roster_revision_finds_the_flight_and_downloads_the_original_uid(): void
+    {
+        $user = $this->pilot();
+        $package = $this->packageWithTrip();
+        $awardUid = $this->awardUid($package, '700:leg:0');
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['package' => (string) $package->id, 'line' => 'F1'])
+            ->assertSee('CKS 101 ANC–LAX')
+            ->call('apply')
+            ->assertHasNoErrors()
+            ->assertRedirect(route('schedule.index', ['month' => '2026-11']));
+
+        $leg = PilotFlightLeg::query()->where('flight_number', '101')->sole();
+        $this->assertSame(ScheduleDisposition::Proposed, $leg->disposition);
+        $this->assertSame(ScheduleSourceKind::BidLine, $leg->authority);
+        $this->assertSame($awardUid, $leg->calendar_uid);
+        $this->assertSame(2, $user->pilotFlightLegs()->count());
+        $this->assertSame(ScheduleActivityKind::FlightDuty, ScheduleActivity::query()->sole()->kind);
+
+        $parseKey = $this->extractRoster($user, [
+            $this->flightEvent('CKS 101', 'ANC', 'LAX', '2026-12-01T00:30:00+00:00', '2026-12-01T03:30:00+00:00', 'N773CK'),
+            $this->flightEvent('CKS 102', 'LAX', 'JFK', '2026-12-01T05:00:00+00:00', '2026-12-01T07:00:00+00:00'),
+            ['type' => 'duty', 'title' => 'Duty ANC', 'start' => '2026-11-30T23:30:00+00:00', 'end' => '2026-12-01T07:30:00+00:00', 'metadata' => ['station' => 'ANC']],
+        ], eventTypes: ['duty']);
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey])
+            ->assertSee('Departure Nov 30 23:00 → Dec 1 00:30 UTC')
+            ->call('apply')
+            ->assertHasNoErrors();
+
+        $leg->refresh();
+        $this->assertSame(ScheduleDisposition::Scheduled, $leg->disposition);
+        $this->assertSame(ScheduleSourceKind::Roster, $leg->authority);
+        $this->assertSame('2026-12-01 00:30', $leg->scheduled_departure_at->format('Y-m-d H:i'));
+        $this->assertSame('2026-12-01', $leg->service_date->toDateString());
+        $this->assertSame('N773CK', $leg->tail_number);
+        $this->assertSame($awardUid, $leg->calendar_uid);
+        $this->assertSame(2, $user->pilotFlightLegs()->count());
+        $baseline = ScheduleObservationData::fromArray($leg->baselineObservation->occurrence_key, $leg->baselineObservation->payload);
+        $this->assertSame('2026-11-30 23:00', $baseline->startsAt?->format('Y-m-d H:i'));
+
+        $this->actingAs($user)->get(route('flights.search', ['flight' => 'CKS101', 'from' => 'ANC', 'to' => 'LAX', 'date_from' => '2026-12-01']))
+            ->assertOk()->assertSee('data-search-result="'.$leg->public_id.'"', false)->assertSee('Tail');
+        $this->get(route('flights.search', ['flight' => 'CKS101', 'date_from' => '2026-11-30']))
+            ->assertOk()->assertSee('No saved flights match')->assertDontSee('data-search-result=', false);
+
+        $ics = str_replace("\r\n ", '', $this->get(route('schedule.calendar'))->assertOk()
+            ->assertHeader('Content-Type', 'text/calendar; charset=utf-8')->getContent());
+        $this->assertStringContainsString('UID:'.$awardUid.'@crew-compass', $ics);
+        $this->assertStringContainsString('DTSTART:20261201T003000Z', $ics);
+        $this->assertStringContainsString('SEQUENCE:1', $ics);
+    }
+
+    public function test_roster_only_pilot_saves_searches_and_downloads_without_bidding(): void
+    {
+        $user = User::factory()->create();
+
+        $parseKey = $this->extractRoster($user, [
+            $this->flightEvent('K4 255', 'ANC', 'YHM', '2026-12-03T15:00:00+00:00', '2026-12-03T21:30:00+00:00', 'N 774-CK'),
+            $this->flightEvent('K4 256', 'YHM', 'ANC', '2026-12-04T15:00:00+00:00', '2026-12-04T21:30:00+00:00', null, deadhead: true),
+        ]);
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey])->call('apply')->assertHasNoErrors();
+
+        $legs = $user->pilotFlightLegs()->orderBy('scheduled_departure_at')->get();
+        $this->assertSame([ScheduleDisposition::Scheduled, ScheduleDisposition::Scheduled], $legs->pluck('disposition')->all());
+        $this->assertSame(FlightParticipation::Deadhead, $legs[1]->participation);
+        $this->actingAs($user)->get(route('flights.search', ['tail' => 'n774ck']))
+            ->assertOk()->assertSee('data-search-result="'.$legs[0]->public_id.'"', false);
+        $ics = str_replace("\r\n ", '', $this->get(route('schedule.calendar'))->assertOk()->getContent());
+        $this->assertStringContainsString('UID:'.$legs[0]->calendar_uid.'@crew-compass', $ics);
+        $this->assertStringContainsString('K4 256 YHM–ANC (DH)', $ics);
+        $this->get(route('schedule.calendar.event', ['eventId' => $legs[1]->public_id]))->assertOk()->assertSee('K4 256');
+    }
+
+    public function test_reimport_and_simultaneous_submission_produce_one_occurrence(): void
+    {
+        $user = $this->pilot();
+        $package = $this->packageWithTrip();
+        $source = app(BidScheduleSource::class)->forLine($user, $package, 'F1');
+        $fingerprint = app(ScheduleReconciler::class)->plan($user, $source->kind, $source->observations, $source->removalScope)->fingerprint;
+
+        $first = app(ApplyScheduleImport::class)->handle($user, $source, [], [], $fingerprint);
+        $retry = app(ApplyScheduleImport::class)->handle($user, $source, [], [], 'stale-fingerprint');
+
+        $this->assertFalse($first->replayed);
+        $this->assertTrue($retry->replayed);
+        $this->assertTrue($first->import->is($retry->import));
+        $this->assertSame(1, ScheduleImport::query()->count());
+        $this->assertSame(2, PilotFlightLeg::query()->count());
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['package' => (string) $package->id, 'line' => 'F1'])
+            ->assertSee('This source was already saved')->assertDontSee('data-apply-schedule-import', false);
+
+        $this->expectException(UniqueConstraintViolationException::class);
+        ScheduleImport::factory()->for($user)->create(['source_kind' => $source->kind, 'source_key' => $source->sourceKey]);
+    }
+
+    public function test_partial_upload_leaves_unrelated_assignments_and_offers_no_removal(): void
+    {
+        $user = User::factory()->create();
+        $unrelated = PilotFlightLeg::factory()->for($user)->create(['flight_number' => '900', 'flight_designator' => 'K4 900', 'origin' => 'ICN', 'destination' => 'HKG', 'scheduled_departure_at' => '2026-12-03 18:00:00']);
+        $this->actingAs($user);
+        $parseKey = '01JTESTPARTIALUPLOAD000001';
+        app(EngineResultCache::class)->putEvidence($parseKey, ['events' => [
+            $this->flightEvent('K4 255', 'ANC', 'YHM', '2026-12-03T15:00:00+00:00', '2026-12-03T21:30:00+00:00'),
+        ], 'failed_file_count' => 1, 'source' => 'image']);
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey])
+            ->assertSee('Some uploaded files could not be read')
+            ->assertDontSee('This upload is my complete schedule')
+            ->set('complete', true)
+            ->assertDontSee('Not in this source')
+            ->call('apply')->assertHasNoErrors();
+
+        $this->assertSame(ScheduleDisposition::Scheduled, $unrelated->fresh()->disposition);
+        $this->assertSame('partial', ScheduleImport::query()->sole()->completeness->value);
+        $this->assertSame(2, $user->pilotFlightLegs()->active()->count());
+    }
+
+    public function test_complete_roster_cancels_only_approved_omissions_and_exports_the_cancellation(): void
+    {
+        $user = User::factory()->create();
+        $omitted = PilotFlightLeg::factory()->for($user)->create(['flight_number' => '900', 'flight_designator' => 'K4 900', 'origin' => 'ICN', 'destination' => 'HKG', 'scheduled_departure_at' => '2026-12-03 18:00:00']);
+        $kept = PilotFlightLeg::factory()->for($user)->create(['flight_number' => '901', 'flight_designator' => 'K4 901', 'origin' => 'HKG', 'destination' => 'ICN', 'scheduled_departure_at' => '2026-12-03 19:00:00']);
+        $parseKey = $this->extractRoster($user, [
+            $this->flightEvent('K4 255', 'ANC', 'YHM', '2026-12-03T15:00:00+00:00', '2026-12-03T21:30:00+00:00'),
+        ]);
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey])
+            ->assertDontSee('Not in this source')
+            ->set('complete', true)
+            ->assertSee('Not in this source')
+            ->set('removals', ['leg:'.$omitted->public_id])
+            ->call('apply')->assertHasNoErrors();
+
+        $this->assertSame(ScheduleDisposition::Cancelled, $omitted->fresh()->disposition);
+        $this->assertSame(ScheduleDisposition::Scheduled, $kept->fresh()->disposition);
+        $ics = str_replace("\r\n ", '', $this->actingAs($user)->get(route('schedule.calendar'))->getContent());
+        $this->assertStringContainsString('UID:'.$omitted->calendar_uid.'@crew-compass', $ics);
+        $this->assertStringContainsString('STATUS:CANCELLED', $ics);
+    }
+
+    public function test_ambiguous_match_waits_for_review_and_resolves_to_the_chosen_leg(): void
+    {
+        $user = User::factory()->create();
+        $earlier = PilotFlightLeg::factory()->for($user)->create(['scheduled_departure_at' => '2026-12-03 13:00:00']);
+        $later = PilotFlightLeg::factory()->for($user)->create(['scheduled_departure_at' => '2026-12-03 17:00:00']);
+        $parseKey = $this->extractRoster($user, [
+            $this->flightEvent('K4 255', 'ANC', 'YHM', '2026-12-03T15:00:00+00:00', '2026-12-03T21:30:00+00:00'),
+        ]);
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey])
+            ->assertSee('Several assignments match this flight.')
+            ->call('apply')->assertHasNoErrors();
+
+        $pending = ScheduleObservation::query()->sole();
+        $this->assertSame(ObservationDecision::Pending, $pending->decision);
+        $this->assertSame(2, $user->pilotFlightLegs()->count());
+        $this->assertSame('2026-12-03 17:00', $later->fresh()->scheduled_departure_at->format('Y-m-d H:i'));
+
+        Livewire::actingAs($user)->test(PilotSchedule::class)
+            ->assertSee('Needs review · 1')
+            ->call('resolve', $pending->id, 'leg:'.$later->public_id)
+            ->assertHasNoErrors()
+            ->assertDontSee('Needs review');
+
+        $this->assertSame(ObservationDecision::Updated, $pending->fresh()->decision);
+        $this->assertSame('2026-12-03 15:00', $later->fresh()->scheduled_departure_at->format('Y-m-d H:i'));
+        $this->assertSame('2026-12-03 13:00', $earlier->fresh()->scheduled_departure_at->format('Y-m-d H:i'));
+    }
+
+    public function test_apply_from_a_stale_preview_is_rejected_without_saving(): void
+    {
+        $user = User::factory()->create();
+        $leg = PilotFlightLeg::factory()->for($user)->create(['scheduled_departure_at' => '2026-12-03 14:00:00']);
+        $parseKey = $this->extractRoster($user, [
+            $this->flightEvent('K4 255', 'ANC', 'YHM', '2026-12-03T15:00:00+00:00', '2026-12-03T21:30:00+00:00'),
+        ]);
+        $review = Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey]);
+
+        $leg->update(['scheduled_departure_at' => '2026-12-03 14:30:00', 'revision' => 2]);
+        $review->call('apply')->assertHasErrors('preview')->assertSee('Your schedule changed after this preview was prepared');
+
+        $this->assertSame(0, ScheduleImport::query()->count());
+        $this->assertSame('2026-12-03 14:30', $leg->fresh()->scheduled_departure_at->format('Y-m-d H:i'));
+    }
+
+    public function test_repeated_flight_numbers_on_different_days_stay_separate_occurrences(): void
+    {
+        $user = User::factory()->create();
+        $parseKey = $this->extractRoster($user, [
+            $this->flightEvent('K4 255', 'ANC', 'YHM', '2026-12-03T15:00:00+00:00', '2026-12-03T21:30:00+00:00'),
+            $this->flightEvent('K4 255', 'ANC', 'YHM', '2026-12-05T15:00:00+00:00', '2026-12-05T21:30:00+00:00'),
+        ]);
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey])->call('apply')->assertHasNoErrors();
+
+        $this->assertSame(['2026-12-03', '2026-12-05'], $user->pilotFlightLegs()->orderBy('service_date')->get()
+            ->map(fn (PilotFlightLeg $leg): string => $leg->service_date->toDateString())->all());
+        $this->assertSame(2, $user->pilotFlightLegs()->distinct()->count('calendar_uid'));
+    }
+
+    public function test_verified_award_supersedes_the_selected_line_and_keeps_leg_identity(): void
+    {
+        $user = $this->pilot(verified: true);
+        $package = $this->packageWithTrip();
+        $report = BidAwardReport::factory()->create(['bid_package_id' => $package->id]);
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['package' => (string) $package->id, 'line' => 'F1'])->call('apply');
+        $leg = PilotFlightLeg::query()->where('flight_number', '101')->sole();
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['report' => (string) $report->id])
+            ->assertSee('Source Selected bid line → Verified award')
+            ->call('apply')->assertHasNoErrors();
+
+        $leg->refresh();
+        $this->assertSame(ScheduleSourceKind::VerifiedAward, $leg->authority);
+        $this->assertSame(2, PilotFlightLeg::query()->count());
+        $this->assertSame(ScheduleSourceKind::VerifiedAward, ScheduleImport::query()->latest('id')->first()->source_kind);
+    }
+
+    public function test_reserve_award_keeps_all_day_assignments_in_the_calendar(): void
+    {
+        $user = $this->pilot(verified: true, employee: '910003');
+        $report = BidAwardReport::factory()->create();
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['report' => (string) $report->id])->call('apply')->assertHasNoErrors();
+
+        $reserve = ScheduleActivity::query()->orderBy('service_date')->first();
+        $this->assertSame(ScheduleActivityKind::Reserve, $reserve->kind);
+        $this->assertTrue($reserve->all_day);
+        $this->assertNull($reserve->starts_at);
+        $ics = $this->actingAs($user)->get(route('schedule.calendar'))->assertOk()->getContent();
+        $this->assertStringContainsString('DTSTART;VALUE=DATE:20261101', $ics);
+        $this->assertStringNotContainsString('DTSTART:20261101T000000Z', $ics);
+    }
+
+    public function test_all_day_review_items_show_their_date_instead_of_a_time(): void
+    {
+        $user = $this->pilot();
+        ScheduleActivity::factory()->for($user)->allDayReserve('2026-12-05')->create();
+        ScheduleObservation::factory()->for(ScheduleImport::factory()->for($user), 'import')->create([
+            'occurrence_key' => 'reserve:2026-12-05',
+            'subject' => ScheduleObservation::SUBJECT_ACTIVITY,
+            'decision' => ObservationDecision::Pending,
+            'payload' => ['subject' => 'activity', 'title' => 'Reserve', 'service_date' => '2026-12-05', 'all_day' => true, 'activity_kind' => 'reserve'],
+        ]);
+
+        Livewire::actingAs($user)->test(PilotSchedule::class, ['month' => '2026-12'])
+            ->assertSee('Reserve · Dec 5')
+            ->assertDontSee('Reserve · Z');
+    }
+
+    public function test_unverified_award_lookup_offers_the_line_as_a_selected_proposal(): void
+    {
+        $user = $this->pilot();
+        $report = BidAwardReport::factory()->create();
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['report' => (string) $report->id])
+            ->assertSee('Verify your employee number in Profile')
+            ->assertSee('Add F1 as a selected line')
+            ->assertDontSee('data-apply-schedule-import', false);
+
+        $this->assertSame(0, ScheduleImport::query()->count());
+    }
+
+    private function pilot(bool $verified = false, string $employee = '910001'): User
+    {
+        $user = User::factory()->crewBidsAccess()->create();
+        $user->forceFill(['crew_bid_employee_number' => $employee, 'crew_bid_employee_verified_at' => $verified ? now() : null])->save();
+
+        return $user;
+    }
+
+    private function packageWithTrip(): BidPackage
+    {
+        $package = BidPackage::factory()->create();
+        $payload = $package->payload;
+        $payload['lines']['F1']['pairings'] = [['id' => '700']];
+        $payload['trips']['700'] = ['start_date' => '2026-11-30', 'end_date' => '2026-12-01', 'legs' => [
+            ['date' => '2026-11-30', 'departure' => '23:00', 'arrival' => '02:00', 'origin' => 'ANC', 'destination' => 'LAX', 'flight' => 'CKS 101', 'deadhead' => false, 'block' => '3:00'],
+            ['date' => '2026-12-01', 'departure' => '05:00', 'arrival' => '07:00', 'origin' => 'LAX', 'destination' => 'JFK', 'flight' => 'CKS 102', 'deadhead' => false],
+        ], 'duties' => [['report_at' => '2026-11-30T22:00:00+00:00', 'release_at' => '2026-12-01T07:30:00+00:00', 'leg_indexes' => [0, 1]]]];
+        $package->update(['payload' => $payload]);
+
+        return $package;
+    }
+
+    private function awardUid(BidPackage $package, string $identity): string
+    {
+        return hash('sha256', $package->period.':'.$package->fleet.':F1:'.$identity);
+    }
+
+    /**
+     * Runs the real Schedule Extractor with a parsed roster and returns its parse key.
+     *
+     * @param  list<array<string, mixed>>  $events
+     * @param  list<string>  $eventTypes
+     */
+    private function extractRoster(User $user, array $events, array $eventTypes = []): string
+    {
+        $this->mock(ScheduleInputResolver::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('resolve')->once()->andReturn(['source' => 'text', 'document_type' => null, 'file' => null, 'mime' => null, 'raw_text' => 'Roster text', 'meta' => null]);
+        });
+        $this->mock(ScheduleFormatParser::class, function (MockInterface $mock) use ($events): void {
+            $mock->shouldReceive('parse')->once()->andReturn(['trip' => [], 'calendar_events' => $events]);
+        });
+
+        $component = Livewire::actingAs($user)->test(ScheduleExtractor::class)
+            ->set('text', 'Roster text')
+            ->set('eventTypes', $eventTypes)
+            ->call('extractRoster')
+            ->assertHasNoErrors()
+            ->assertSee('Review and save to schedule');
+
+        return (string) $component->get('parseKey');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function flightEvent(string $flight, string $origin, string $destination, string $start, string $end, ?string $tail = null, bool $deadhead = false): array
+    {
+        return [
+            'type' => $deadhead ? 'duty' : 'flight',
+            'title' => $flight.' '.$origin.'-'.$destination,
+            'start' => $start,
+            'end' => $end,
+            'metadata' => array_filter([
+                'flight_number' => $flight,
+                'origin' => $origin,
+                'destination' => $destination,
+                'tail_number' => $tail,
+                'duty_type' => $deadhead ? 'deadhead' : null,
+            ]),
+        ];
+    }
+}

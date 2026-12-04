@@ -10,6 +10,7 @@ use App\Services\Schedule\FlightTrackerUrlGenerator;
 use Illuminate\Support\Carbon;
 use Spatie\IcalendarGenerator\Components\Calendar;
 use Spatie\IcalendarGenerator\Components\Event;
+use Spatie\IcalendarGenerator\Enums\EventStatus;
 use Spatie\IcalendarGenerator\Properties\TextProperty;
 
 class IcsGenerator
@@ -60,6 +61,14 @@ class IcsGenerator
 
             if (($event['metadata']['all_day'] ?? false) === true) {
                 $calendarEvent->fullDay();
+            }
+
+            if (($event['metadata']['cancelled'] ?? false) === true) {
+                $calendarEvent->status(EventStatus::Cancelled);
+            }
+
+            if (is_int($event['metadata']['sequence'] ?? null)) {
+                $calendarEvent->sequence($event['metadata']['sequence']);
             }
 
             if ($trackerUrl !== null) {

@@ -1,0 +1,113 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\FlightParticipation;
+use App\Enums\ScheduleDisposition;
+use App\Enums\ScheduleSourceKind;
+use Database\Factories\PilotFlightLegFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * One pilot's flight assignment. The public ID and calendar UID are assigned once and
+ * survive time corrections; the planned times follow the highest accepted authority.
+ */
+#[Fillable(['user_id', 'schedule_trip_id', 'leg_sequence', 'carrier', 'flight_number', 'flight_suffix', 'flight_designator', 'origin', 'destination', 'service_date', 'scheduled_departure_at', 'scheduled_arrival_at', 'block_minutes', 'tail_number', 'aircraft_id', 'participation', 'disposition', 'authority', 'calendar_uid', 'revision', 'baseline_observation_id', 'current_observation_id'])]
+class PilotFlightLeg extends Model
+{
+    /** @use HasFactory<PilotFlightLegFactory> */
+    use HasFactory;
+
+    use HasUlids;
+
+    /** @return list<string> */
+    public function uniqueIds(): array
+    {
+        return ['public_id'];
+    }
+
+    public function getRouteKeyName(): string
+    {
+        return 'public_id';
+    }
+
+    /**
+     * @return array{
+     *     leg_sequence: 'integer',
+     *     service_date: 'immutable_date',
+     *     scheduled_departure_at: 'immutable_datetime',
+     *     scheduled_arrival_at: 'immutable_datetime',
+     *     block_minutes: 'integer',
+     *     participation: 'App\Enums\FlightParticipation',
+     *     disposition: 'App\Enums\ScheduleDisposition',
+     *     authority: 'App\Enums\ScheduleSourceKind',
+     *     revision: 'integer'
+     * }
+     */
+    protected function casts(): array
+    {
+        return [
+            'leg_sequence' => 'integer',
+            'service_date' => 'immutable_date',
+            'scheduled_departure_at' => 'immutable_datetime',
+            'scheduled_arrival_at' => 'immutable_datetime',
+            'block_minutes' => 'integer',
+            'participation' => FlightParticipation::class,
+            'disposition' => ScheduleDisposition::class,
+            'authority' => ScheduleSourceKind::class,
+            'revision' => 'integer',
+        ];
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /** @return BelongsTo<ScheduleTrip, $this> */
+    public function trip(): BelongsTo
+    {
+        return $this->belongsTo(ScheduleTrip::class, 'schedule_trip_id');
+    }
+
+    /** @return BelongsTo<Aircraft, $this> */
+    public function aircraft(): BelongsTo
+    {
+        return $this->belongsTo(Aircraft::class);
+    }
+
+    /** @return BelongsTo<ScheduleObservation, $this> */
+    public function baselineObservation(): BelongsTo
+    {
+        return $this->belongsTo(ScheduleObservation::class, 'baseline_observation_id');
+    }
+
+    /** @return BelongsTo<ScheduleObservation, $this> */
+    public function currentObservation(): BelongsTo
+    {
+        return $this->belongsTo(ScheduleObservation::class, 'current_observation_id');
+    }
+
+    #[Scope]
+    protected function active(Builder $query): void
+    {
+        $query->where('disposition', '!=', ScheduleDisposition::Cancelled);
+    }
+
+    public function routeLabel(): string
+    {
+        return $this->origin.'–'.$this->destination;
+    }
+
+    public function displayDesignator(): string
+    {
+        return $this->flight_designator ?? ($this->participation === FlightParticipation::GroundTransfer ? 'Ground transfer' : 'Flight');
+    }
+}

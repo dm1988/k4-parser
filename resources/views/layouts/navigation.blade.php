@@ -3,30 +3,18 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex min-h-16 justify-between gap-4">
             <div class="flex min-w-0">
-                <!-- Navigation Links -->
-                <div class="hidden items-stretch gap-1 sm:flex">
-                    @if (Auth::user()?->canUseScheduleExtractor())
-                    <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
-                        {{ __('Extract Schedule') }}
-                    </x-nav-link>
-                    @endif
-                    @if (Auth::user()?->canUseFlightRelease())
-                    <x-nav-link :href="route('flight-release.index')" :active="request()->routeIs('flight-release.*')">
+                <!-- Navigation Links: Plan → Fly → Review -->
+                <div class="hidden items-stretch gap-1 sm:flex" data-primary-sections>
+                    @foreach ($navigation->sections as $section)
+                    <x-nav-link :href="$section['href']" :active="$section['active']" data-nav-section="{{ $section['key'] }}" :aria-current="$section['active'] ? 'true' : null">
                         <span class="flex items-center gap-2">
-                            {{ __('Flight Plan Brief') }}
-                            <x-demo-badge data-demo-badge />
+                            {{ __($section['label']) }}
+                            @if (in_array(true, array_column($section['destinations'], 'demo'), true))
+                                <x-demo-badge data-demo-badge />
+                            @endif
                         </span>
                     </x-nav-link>
-                    @endif
-                    @if (Auth::user()?->canUseCrewBids())
-                    <x-nav-link :href="route('crew-bids.index')" :active="request()->routeIs('crew-bids.*')">{{ __('K4 Bids') }}</x-nav-link>
-                    @endif
-                    @if (Auth::user()->canAccessPanel(filament()->getPanel('admin')))
-                    <x-nav-link :href="route('filament.admin.pages.dashboard')"
-                        :active="request()->routeIs('filament.admin.*')">
-                        {{ __('Admin Panel') }}
-                    </x-nav-link>
-                    @endif
+                    @endforeach
                     <a href="{{ config('services.buy_me_a_coffee.url') }}"
                         class="inline-flex items-center self-center gap-2 rounded-md border border-amber-600/40 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-800 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-amber-100 hover:shadow-md focus:outline-hidden focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:translate-y-0 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20 dark:focus:ring-amber-400 dark:focus:ring-offset-gray-900"
                         target="_blank" rel="noopener noreferrer">
@@ -38,6 +26,15 @@
 
             <!-- Settings Dropdown -->
             <div class="hidden gap-3 sm:ms-6 sm:flex sm:items-center">
+                @if ($navigation->searchHref)
+                <a href="{{ $navigation->searchHref }}" data-flight-search-link @if ($navigation->searchActive) aria-current="page" @endif
+                    @class(['inline-flex min-h-10 items-center gap-2 rounded-full border px-3 text-sm font-medium transition focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059]',
+                        'border-[#1B365D] bg-[#1B365D] text-white dark:border-[#C5A059] dark:bg-[#C5A059] dark:text-[#0B0E14]' => $navigation->searchActive,
+                        'border-gray-200 text-gray-600 hover:border-[#1B365D]/40 hover:text-[#1B365D] dark:border-gray-700 dark:text-gray-300 dark:hover:text-white' => ! $navigation->searchActive])>
+                    <x-heroicon-o-magnifying-glass class="h-4 w-4" aria-hidden="true" />
+                    <span class="sr-only lg:not-sr-only">{{ __('Search flights') }}</span>
+                </a>
+                @endif
                 <x-dropdown align="right" width="48">
                     <x-slot name="trigger">
                         <button
@@ -72,6 +69,12 @@
                         <x-dropdown-link :href="route('profile.edit')">
                             {{ __('Profile') }}
                         </x-dropdown-link>
+
+                        @if (Auth::user()->canAccessPanel(filament()->getPanel('admin')))
+                        <x-dropdown-link :href="route('filament.admin.pages.dashboard')">
+                            {{ __('Admin Panel') }}
+                        </x-dropdown-link>
+                        @endif
 
                         @if (Auth::user()?->canUseCrewBids())
                         <x-dropdown-link :href="route('profile.edit').'#k4-bids-preferences'">
@@ -115,30 +118,45 @@
         </div>
     </div>
 
+    @php($currentSection = $navigation->currentSection())
+    @if ($currentSection !== null)
+    <div class="hidden border-t border-gray-100 bg-[#F8F9FA] dark:border-gray-800 dark:bg-gray-950 sm:block" data-section-destinations="{{ $currentSection['key'] }}">
+        <ul class="mx-auto flex max-w-7xl items-center gap-1 px-4 py-1.5 sm:px-6 lg:px-8" aria-label="{{ __($currentSection['label']) }}">
+            @foreach ($currentSection['destinations'] as $destination)
+            <li>
+                <a href="{{ $destination['href'] }}" @if ($destination['active']) aria-current="page" @endif
+                    @class(['inline-flex min-h-9 items-center rounded-full px-3 text-sm transition focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059]',
+                        'bg-white font-semibold text-[#1B365D] shadow-sm ring-1 ring-[#1B365D]/15 dark:bg-gray-900 dark:text-white dark:ring-gray-700' => $destination['active'],
+                        'text-[#4A5568] hover:text-[#1B365D] dark:text-gray-400 dark:hover:text-white' => ! $destination['active']])>
+                    {{ __($destination['label']) }}
+                </a>
+            </li>
+            @endforeach
+        </ul>
+    </div>
+    @endif
+
     <!-- Responsive Navigation Menu -->
     <div id="mobile-navigation" :class="{'block': open, 'hidden': ! open}" class="hidden sm:hidden">
         <div class="pt-2 pb-3 space-y-1">
-            @if (Auth::user()?->canUseScheduleExtractor())
-            <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
-                {{ __('Extract Schedule') }}
-            </x-responsive-nav-link>
-            @endif
-            @if (Auth::user()?->canUseFlightRelease())
-            <x-responsive-nav-link :href="route('flight-release.index')"
-                :active="request()->routeIs('flight-release.*')">
-                <span class="flex items-center gap-2">
-                    {{ __('Flight Plan Brief') }}
-                    <x-demo-badge data-demo-badge />
-                </span>
-            </x-responsive-nav-link>
-            @endif
-            @if (Auth::user()?->canUseCrewBids())
-            <x-responsive-nav-link :href="route('crew-bids.index')" :active="request()->routeIs('crew-bids.*')">{{ __('K4 Bids') }}</x-responsive-nav-link>
-            @endif
-            @if (Auth::user()->canAccessPanel(filament()->getPanel('admin')))
-            <x-responsive-nav-link :href="route('filament.admin.pages.dashboard')"
-                :active="request()->routeIs('filament.admin.*')">
-                {{ __('Admin Panel') }}
+            @foreach ($navigation->sections as $section)
+            <p class="px-4 pt-3 text-xs font-semibold uppercase tracking-wide text-[#4A5568] dark:text-gray-400" id="mobile-section-{{ $section['key'] }}">{{ __($section['label']) }}</p>
+            <div role="group" aria-labelledby="mobile-section-{{ $section['key'] }}">
+                @foreach ($section['destinations'] as $destination)
+                <x-responsive-nav-link :href="$destination['href']" :active="$destination['active']" :aria-current="$destination['active'] ? 'page' : null">
+                    <span class="flex items-center gap-2">
+                        {{ __($destination['label']) }}
+                        @if ($destination['demo'])
+                            <x-demo-badge data-demo-badge />
+                        @endif
+                    </span>
+                </x-responsive-nav-link>
+                @endforeach
+            </div>
+            @endforeach
+            @if ($navigation->searchHref)
+            <x-responsive-nav-link :href="$navigation->searchHref" :active="$navigation->searchActive">
+                {{ __('Search flights') }}
             </x-responsive-nav-link>
             @endif
             <x-responsive-nav-link href="{{ config('services.buy_me_a_coffee.url') }}" :active="false" target="_blank"
@@ -165,6 +183,13 @@
                 <x-responsive-nav-link :href="route('profile.edit')">
                     {{ __('Profile') }}
                 </x-responsive-nav-link>
+
+                @if (Auth::user()->canAccessPanel(filament()->getPanel('admin')))
+                <x-responsive-nav-link :href="route('filament.admin.pages.dashboard')"
+                    :active="request()->routeIs('filament.admin.*')">
+                    {{ __('Admin Panel') }}
+                </x-responsive-nav-link>
+                @endif
 
                 @if (Auth::user()?->canUseCrewBids())
                 <x-responsive-nav-link :href="route('profile.edit').'#k4-bids-preferences'">

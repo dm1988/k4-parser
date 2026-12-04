@@ -460,6 +460,7 @@
                                             <label class="text-xs">Position<select wire:change="move('{{ $line['id'] }}', $event.target.value)" wire:loading.attr="disabled" wire:target="move" class="rounded-lg text-sm dark:bg-slate-800">@foreach ($selected as $position => $choice)<option value="{{ $position }}" @selected($position === $index)>{{ $position + 1 }}</option>@endforeach</select></label>
                                         </div></details>
                                         <button type="button" wire:click="remove('{{ $line['id'] }}')" aria-label="Remove {{ $line['id'] }}" class="min-h-11 px-2 underline" wire:loading.attr="disabled" wire:target="remove"><span wire:loading.remove wire:target="remove">Remove</span><span wire:loading wire:target="remove" role="status">Removing…</span></button>
+                                        @can('use-pilot-schedule')<a href="{{ route('schedule.imports.bid-line', ['package' => $packageId, 'line' => $line['id']]) }}" data-add-line-to-schedule="{{ $line['id'] }}" aria-label="Add {{ $line['id'] }} to my schedule" class="inline-flex min-h-11 items-center px-2 underline">Add to schedule</a>@endcan
                                     @endunless
                                 </div>
                                 @foreach ($line['warnings'] as $warning)<p class="mt-2 text-sm text-amber-800 dark:text-amber-300">{{ $warning }}</p>@endforeach

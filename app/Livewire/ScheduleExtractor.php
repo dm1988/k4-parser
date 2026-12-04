@@ -125,6 +125,11 @@ class ScheduleExtractor extends Component
 
         $this->parseKey = $result->parseKey;
         $this->failedFiles = $payload['failed_files'] ?? [];
+        $this->engineResultCache->putEvidence((string) $result->parseKey, [
+            'events' => array_values($payload['parsed']['calendar_events'] ?? []),
+            'failed_file_count' => count($this->failedFiles),
+            'source' => $sourceType === 'pasted_text' ? 'text' : $sourceType,
+        ]);
         $this->reset('files');
         $this->view = self::VIEW_RESULTS;
         $this->resetValidation();
@@ -158,6 +163,8 @@ class ScheduleExtractor extends Component
     {
         return view('livewire.schedule-extractor', [
             'available' => auth()->user()?->canUseScheduleExtractor() ?? false,
+            'canSaveToSchedule' => $this->parseKey !== null && (auth()->user()?->canUsePilotSchedule() ?? false)
+                && $this->engineResultCache->evidence($this->parseKey) !== null,
             'filterOptions' => ScheduleEventType::filterable(),
             'bugReportAddress' => (string) config('mail.admin_address', ''),
             'viewModel' => $this->view === self::VIEW_RESULTS

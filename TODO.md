@@ -264,6 +264,14 @@ I'd make page segmentation mode configurable per extraction call.
 
 # Completed Tasks
 
+## [x] Completed: Pilot flight lifecycle Phase 1 — Plan
+
+Outcome (2026-12-03). Delivered the Phase 1 release checkpoint on `pilot-flight-lifecycle`: Plan, Fly, and Review navigation, the persistent pilot-owned schedule with reconciliation review, private schedule ICS downloads with stable event UIDs, and Search flights. Existing award and extractor exports are unchanged. The step-by-step outcomes, validation, and open items are recorded in [FEATURES_IMPLEMENTATION.md](pilot-flight-lifecycle/FEATURES_IMPLEMENTATION.md#phase-1-plan).
+
+Validation. Through Sail, 42 new tests (241 assertions) and 203 related existing tests (1,213 assertions) passed. Pint passed. Larastan reported zero errors after fixing 17 findings. Remaining gaps: MySQL concurrency and query plans, a browser check across viewports and themes, and the follow-ups that were not built.
+
+Commit message `feat: add persistent pilot schedule, Plan/Fly/Review navigation, schedule ICS, and flight search`
+
 ## [x] Completed: Plan the pilot lifecycle UI and UX
 
 Outcome (2026-12-03). Documented [FEATURES_UI_UX.md](pilot-flight-lifecycle/FEATURES_UI_UX.md) using the existing signed-in layout, palette, theme selector, Blade components, and Livewire interactions as references. Specified desktop and mobile navigation, bid and award handoffs, the schedule agenda, roster change review, calendar actions, and flight search. Included accessibility and theme checks and defined the patterns that carry forward into Fly and Review. Linked the UI plan from implementation, navigation, and search.

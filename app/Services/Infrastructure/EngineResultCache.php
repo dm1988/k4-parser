@@ -48,6 +48,34 @@ class EngineResultCache
         return ExtractedResultData::fromArray($cached['result']);
     }
 
+    /**
+     * Keep the unfiltered observations of an extraction for an explicit save to the pilot
+     * schedule. The evidence expires with the preview and is readable only by its owner.
+     *
+     * @param  array{events: list<mixed>, failed_file_count: int, source: string}  $evidence
+     */
+    public function putEvidence(string $parseKey, array $evidence): void
+    {
+        Cache::memo()->put($this->evidenceCacheKey($parseKey), [
+            'owner_id' => auth()->id(),
+            'evidence' => $this->normalizeForCache([...$evidence, 'received_at' => now()->toIso8601String()]),
+        ], now()->addMinutes(config('cache.extracted_results_ttl', 60)));
+    }
+
+    /**
+     * @return array{events: list<mixed>, failed_file_count: int, source: string, received_at: string}|null
+     */
+    public function evidence(string $parseKey): ?array
+    {
+        $cached = Cache::memo()->get($this->evidenceCacheKey($parseKey));
+
+        if (! is_array($cached) || ($cached['owner_id'] ?? null) === null || $cached['owner_id'] !== auth()->id() || ! is_array($cached['evidence'] ?? null)) {
+            return null;
+        }
+
+        return $cached['evidence'];
+    }
+
     public function resolveForRequest(Request $request): ?ExtractedResultData
     {
         $parseKey = $request->query('parse_key');
@@ -75,6 +103,11 @@ class EngineResultCache
     private function sessionCacheKey(string $parseKey): string
     {
         return 'sessions:'.$this->sessionCacheNamespace().":parsed_results:{$parseKey}";
+    }
+
+    private function evidenceCacheKey(string $parseKey): string
+    {
+        return "parsed_evidence:{$parseKey}";
     }
 
     private function parseKeyCacheKey(string $parseKey): string

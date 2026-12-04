@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class AdminNavigationTest extends TestCase
@@ -72,7 +73,7 @@ class AdminNavigationTest extends TestCase
             ->assertDontSee(route('filament.admin.pages.dashboard'), escape: false);
     }
 
-    public function test_verified_demo_users_see_badged_flight_plan_links_in_desktop_and_mobile_navigation(): void
+    public function test_verified_demo_users_see_the_badged_dispatch_destination_in_desktop_and_mobile_navigation(): void
     {
         Config::set('features.flight_release.enabled', true);
         Config::set('features.flight_release.for_all_users', true);
@@ -81,18 +82,22 @@ class AdminNavigationTest extends TestCase
             ->get(route('dashboard'));
 
         $response->assertOk()
-            ->assertSeeText('Flight Plan Brief')
+            ->assertSeeText('Dispatch')
             ->assertDontSeeText('Extract Flight Plan')
             ->assertSeeText('Demo')
             ->assertSee('cc-badge inline-flex shrink-0 items-center', escape: false)
             ->assertSeeInOrder([
-                'hidden items-stretch',
+                'data-primary-sections',
+                'data-nav-section="fly"',
                 'data-demo-badge',
                 'id="mobile-navigation"',
+                route('flight-release.index'),
                 'data-demo-badge',
             ], escape: false);
 
-        $this->assertSame(2, substr_count($response->getContent(), 'Flight Plan Brief'));
+        $navigation = Str::betweenFirst($response->getContent(), '<nav', '</nav>');
+
+        $this->assertSame(2, preg_match_all('/\sdata-demo-badge[\s=>]/', $navigation));
     }
 
     public function test_flight_plan_navigation_is_hidden_when_demo_access_is_not_granted(): void
@@ -103,7 +108,7 @@ class AdminNavigationTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertDontSeeText('Flight Plan Brief')
+            ->assertDontSee(route('flight-release.index'), escape: false)
             ->assertDontSee('data-demo-badge', escape: false);
 
         Config::set('features.flight_release.enabled', false);
@@ -111,7 +116,7 @@ class AdminNavigationTest extends TestCase
         $this->actingAs(User::factory()->admin()->create())
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertDontSeeText('Flight Plan Brief')
+            ->assertDontSee(route('flight-release.index'), escape: false)
             ->assertDontSee('data-demo-badge', escape: false);
     }
 

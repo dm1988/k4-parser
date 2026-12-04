@@ -6,15 +6,36 @@ Develop on `feature/pilot-flight-lifecycle` in three phases. **Plan** makes the 
 
 Pilots can bring a bid line, verified award, or roster into a persistent schedule, find a flight, and download the schedule.
 
-1. Group the existing tools under **Plan**, **Fly**, and **Review**. Map Bidding and Schedule to their current entry points, Dispatch to Flight Plan Brief, and Reports to saved delay history. Apply current permissions to navigation and direct access.
-2. Add the owner-scoped leg, trip, activity, import, and observation models. Give each leg a stable public identifier. Reuse the existing bid and roster parsers. Let pilots explicitly accept a line or verified award, or start directly with a roster. Preserve the source baseline and reconcile against the unfiltered roster evidence. Present ambiguous matches for review.
-3. Put the persistent timeline behind the Schedule destination for the enabled cohort. Generate private ICS downloads through the existing calendar services, with event IDs that survive schedule corrections. Enable **Search flights** for saved schedule records using flight number, departure and destination airports, aircraft registration when recorded, and dates. [Navigation](FEATURES_NAVIGATION.md), [Timeline and calendar design](FEATURES_END_TO_END.md), [Global search](FEATURE_GLOBAL_SEARCH.md)
+1. [x] Group the existing tools under **Plan**, **Fly**, and **Review**. Map Bidding and Schedule to their current entry points, Dispatch to Flight Plan Brief, and Reports to saved delay history. Apply current permissions to navigation and direct access.
+   - Outcome: Desktop and mobile navigation show only the sections a pilot can use, each opening its default destination, with a secondary row for the current section. Admin Panel moved to the account menu. Search flights appears for the enabled cohort.
+2. [x] Add the owner-scoped leg, trip, activity, import, and observation models. Give each leg a stable public identifier. Reuse the existing bid and roster parsers. Let pilots explicitly accept a line or verified award, or start directly with a roster. Preserve the source baseline and reconcile against the unfiltered roster evidence. Present ambiguous matches for review.
+   - Outcome: Pilots add a line from My bid list, save a verified award, or save an extraction. The import review previews new, changed, unchanged, ambiguous, and removable assignments before anything is written. Roster evidence includes events hidden by the extractor's filters. Imports and evidence are owner-scoped, and each leg keeps a ULID and its baseline observation. Ambiguous matches stay pending in Needs review. Removals apply only to assignments the pilot selects, from a selected line, a verified award, or a roster declared complete with no failed files.
+3. [x] Put the persistent timeline behind the Schedule destination for the enabled cohort. Generate private ICS downloads through the existing calendar services, with event IDs that survive schedule corrections. Enable **Search flights** for saved schedule records using flight number, departure and destination airports, aircraft registration when recorded, and dates. [Navigation](FEATURES_NAVIGATION.md), [Timeline and calendar design](FEATURES_END_TO_END.md), [Global search](FEATURE_GLOBAL_SEARCH.md)
+   - Outcome: Schedule opens a monthly agenda with Needs review, revision notes, and full and per-event `.ics` downloads. Calendar UIDs reuse the award UID when the occurrence is proven, otherwise a record UID. A revision increases SEQUENCE, and a cancellation exports `STATUS:CANCELLED`. Search covers active saved legs by designator variants and carrier aliases, directional airports, normalized tail, and an inclusive UTC date range, with links into the agenda. The feature is controlled by `features.pilot_schedule`. When it is off, Schedule returns to Extract Schedule and saved records are kept.
 
 **Release checkpoint**
 
-- A pilot imports a bid or award, accepts a roster revision, finds the flight in Search, and downloads the updated calendar with the original event UID. A roster-only pilot can complete the workflow independently.
-- Reimports and simultaneous submissions produce one intended occurrence. Overnight and month-boundary trips, repeated flight numbers, deadheads, reserve, and all-day assignments retain their meaning. A partial upload leaves unrelated assignments available.
-- Existing Crew Bids and Extract Schedule exports still work. Compare the legacy and new schedule outputs for representative cases and verify direct links, permission-aware navigation, and rollback to the previous reader.
+- [x] A pilot imports a bid or award, accepts a roster revision, finds the flight in Search, and downloads the updated calendar with the original event UID. A roster-only pilot can complete the workflow independently.
+- [x] Reimports and simultaneous submissions produce one intended occurrence. Overnight and month-boundary trips, repeated flight numbers, deadheads, reserve, and all-day assignments retain their meaning. A partial upload leaves unrelated assignments available.
+- [x] Existing Crew Bids and Extract Schedule exports still work. Compare the legacy and new schedule outputs for representative cases and verify direct links, permission-aware navigation, and rollback to the previous reader.
+
+**Phase 1 outcome (2026-12-03)**
+
+Delivered on the `pilot-flight-lifecycle` branch, not `feature/pilot-flight-lifecycle`, at the user's request. All checks ran through Sail, one file at a time.
+
+- [x] 42 new tests with 241 assertions passed:
+  - The end-to-end workflow covers both acceptance paths: bid line, roster revision across a month boundary, search, then ICS with the original award UID and SEQUENCE 1; and the roster-only path.
+  - Reimport replay and a simulated simultaneous submission.
+  - A partial upload leaves unrelated assignments and offers no removals. A complete roster cancels only the omissions the pilot approved.
+  - An ambiguous match resolves through review, and an apply from a stale preview is rejected.
+  - Repeated flight numbers stay separate, deadheads and reserve days keep their meaning, and all-day items show their date.
+  - Cross-user access, cohort and feature gates, account deletion, search filters and validation, and navigation by permission.
+- [x] 203 existing tests with 1,213 assertions passed. They cover Crew Bids and award exports, Extract Schedule upload and cache isolation, ICS generation, flight-duty calendar export, profile, route authorization, and admin navigation. Two navigation assertions were updated for the new labels.
+- [x] Pint passed. Larastan passed with zero errors after fixing 17 findings, including an all-day label that showed a bare `Z` in place of its date.
+- [ ] Exercise replay and concurrency on MySQL. Simultaneous submission is covered on SQLite through the unique-constraint path.
+- [ ] Check MySQL query plans for the search and timeline indexes.
+- [ ] Check the navigation, import review, agenda, and search screens in a browser on desktop and mobile, in light and dark themes, with the keyboard.
+- [ ] Not built yet: quick-search suggestions from the Search flights button, links from duty activities to their legs, and a reference from each import to its extract request. A partial roster upload can file one trip under more than one trip reference.
 
 ## Phase 2. Fly
 
