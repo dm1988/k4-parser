@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
@@ -25,11 +26,20 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'max_autoland_weight',
     'minimum_flight_weight',
     'engines',
+    'fleet_id',
 ])]
 class Aircraft extends Model
 {
     /** @use HasFactory<AircraftFactory> */
     use HasFactory;
+
+    /**
+     * @return BelongsTo<Fleet, $this>
+     */
+    public function fleet(): BelongsTo
+    {
+        return $this->belongsTo(Fleet::class);
+    }
 
     /**
      * @return HasMany<FlightEvent, $this>

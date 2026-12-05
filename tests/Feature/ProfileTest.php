@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Fleet;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -291,5 +292,24 @@ class ProfileTest extends TestCase
             ->assertRedirect('/profile');
 
         $this->assertNotNull($user->fresh());
+    }
+
+    public function test_pilots_choose_an_active_fleet_and_keep_a_fleet_that_was_later_deactivated(): void
+    {
+        $user = User::factory()->create();
+        $active = Fleet::factory()->create(['code' => '777', 'name' => 'Boeing 777']);
+        $inactive = Fleet::factory()->inactive()->create(['code' => '747', 'name' => 'Boeing 747']);
+
+        $this->actingAs($user)->get(route('profile.edit'))->assertOk()->assertSee('777 · Boeing 777')->assertDontSee('747 · Boeing 747');
+        $this->patch(route('profile.update'), ['name' => $user->name, 'email' => $user->email, 'fleet_id' => $active->id])->assertSessionHasNoErrors();
+        $this->assertSame($active->id, $user->refresh()->fleet_id);
+
+        $this->from(route('profile.edit'))->patch(route('profile.update'), ['name' => $user->name, 'email' => $user->email, 'fleet_id' => $inactive->id])
+            ->assertSessionHasErrors('fleet_id');
+
+        $active->update(['is_active' => false]);
+        $this->patch(route('profile.update'), ['name' => 'Renamed', 'email' => $user->email, 'fleet_id' => $active->id])->assertSessionHasNoErrors();
+        $this->patch(route('profile.update'), ['name' => 'Renamed', 'email' => $user->email, 'fleet_id' => ''])->assertSessionHasNoErrors();
+        $this->assertNull($user->refresh()->fleet_id);
     }
 }

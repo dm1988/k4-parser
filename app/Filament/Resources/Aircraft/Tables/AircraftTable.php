@@ -23,6 +23,10 @@ class AircraftTable
                     ->searchable(),
                 TextColumn::make('model')
                     ->searchable(),
+                TextColumn::make('fleet.code')
+                    ->label('Fleet')
+                    ->placeholder('—')
+                    ->sortable(),
                 IconColumn::make('is_active')
                     ->boolean(),
                 TextColumn::make('airline')

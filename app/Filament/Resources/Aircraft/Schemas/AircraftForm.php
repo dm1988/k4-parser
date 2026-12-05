@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\Aircraft\Schemas;
 
+use App\Models\Fleet;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Schema;
@@ -17,6 +19,11 @@ class AircraftForm
                 TextInput::make('manufacturer'),
                 TextInput::make('type'),
                 TextInput::make('model'),
+                Select::make('fleet_id')
+                    ->label('Fleet')
+                    ->relationship('fleet', 'code')
+                    ->getOptionLabelFromRecordUsing(fn (Fleet $record): string => $record->label())
+                    ->preload(),
                 Toggle::make('is_active')
                     ->required(),
                 TextInput::make('airline'),

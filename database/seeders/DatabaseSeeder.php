@@ -23,6 +23,7 @@ class DatabaseSeeder extends Seeder
         // ]);
 
         $this->call(AircraftSeeder::class);
+        $this->call(FleetSeeder::class);
         $this->call(AirlineSeeder::class);
     }
 }
