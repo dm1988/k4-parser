@@ -15,10 +15,11 @@ Read together:
 | Decision | Required behavior |
 | --- | --- |
 | Flown-flight inputs | Read the pilot's existing confirmed logbook revisions on `pilot-flight-lifecycle`. Keep LogTen import and flight corrections in Logbook. |
+| Date selection | Pilots choose a payroll month or exact inclusive From/Through dates. Admins manage the official compensation-period boundaries and payroll calendar. A personal date range does not edit an official period. |
 | Rainmaker comparison | Manual visual comparison against the separately opened Rainmaker report. Build a similar generated table; no clipboard, PDF, HTML or portal import. |
 | First release | Daily credits, guarantees, premiums, per diem, bank reconciliation, and gross pay. Partial comparisons remain useful when some evidence is missing. |
 | Later release | Biweekly allocation, payroll advances and settlement, payslip reconciliation, tax withholding, deductions, and net take-home estimates. Preserve the data boundaries needed for those additions. |
-| Delivery of this change | Documentation only. No application code, migrations, production actions, or payroll edits. Examples in these documents are synthetic. |
+| Delivery of this change | Documentation only. No application code, migrations, production actions, or payroll edits. Pay amounts and flight examples are synthetic; explicitly identified calendar dates are transcribed from the supplied company PDF. |
 
 The owner explicitly removed copy/paste import from scope after review. Do not build Rainmaker ingestion, reported-value entry, automatic differences, automatic login/scraping, browser extensions, PDF/OCR import, or query submission. The feature works without Rainmaker credentials or a live connection. The inspected page offered Print; no ordinary report-export workflow was verified. Hidden or inactive form text is not evidence of a working export.
 
@@ -50,7 +51,7 @@ The branch now implements logbook revisions; some older lifecycle design documen
 | `app/Services/Logbook/LogbookTotals.php` | Reuse owner/current-confirmed query conventions. Its flight-date period filter is a report filter, not a complete compensation-attribution rule. Load neighboring-period duty evidence for carry-in/out. |
 | `app/Enums/LogbookEntryKind.php` | Existing kinds are flight, simulator, positioning, and ground. They do not encode all payroll classifications or carrier categories. |
 | `PilotFlightLeg`, `ScheduleActivity`, `ScheduleObservation`, `ScheduleImport` | Reuse same-owner links, source revisions and duty/trip boundaries. Generic scheduled `block_minutes`, all-day reserve, or a cancelled assignment cannot become actual flown time. |
-| `CrewPayPeriod` | Reuse verified compensation-period dates. January/February/March differ from calendar months. Store and compare the exact report boundaries; expose conflicts rather than replacing source dates. |
+| `CrewPayPeriod` | Existing date conventions can seed verified admin definitions. January/February/March differ from calendar months. Resolve the audit through admin-published dates; store the exact version/bounds and expose conflicts rather than replacing source dates. |
 | `CrewPayRates`, `app/Data/pay_rates.json`, `User::crew_pay_settings` | Reuse dated seat/longevity lookup and applicable settings with a frozen rate version. Verify supported dates and overrides. Existing applicability metadata is evidence, not an evergreen rate guarantee. |
 | `CalculateCrewBidPay`, `NormalizeCrewBidPay`, `CrewBidPayEstimate` | Reuse exact-arithmetic and explanation conventions. These estimate scheduled gross under bid scenarios. Their reserve and carry assumptions must not be promoted wholesale to an actual-pay audit. |
 | Existing logbook policies, feature gates, actions and view models | Follow the same authorization, revision checking and thin Livewire patterns. `FlightEvent` is fleet/admin data and is not the pilot's logbook. |
@@ -59,7 +60,7 @@ A pay audit reads flight facts and links back to their editor; it never writes t
 
 ## Pilot workflow
 
-1. **Start a period.** Select the compensation period and exact start/end dates, Kalitta context, seat/fleet, rate/longevity profile, and actuals cutoff. Show source freshness, completed versus prospective coverage, and missing prerequisites.
+1. **Choose dates.** Select **Payroll month** from the admin-published definitions, or **Exact dates** with inclusive From/Through controls. Display the resolved full dates and UTC basis in both modes. Select Kalitta context, seat/fleet, rate/longevity profile, and actuals cutoff. Show source freshness, completed versus prospective coverage, and missing prerequisites. Pilots can view the applicable payroll calendar PDF. See [Date selection and calendar administration](#date-selection-and-calendar-administration).
 2. **Load confirmed flights.** Show included logbook entries with revision, actual block basis, linked duty, and eligible-period allocation. Offer review of unresolved inclusion or missing block facts. Keep draft entries out of the baseline.
 3. **Complete supporting evidence.** Pull accepted owned schedule/award facts where available. Let the pilot add reserve, absence, training, premium, per-diem and bank evidence with source, dates and reasons. Preserve original assertions when amended.
 4. **Generate the report.** Render the daily table and period summary groups defined in [PAY_AUDIT_RAINMAKER.md](PAY_AUDIT_RAINMAKER.md). Preserve source units, dynamic credit columns and expandable activities. Display unknown and unsupported amounts explicitly.
@@ -69,15 +70,38 @@ A pay audit reads flight facts and links back to their editor; it never writes t
 
 Opening the audit with only logbook data must show a useful flight-block subtotal and the missing non-flight/guarantee coverage. A completed-flight subtotal is not the full period's payable credit. During an open period, display completed actuals separately from a clearly labelled scheduled projection; never compare a partial actual subtotal against a full-period report as though scopes matched.
 
+## Date selection and calendar administration
+
+Owner clarification: pilots can specify exact dates or a payroll month; admins manage official start/end dates. Treat user selection, monthly compensation entitlement, and payment scheduling as separate concepts.
+
+| Concept | Authority and behavior |
+| --- | --- |
+| Payroll month | A published, versioned compensation-period definition for the employer/context and month label. Admins set inclusive start/end dates and date basis. Selecting it resolves those exact bounds; the label does not imply the first/last calendar day. |
+| Exact dates | Pilot-selected inclusive From/Through dates, using the existing Flight time report's UTC-control pattern. This is a personal report view, not a new company pay period. Preserve the selection mode and resolved dates in links, saved runs and exports. |
+| Payroll calendar | Admin-managed annual PDF and, where provided, separately reviewed work-window/check-date metadata. Pilots can open/download the published PDF. Calendar check dates do not define payroll-month boundaries or prove a wage was paid. |
+
+Offer a clear two-mode control, **Payroll month / Exact dates**. A month selection fills the resolved dates read-only; switching to Exact dates permits edits without altering the published definition. Validate both dates, ordering, supported range limits, and a valid published month/context selection. Do not require a payroll-month selection before showing a supported custom-range flight subtotal. If the official period is missing or conflicts with a source, keep exact-date reporting available while identifying the missing entitlement context.
+
+For an exact-date range that cuts through a compensation period, label the view as partial. Show the in-range activity subtotal and the full-period guarantee/context separately. Do not award the full monthly guarantee to each subrange, prorate it by selected days without a governing rule, or sum overlapping range reports as independent wages. For a range spanning periods, calculate each affected compensation period once with its own versioned rules and show separate period summaries. Fetch enough out-of-range duty, award and availability evidence for protections and attribution; mark it as context. The selected activity-date window and the financially attributed period can differ, so explain the reconciliation bridge instead of forcing the daily subtotal to equal monthly pay.
+
+Reuse the current `CrewPayPeriod` conventions only as a verified seed/template or explicitly labelled legacy fallback. Admin-published definitions are authoritative for the new audit. Never silently fall back to calendar-month bounds or rewrite the bidding calculator's behavior as part of this feature. Review that existing consumer separately if it is later migrated to shared definitions.
+
+Admins can create and revise official periods, publish an annual calendar PDF, and correct their own definitions with an actor, timestamp and reason. Check duplicate labels and overlapping definitions within the same context; identify gaps and preserve intentional exceptions. Pilots have read/select/download permission, not administration permission. Enforce that boundary on direct requests and Livewire actions, independent of whether a button is visible. The PDF must be validated and served through authorized storage; no executable content, remote document retrieval or automatic PDF parsing is needed for v1.
+
+Published revisions and replaced calendars retain their prior version/provenance for saved runs. A calendar or boundary correction never silently changes a historical run; show a newer-version notice and let the pilot generate a replacement run. Distinguish draft versus published definitions and retain effective year/context. Verify period dates against their actual authority; an annual pay-calendar PDF can support payment dates without establishing monthly compensation bounds.
+
+The local UI was inspected read-only on December 4, 2026: Logbook links to a Flight time period report, whose form has **From (UTC)**, **Through (UTC)**, **Show period**, preset ranges and a date-preserving CSV link. Reuse its control/validation conventions while keeping payroll-month resolution and compensation attribution in the pay domain. No logbook values were edited, and no private flight values are included here.
+
 ## Records and reproducibility
 
 These are proposed records, not existing tables. Use the project's Eloquent/action conventions; inspect schema and naming before adding them. Keep the first implementation focused rather than building a generic payroll platform.
 
 | Proposed record | Minimum responsibility |
 | --- | --- |
-| `PayAudit` | Owner, public ID, compensation context, period label/bounds, input revision, actuals cutoff and status. |
+| `PayAudit` | Owner, public ID, compensation context, selection mode, requested dates or payroll-month label, resolved bounds, referenced compensation-period IDs/revisions, input revision, actuals cutoff and status. |
+| Official period definition and annual calendar | Admin-owned, context-scoped compensation month label/bounds/date basis and publication revision; separate annual PDF metadata/provenance and optional reviewed pay-run work windows/check dates. These shared definitions are not pilot-owned audit assertions. Inspect existing admin models before naming new records. |
 | `PayAuditInput` | Versioned private non-flight/eligibility/guarantee/per-diem/bank assertions; source, actor, reason, effective dates, supersession and optional same-owner source links. |
-| `PayAuditRun` | Frozen normalized inputs, logbook revision IDs and required facts, schedule/award revisions, assertion revision, rule/rate versions, rounding policy, results and evidence links. Reopening the run must not recompute it from today's source values. |
+| `PayAuditRun` | Frozen selection mode/resolved dates, official period revisions and calendar provenance when used, normalized inputs, logbook revision IDs and required facts, schedule/award revisions, assertion revision, rule/rate versions, rounding policy, results and evidence links. Reopening the run must not recompute it from today's source values. |
 
 Store queryable identity/period/ownership in indexed columns; encrypt and hide private normalized evidence and financial payloads. Derive child ownership from required parents where practical and enforce same-owner optional links. A source deletion can remove its navigable link while retaining the minimum private snapshot necessary to explain the run, subject to account deletion. Do not retain unrelated crew names, login details, session tokens or entire source documents.
 
@@ -91,7 +115,7 @@ Implement these as slices of the same first-release scope. Maintain outcomes in 
 
 | Order | Deliverable | Completion evidence |
 | --- | --- | --- |
-| 1 | Confirmed-logbook adapter, exact period/context and stored run | Owner/confirmation filtering, actual-block basis, neighboring duty allocation, amendment refresh and repeatable historical output. Missing inputs remain visible. |
+| 1 | Confirmed-logbook adapter, month/custom-date selection, admin period/calendar definitions and stored run | Owner/confirmation filtering, actual-block basis, resolved official dates versus custom ranges, admin/pilot permissions, PDF access, neighboring duty allocation, amendment/calendar refresh and repeatable historical output. Missing inputs remain visible. |
 | 2 | Rainmaker-style generated tables | Synthetic view models, daily and summary fields, expandable activity detail, dynamic codes, units, missing states and print parity. No Rainmaker ingestion or automated comparison. |
 | 3 | Rule-backed credits, guarantees and premiums | Independently verified contract cases, no duplicate parent/child or guarantee/premium additions, source-linked findings and unsupported-rule states. |
 | 4 | Per diem, banks and gross bridge; exports | Separate units, dated rate/balance bridges, incomplete-source behavior, exact money arithmetic and safe authorized exports. |

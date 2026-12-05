@@ -14,12 +14,12 @@ The page stores many daily and summary amounts in read-only input fields, so tex
 
 | Region | Generated layout and behavior |
 | --- | --- |
-| Title and controls | **Pay audit**, compensation period selector, exact date bounds, Generate/Refresh, Save run, CSV, JSON and Print. Use existing named routes and authorized app controls. |
-| Identity and result header | Left: pilot display name, seat, fleet, domicile, line type, compensation context, period, actuals cutoff, generated credit total and applicable line guarantee. Right: gross-pay bridge or an explicit incomplete state. Mark all values **Generated**. |
+| Title and controls | **Pay audit**, **Payroll month / Exact dates** selector, published month options or editable inclusive From/Through (UTC), resolved date bounds, Generate/Refresh, Save run, CSV, JSON, Print and **Payroll calendar PDF**. Use existing named routes and authorized app controls. Only admins can manage official periods/calendar sources. |
+| Identity and result header | Left: pilot display name, seat, fleet, domicile, line type, compensation context, selection mode/resolved dates, affected official periods, actuals cutoff, generated credit total and applicable line guarantee. Right: gross-pay bridge or an explicit incomplete state. Mark all values **Generated** and custom subperiods as partial. |
 | Evidence/freshness | Capture generation time, source revision dates, missing categories, pending actuals, rule/rate versions and run ID. A generated timestamp is not Rainmaker's Recalculated date. |
 | Crew profile, collapsed | Relevant employment, longevity, domicile/position date ranges; bank balances with reference dates and opening/closing type. Keep unrelated profile fields out. |
 | Table controls | UTC/local display where supported, H:MM/decimal display, expand credit groups and expand daily activities. Default UTC and H:MM; totals show decimal hours above H:MM to aid visual comparison. |
-| Daily grid | One parent row for every date in the exact period, including reviewed zero-credit days. Fixed identity columns, then dynamic credit columns. Headers and totals at the top; repeat totals and headers at the bottom for long reports. |
+| Daily grid | One parent row for every date in the selected inclusive range or resolved payroll month, including reviewed zero-credit days. Fixed identity columns, then dynamic credit columns. Headers and totals at the top; repeat totals and headers at the bottom for long reports. Out-of-range evidence used for attribution is identified separately. |
 | Report Totals | Repeat generated Credit Hours Due and Line Guarantee with clear units and completeness. These are the same results as the header, not new earnings. |
 | Bid Summary | MBPG, AWDBPG, ADJBPG. |
 | Credit Summary | CRTMBG, MBGBAL, TLDON, ADLMBG, supported ABVMBG/ABVGUAR fields, CDHRS. |
@@ -32,7 +32,7 @@ Reuse the app's Aviation Blue/Compass Gold palette and light/dark tokens. Keep c
 
 On desktop, keep the table wide enough for direct visual comparison, with a sticky header and date/activity columns. On mobile, contain horizontal scrolling within the table; provide a selected-day detail view and a clear scroll affordance. All expanders need names, keyboard support and expanded state. Tooltips must also be accessible through focus or a details control. Do not shrink numeric text to fit all columns.
 
-Print the period, cutoff, completeness, column units, generation/rule versions and selected expansion state. Repeat column headings on page breaks, avoid clipped rightmost columns, and show continuation labels. Use an appropriate landscape table layout. Do not print collapsed activity details by default; offer a full-detail print option. Never imply the output is an employer-issued statement.
+Print the selection mode, resolved dates and official period versions, cutoff, completeness, column units, generation/rule versions and selected expansion state. Repeat column headings on page breaks, avoid clipped rightmost columns, and show continuation labels. Use an appropriate landscape table layout. Do not print collapsed activity details by default; offer a full-detail print option. Never imply the output is an employer-issued statement.
 
 ## Header mapping
 
@@ -40,7 +40,7 @@ Print the period, cutoff, completeness, column units, generation/rule versions a
 | --- | --- | --- |
 | Employee | `pilot_display_name` | Authenticated pilot; employee number is optional private profile data, not required for this feature. |
 | Position / Domicile / Fleet | `seat`, `domicile`, `fleet` | Dated pay context; preserve historical values. |
-| Period | `period_label`, `starts_on`, `ends_on` | Compensation period, not necessarily calendar month. Include full dates in our data. |
+| Period | `selection_mode`, `period_label`, `starts_on`, `ends_on`, `official_period_revisions` | Payroll month resolves an admin-published compensation definition; exact dates are a personal inclusive UTC view. Neither automatically uses calendar-month boundaries. Include full dates and affected entitlement periods in our data. |
 | Line Type | `line_type` | Verified hard/reserve/composite/other category, not an inference from a generic flight prefix. |
 | Status / Payable | No employer-status equivalent | Show our calculation status instead. Never copy **Payable: Yes** into a generated payment claim. |
 | Credit Hours Due | `credit_hours_due` | Rule-supported generated total with inclusion bridge. It is neither gross nor net money. |
@@ -149,7 +149,7 @@ This is a logical DTO/serialized-run contract, not a required physical table per
 
 | Object | Required fields |
 | --- | --- |
-| Report | Schema version, owner/audit/run IDs, compensation context, period label/full bounds, cutoff, generated time, evidence coverage, rule/rate/rounding versions, daily rows, summary groups, gross bridge. |
+| Report | Schema version, owner/audit/run IDs, compensation context, selection mode, requested custom bounds or month label, resolved full bounds, official period IDs/revisions, calendar source/version when used, cutoff, generated time, evidence coverage, rule/rate/rounding versions, daily rows, summary groups, gross bridge. |
 | Day | Full `date`, source kinds/references, activity summary, equipment, cells keyed by code, activity details, completeness and review reasons. |
 | Activity | Stable same-owner leg/activity/entry ID when known, confirmed revision ID, classification, identity, scheduled/actual instants, block basis, raw durations, attributed period, source references and eligibility. |
 | Cell | Code, unit, state, exact value, display value, role, component IDs, source references, rule reference and explanatory formula. |

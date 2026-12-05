@@ -40,6 +40,12 @@ Optionally add references and constraints.
 
 Commit message: `docs: specify logbook-driven pay audit tables`
 
+**Period/calendar follow-up (2026-12-04).** Added the owner's date-selection decisions: pilots can select a payroll month or exact inclusive dates; admins manage versioned official period boundaries and the pilot-accessible annual payroll calendar PDF. Reviewed the local Logbook and Flight time report read-only and reused their UTC From/Through control pattern in the specification. Reviewed the supplied one-page 2026 Payroll Calendar visually and as text; recorded representative grouped work windows/check dates, the explicit November 25 check date, year crossings and the following-month last-check per-diem note. Kept the PDF separate from monthly compensation-period definitions, and kept custom-range subtotals separate from full-period guarantees. The source PDF and private logbook records were not committed. Biweekly settlement/net calculations remain deferred.
+
+Validation: checked the source-derived date examples against the PDF, date arithmetic, documentation links, whitespace in changed sections and the Markdown-only diff. No application behavior was changed or tested.
+
+Follow-up commit message: `docs: define payroll month and custom date selection`
+
 ## Completed: Investigate Jeppesen Crew Access from Linux
 
 **Outcome (2026-12-04).** Microsoft publishes Global Secure Access (GSA) clients for Windows, macOS, Android, and iOS. A Linux host or Sail container has no supported native client for the GSA connection described. Microsoft Defender for Endpoint can run on supported Linux servers, but device-risk and compliance checks still depend on K4's Intune and Entra policies. The reported Defender requirement has not been verified against those policies. [GSA client platforms](https://learn.microsoft.com/en-us/entra/global-secure-access/concept-clients) · [Defender on Linux](https://learn.microsoft.com/en-us/defender-endpoint/mde-linux-prerequisites) · [Defender and Conditional Access](https://learn.microsoft.com/en-us/defender-endpoint/conditional-access)

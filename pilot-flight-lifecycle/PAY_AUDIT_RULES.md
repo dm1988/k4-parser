@@ -81,7 +81,7 @@ If rates change within the period, retain dated credit/rate intervals and the ve
 
 ## Time and attribution
 
-- Store exact period boundaries and UTC departure/duty instants where known. Retain source flight dates and raw clocks/basis. A local display toggle changes formatting only.
+- Store the pilot's selection mode, exact inclusive bounds, official compensation-period revisions and UTC departure/duty instants where known. Payroll-month selection resolves the admin's published boundaries. Exact-date selection remains a personal view; it never changes the official definition. Retain source flight dates and raw clocks/basis. A local display toggle changes formatting only.
 - Signed H:MM applies its sign to the full duration: `-12:10` is -730 minutes. Use a signed audit formatter/parser for adjustments; existing positive logbook-duration helpers are not sufficient for every pay field.
 - Sum seconds before display rounding. Half-deadhead credit can contain 30 seconds or finer fractions; round only at the documented boundary. An example 4:05 basis at 50% is exactly 2:02:30 before any display policy, not automatically a two-minute error.
 - A delayed operating leg with scheduled block 8:00 and actual block 8:12 has 8:12 flight credit under supplied §5.E, before separate protections/eligibility. If actual is 7:50, §5.E alone gives 7:50; line/transition protection must be evaluated independently.
@@ -136,6 +136,8 @@ Turn these scenarios into focused PHPUnit tests when implementation is requested
 | Actual block | OUT/IN versus total/SIC/air; duration-only reviewed block; source disagreement; missing timestamps; valid zero; exact decimal seconds; no bunk subtraction. Missing facts cannot produce a complete credit. |
 | Identity | Repeated same-day route/flight, suffix changes, ambiguous date/airport aliases and linked canonical leg. No one-to-many accidental reuse. |
 | Attribution | January/February/March compensation boundaries, adjacent-month legs, multi-leg transitioning duty, midnight/date-line and supported local conversion. One component belongs to its rule-determined period once. |
+| Date selection | Payroll month and identical custom bounds select the same activity scope. Custom partial periods, multiple periods, leap/year boundaries, invalid/inverted ranges and missing official definitions preserve their meaning. No repeated or invented prorated monthly guarantees; activity-date subtotal and attributed period pay remain distinct. |
+| Calendar administration | Admin can version/publish definitions and calendar PDFs; pilots can select/read/download but cannot write via direct or Livewire calls. Duplicate labels, overlaps, gaps, unpublished revisions, revised boundaries and replaced PDF sources are handled explicitly. Historical runs retain their resolved dates/provenance. |
 | Daily minimums | Reserve plus deadhead top-up, flight exceeding minimum, ineligible/unknown reserve, R4 unsupported. Distinguish planned all-day reserve from evidence of performed reserve. |
 | Guarantees | Actual below/at/above each eligible floor; composite/partial availability; published versus adjusted guarantee; unavailable qualification; dated rate/override change. Never sum alternative floors. |
 | Premiums/protections | Whole 1.5× payment versus presentation decomposition, sick represented separately when applicable, four labels versus four qualifying unpaid one-in-sevens, conditional excess-day/carry and late-travel triggers, mutually exclusive remedies. Unknown rule stays conditional. |
@@ -146,6 +148,30 @@ Turn these scenarios into focused PHPUnit tests when implementation is requested
 | Exports and UX | Screen/CSV/JSON/print parity, signed/exact units, spreadsheet formula escaping, authorized download, no raw private payloads in logs; desktop/mobile, keyboard, themes and print pagination. |
 
 Do not write implementation tests for this documentation-only change. During implementation follow AGENTS: focused Sail checks, Pint after PHP changes, and Larastan once at the integration checkpoint. Record actual results, not proposed checks as completed.
+
+## Supplied 2026 payroll calendar
+
+Source: `2026 Payroll Calendar.pdf`, one page, SHA-256 `17618196f0e39602e014f5bcfdc38b8917b15a7aee3fc5dbc62ee924241c86a3`. Reviewed both extracted text and the rendered page. Keep the original PDF in the authorized calendar source workflow; it is not attached to this public documentation PR.
+
+The headings are **1st Day**, **Last Day**, and **Check Date**. Horizontal separators pair two adjacent seven-day rows with one check date. Preserve both printed work windows when storing the source; their combined span is the grouped work window below. There are 27 groups, with 26 check dates in 2026 and one in January 2027. Do not generate the dates from an assumed 14-day recurrence; the printed November 25 date differs from the usual Thursday pattern.
+
+This PDF is payment-calendar evidence. It does not specify monthly compensation/bid-period boundaries, W-4 settings, gross/net amounts, base advances or settlement allocation. Administrators must source payroll-month definitions independently; pilots may still choose exact dates without a month definition. Do not derive January/February/March entitlement periods from this table.
+
+The following source-derived examples are distinct from the synthetic pay examples above.
+
+| Grouped work window, inclusive | Check date | Reason to preserve it |
+| --- | --- | --- |
+| 2025-12-18 through 2025-12-31 | 2026-01-08 | Work and check years differ. |
+| 2026-01-01 through 2026-01-14 | 2026-01-22 | One check covers both printed weekly rows. |
+| 2026-01-15 through 2026-01-28 | 2026-02-05 | Check month is not earned-period identity. |
+| 2026-11-05 through 2026-11-18 | 2026-11-25 | Preserve the explicitly printed Wednesday check date. |
+| 2026-11-19 through 2026-12-02 | 2026-12-10 | Work window crosses months. |
+| 2026-12-03 through 2026-12-16 | 2026-12-24 | Last check shown in December 2026. |
+| 2026-12-17 through 2026-12-30 | 2027-01-07 | Calendar includes next-year payment evidence. |
+
+The source states: **Per Diems are paid out on the last pay check in the following month.** Record this as a versioned employer payment-timing rule, separate from when per diem is earned. For November 2026, that points to December 24, 2026 on this calendar. That date does not determine the amount or establish that a payment settled. December 2026 per diem needs the complete January 2027 check calendar; the single January 7 entry does not prove the last check in that month.
+
+V1 can expose the admin-published source PDF and its provenance, and show an evidenced payment date as informational context. Reading calendar dates does not bring biweekly wage allocation or take-home calculations into scope. If normalized calendar rows are implemented, retain calendar year/version, original weekly windows, grouped work bounds, printed check date and source page; admin review/publishing is explicit. Preserve exceptions and cross-year rows, and show missing future coverage rather than extrapolating it. Add focused cases for the table above, the per-diem next-month lookup, missing January 2027 coverage, calendar correction, PDF access and saved-run reproducibility.
 
 ## Later paycheck boundary
 
