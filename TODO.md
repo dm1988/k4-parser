@@ -36,11 +36,15 @@ Commit message `fix(deps): patch ws in the npm lockfile`
 
 ## Completed: Chart Flight Plan Brief processing time in Filament
 
-Outcome (2026-12-04). The admin dashboard plots daily average Flight Plan Brief processing time in milliseconds for the last 30 UTC days, directly below the lifetime metrics. It uses completed and failed requests, leaves days without timing data blank, and displays an empty state when the window has no timed requests. The chart makes recent performance visible alongside the lifetime average, which was reported at 12,391 ms in production.
+Outcome (2026-12-04). The admin dashboard plots daily average Flight Plan Brief processing time in milliseconds for the last 30 UTC days, directly below the lifetime metrics. It uses completed and failed requests and displays an empty state when the window has no timed requests. The chart makes recent performance visible alongside the lifetime average, which was reported at 12,391 ms in production.
 
 Validation. Eleven focused dashboard and metrics tests passed with 39 assertions. Pint, Larastan, and whitespace checks passed. Production timing data was not inspected.
 
 Commit message `feat: chart flight plan processing time in the admin dashboard`
+
+Styling follow-up (2026-12-04). The chart connects recorded averages across days without timing data and uses the same curve tension as the Extract Requests Per Day chart. Markers represent days with recorded averages.
+
+Follow-up commit message `style: smooth the processing time chart line`
 
 ## Completed: Restore CI and merge the selected Dependabot updates
 

@@ -57,7 +57,8 @@ class FlightPlanAverageProcessingTimeChart extends ChartWidget
                 [
                     'label' => 'Daily average (ms)',
                     'data' => $processingTimes,
-                    'spanGaps' => false,
+                    'spanGaps' => true,
+                    'tension' => 0.3,
                 ],
             ],
             'labels' => $labels,
