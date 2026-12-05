@@ -4,6 +4,7 @@ namespace App\View\Models;
 
 use App\Enums\PayAuditSelectionMode;
 use App\Services\Logbook\LogbookDuration;
+use App\Services\PayAudit\PayAuditReportBuilder;
 
 /**
  * Formats a pay audit payload for display. The live audit and a saved run render the same view
@@ -31,6 +32,8 @@ final readonly class PayAuditReportViewModel
      * @param  array<string, int>  $counts
      * @param  list<array{key: string, label: string, state: string, note: string}>  $coverage
      * @param  array<string, list<Row>>  $groups
+     * @param  list<Row>  $actionRows  Flights that need the pilot's confirmation before they count.
+     * @param  list<Row>  $confirmedRows  Flights the pilot already confirmed or excluded, which they can change.
      */
     private function __construct(
         public array $selection,
@@ -44,6 +47,14 @@ final readonly class PayAuditReportViewModel
         public array $counts,
         public array $coverage,
         public array $groups,
+        public array $actionRows,
+        public array $confirmedRows,
+        public ?PayAuditTableViewModel $table,
+        public bool $isCurrentFormat,
+        public string $versions,
+        public bool $isEmpty,
+        public ?string $position,
+        public ?string $fleet,
     ) {}
 
     /**
@@ -51,6 +62,12 @@ final readonly class PayAuditReportViewModel
      */
     public static function make(array $report): self
     {
+        $table = isset($report['table']) && is_array($report['table']) ? $report['table'] : null;
+        $profile = is_array($report['profile'] ?? null) ? $report['profile'] : [];
+        $position = $profile['position'] ?? null;
+        $fleet = is_array($profile['fleet'] ?? null) ? $profile['fleet']['code'].' · '.$profile['fleet']['name'] : null;
+        $hasScheduledLegs = isset($report['scheduled']) && is_array($report['scheduled']) && $report['scheduled'] !== [];
+        $versions = implode(' · ', array_map(strval(...), array_values(array_intersect_key($report, array_flip(['adapter_version', 'schedule_adapter_version', 'table_version'])))));
         /** @var Report $report */
         $selection = $report['selection'];
         $mode = PayAuditSelectionMode::from($selection['mode']);
@@ -118,6 +135,24 @@ final readonly class PayAuditReportViewModel
             counts: $report['summary']['counts'],
             coverage: $report['coverage'],
             groups: $groups,
+            actionRows: array_values(array_filter(
+                [...$groups['needs_review'], ...$groups['included'], ...$groups['other']],
+                fn (array $row): bool => $row['inclusion'] === 'needs_review' || $row['canConfirmBlock'],
+            )),
+            confirmedRows: array_values(array_filter(
+                [...$groups['included'], ...$groups['other']],
+                fn (array $row): bool => $row['hasInclusionInput'] && ! $row['canConfirmBlock'],
+            )),
+            table: $table === null ? null : PayAuditTableViewModel::make($table),
+            isCurrentFormat: $report['schema_version'] === PayAuditReportBuilder::SCHEMA_VERSION,
+            versions: 'Schema '.$report['schema_version'].' · '.$versions,
+            isEmpty: $report['activities'] === [] && ! $hasScheduledLegs,
+            position: match ($position) {
+                'CA' => 'Captain',
+                'FO' => 'First Officer',
+                default => null,
+            },
+            fleet: $fleet,
         );
     }
 

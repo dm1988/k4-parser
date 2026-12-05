@@ -45,6 +45,13 @@ use Illuminate\Support\Collection;
  *     total_difference_seconds: ?int,
  *     block_note: ?string,
  *     leg_public_id: ?string,
+ *     leg_id: ?int,
+ *     leg_revision: ?int,
+ *     leg_sequence: ?int,
+ *     participation: ?string,
+ *     scheduled_departure_at: ?string,
+ *     scheduled_arrival_at: ?string,
+ *     scheduled_seconds: ?int,
  *     trip: ?array{id: int, pairing: ?string, starts_on: string, ends_on: string},
  *     attributed_period: ?string,
  *     attribution: 'departure_day'|'conditional'|'no_published_month',
@@ -55,7 +62,7 @@ use Illuminate\Support\Collection;
 class ConfirmedFlightAdapter
 {
     /** Changes when the classification or block logic changes, so saved runs name it. */
-    public const VERSION = 'confirmed-logbook-1';
+    public const VERSION = 'confirmed-logbook-2';
 
     /**
      * @param  Collection<int, CompensationPeriodRevision>  $periods  Published months around the selection.
@@ -140,6 +147,13 @@ class ConfirmedFlightAdapter
             'total_difference_seconds' => $block['basis'] === 'out_in' && $revision->total_seconds !== null ? $revision->total_seconds - (int) $block['seconds'] : null,
             'block_note' => $block['note'],
             'leg_public_id' => $leg?->public_id,
+            'leg_id' => $leg?->id,
+            'leg_revision' => $leg?->revision,
+            'leg_sequence' => $leg?->leg_sequence,
+            'participation' => $leg?->participation->value,
+            'scheduled_departure_at' => $leg?->scheduled_departure_at?->utc()->toIso8601ZuluString(),
+            'scheduled_arrival_at' => $leg?->scheduled_arrival_at?->utc()->toIso8601ZuluString(),
+            'scheduled_seconds' => $leg === null ? null : ScheduleEvidenceAdapter::scheduledSeconds($leg),
             'trip' => $trip === null ? null : [
                 'id' => $trip->id,
                 'pairing' => $trip->pairing_code,

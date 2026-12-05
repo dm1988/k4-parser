@@ -1,5 +1,5 @@
 <x-app-layout>
-    <div class="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6 sm:px-6" data-pay-audit-run="{{ $run->public_id }}">
+    <div class="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-6 sm:px-6" data-pay-audit-run="{{ $run->public_id }}">
         <x-reports.tabs current="pay-audit" />
 
         <header class="flex flex-wrap items-end justify-between gap-3">
@@ -11,7 +11,7 @@
                     · Saved {{ $run->generated_at->toDateTimeString('minute') }} UTC
                 </p>
             </div>
-            <a href="{{ route('audits.pay') }}" wire:navigate class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#1B365D]/25 bg-white px-3 text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+            <a href="{{ route('audits.pay') }}" wire:navigate class="print:hidden inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#1B365D]/25 bg-white px-3 text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
                 <x-heroicon-o-arrow-left class="h-4 w-4" aria-hidden="true" />Pay audit
             </a>
         </header>
@@ -29,6 +29,6 @@
             </section>
         @endif
 
-        <x-pay-audit.report :report="$report" />
+        <x-pay-audit.report :report="$report" :pilot-name="$pilotName" :generated-label="'Saved '.$run->generated_at->toDateTimeString('minute').' UTC · run '.$run->public_id" />
     </div>
 </x-app-layout>

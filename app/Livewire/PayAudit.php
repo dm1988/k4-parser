@@ -178,6 +178,7 @@ class PayAudit extends Component
             'report' => $selection === null ? null : PayAuditReportViewModel::make($builder->build($user, $selection)),
             'runs' => $user->payAuditRuns()->latest('id')->limit(10)->get(),
             'modes' => PayAuditSelectionMode::cases(),
+            'pilotName' => $user->name,
         ]);
     }
 

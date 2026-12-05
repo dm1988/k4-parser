@@ -7,7 +7,7 @@
 ]))
 
 @if (count($tabs) > 1)
-    <nav aria-label="Reports" data-report-tabs {{ $attributes->merge(['class' => 'flex gap-1 border-b border-[#1B365D]/15 dark:border-slate-700']) }}>
+    <nav aria-label="Reports" data-report-tabs {{ $attributes->merge(['class' => 'flex gap-1 print:hidden border-b border-[#1B365D]/15 dark:border-slate-700']) }}>
         @foreach ($tabs as $key => $tab)
             <a href="{{ $tab['href'] }}" wire:navigate data-report-tab="{{ $key }}" aria-current="{{ $key === $current ? 'page' : 'false' }}"
                 @class([

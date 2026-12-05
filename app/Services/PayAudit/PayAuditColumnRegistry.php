@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Services\PayAudit;
+
+/**
+ * Display contract for the generated daily table: code, label, unit, role and order. It says how a
+ * value is shown, never whether it is owed; the rule layer decides that. Codes come from the
+ * Rainmaker Crew Pay Details reference. "Live" codes were seen in the inspected report and "Guide"
+ * codes only in the supplied guide. Our own basis columns use their own codes and never stand in
+ * for a payable credit.
+ *
+ * @phpstan-type Column array{
+ *     code: string,
+ *     label: string,
+ *     description: string,
+ *     evidence: 'ours'|'live'|'guide',
+ *     unit: 'seconds'|'days'|'cents'|'miles',
+ *     role: 'activity_basis'|'leaf_credit'|'composed_parent'|'premium_basis'|'allocation_only'|'rollup'|'cash',
+ *     group: 'basis'|'regular'|'day_off'|'other'|'per_diem'|'allocation',
+ *     parent: ?string,
+ *     supported: bool,
+ *     note: string
+ * }
+ * @phpstan-type SummaryItem array{code: string, label: string, description: string, evidence: 'live'|'guide', unit: 'seconds'|'cents'}
+ * @phpstan-type SummaryGroup array{key: string, label: string, deferred: bool, note: string, items: list<SummaryItem>}
+ */
+final class PayAuditColumnRegistry
+{
+    public const VERSION = 'columns-1';
+
+    private const CREDIT_RULES = 'Not calculated yet. Needs the credit rules (checkpoint 3).';
+
+    private const PER_DIEM = 'Not calculated yet. Needs per diem rates and travel intervals (checkpoint 4).';
+
+    /**
+     * Grid columns in display order.
+     *
+     * @return list<Column>
+     */
+    public static function columns(): array
+    {
+        return [
+            self::column('SKDBLK', 'Sched block', 'Scheduled block of operating legs from your saved schedule. Not payable credit.', 'ours', 'seconds', 'activity_basis', 'basis', null, true, 'Scheduled departure to scheduled arrival, or the source block minutes.'),
+            self::column('ACTBLK', 'Actual block', 'Actual OUT–IN block of included flights from your confirmed logbook. Not payable credit.', 'ours', 'seconds', 'activity_basis', 'basis', null, true, 'Confirmed IN minus OUT in UTC.'),
+            self::column('REG', 'REG', 'Regular Pay Credits. Parent of BLKCR, DHD and RSRV; never added to its children.', 'live', 'seconds', 'composed_parent', 'regular', null, false, self::CREDIT_RULES),
+            self::column('BLKCR', 'BLKCR', 'Actual Flight Block credit under the applicable rules.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', false, self::CREDIT_RULES),
+            self::column('DHD', 'DHD', 'Deadhead, Commute and Relocation credit.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', false, self::CREDIT_RULES),
+            self::column('RSRV', 'RSRV', 'Reserve Status credit. Can be a top-up within a daily minimum.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', false, self::CREDIT_RULES),
+            self::column('DOFF', 'DOFF', 'Day Off credits. Parent of OTBLK and OTRSRV; never added to its children.', 'live', 'seconds', 'composed_parent', 'day_off', null, false, self::CREDIT_RULES),
+            self::column('OTBLK', 'OTBLK', 'Actual Block credit on a Day Off.', 'guide', 'seconds', 'leaf_credit', 'day_off', 'DOFF', false, self::CREDIT_RULES),
+            self::column('OTRSRV', 'OTRSRV', 'Reserve credits on a Day Off.', 'live', 'seconds', 'leaf_credit', 'day_off', 'DOFF', false, self::CREDIT_RULES),
+            self::column('1N7', '1N7', 'Credits due on the fourth qualifying one-in-seven occurrence.', 'live', 'seconds', 'leaf_credit', 'other', null, false, self::CREDIT_RULES),
+            self::column('PDDOM', 'PDDOM', 'Domestic Per Diem Days. Days, not hours or money.', 'guide', 'days', 'cash', 'per_diem', null, false, self::PER_DIEM),
+            self::column('PDINTL', 'PDINTL', 'International Per Diem Days. Days, not hours or money.', 'live', 'days', 'cash', 'per_diem', null, false, self::PER_DIEM),
+            self::column('DYMBG', 'DYMBG', 'Daily prorate of the monthly bid period guarantee. Explains the guarantee; not an extra earning.', 'live', 'seconds', 'allocation_only', 'allocation', null, false, 'Not calculated yet. Needs the line guarantee (checkpoint 3).'),
+        ];
+    }
+
+    /**
+     * Documented codes not shown in the grid, so the legend can list them as unsupported mappings.
+     *
+     * @return list<array{code: string, label: string, evidence: 'live'|'guide', note: string}>
+     */
+    public static function unsupportedMappings(): array
+    {
+        return [
+            ['code' => 'INSTR', 'label' => 'REG component in company instructions', 'evidence' => 'guide', 'note' => 'Rule and unit not verified.'],
+            ['code' => 'SICK', 'label' => 'Sick', 'evidence' => 'guide', 'note' => 'Absence credit and bank usage are separate; not calculated yet.'],
+            ['code' => 'Vacation', 'label' => 'Vacation-related code', 'evidence' => 'guide', 'note' => 'Rainmaker code not verified.'],
+            ['code' => 'OTDHD', 'label' => 'Day-off deadhead family', 'evidence' => 'guide', 'note' => 'Definition and rate mapping not verified.'],
+            ['code' => 'OTMIN', 'label' => 'Minimum day credits for work on a Day Off', 'evidence' => 'guide', 'note' => 'Top-up versus alternative not verified.'],
+            ['code' => 'OTTRNG', 'label' => 'Day-off training component', 'evidence' => 'guide', 'note' => 'Mapping and overlap with training credit not verified.'],
+            ['code' => 'CBT', 'label' => 'Computer Based Training', 'evidence' => 'guide', 'note' => 'Qualifying course types not verified.'],
+            ['code' => 'COVTST / DRGTST', 'label' => 'Non-flight credits in instructions', 'evidence' => 'guide', 'note' => 'Definitions not verified.'],
+            ['code' => 'OTPREM', 'label' => '50% premium for overtime block', 'evidence' => 'guide', 'note' => 'Premium basis; weight not verified.'],
+            ['code' => 'PPOTBLK / PPOTPRM', 'label' => 'Carry-in protection worksheet codes', 'evidence' => 'guide', 'note' => 'Worksheet mapping not verified.'],
+            ['code' => '200OT', 'label' => 'Premium-related bucket', 'evidence' => 'guide', 'note' => 'Whether the value is already weighted is not verified.'],
+            ['code' => '6.0', 'label' => 'Premium-related bucket', 'evidence' => 'guide', 'note' => 'The code alone does not establish six hours.'],
+            ['code' => 'MILES', 'label' => 'Business-vehicle mileage', 'evidence' => 'guide', 'note' => 'Distance; rate and reimbursement not calculated.'],
+            ['code' => 'DYBWP', 'label' => 'Daily bi-weekly pay credit', 'evidence' => 'live', 'note' => 'Payroll allocation, deferred with biweekly settlement.'],
+        ];
+    }
+
+    /**
+     * Period summary groups in display order. The Bid Period Pay group is reference only.
+     *
+     * @return list<SummaryGroup>
+     */
+    public static function summaryGroups(): array
+    {
+        return [
+            ['key' => 'bid', 'label' => 'Bid Summary', 'deferred' => false, 'note' => 'Needs your award, line type and the guarantee rules (checkpoint 3).', 'items' => [
+                self::item('MBPG', 'Minimum Bid Guarantee', 'Applicable guarantee floor, conditional on eligibility and proration.', 'live'),
+                self::item('AWDBPG', 'Awarded Bid Period Guarantee', 'Published award baseline.', 'live'),
+                self::item('ADJBPG', 'Adjusted Bid Period Guarantee', 'Guarantee after each explained reduction or adjustment.', 'live'),
+            ]],
+            ['key' => 'credit', 'label' => 'Credit Summary', 'deferred' => false, 'note' => 'Needs the credit and guarantee rules (checkpoint 3).', 'items' => [
+                self::item('CRTMBG', 'Credits towards bid period guarantee', 'Sum of eligible contributors only.', 'live'),
+                self::item('MBGBAL', 'Balance of guarantee less credits towards it', 'Guarantee top-up, not another full guarantee.', 'live'),
+                self::item('TLDON', 'Bid Period Total of Day On credits', 'Selected base with guarantee interaction explained.', 'live'),
+                self::item('ADLMBG', 'Additional MBG due for AWDMBG', 'Decomposition; never added again when already in the base.', 'live'),
+                self::item('ABVMBG', 'Actual credits above awarded guarantee', 'Kept distinct from ABVGUAR until the mapping is verified.', 'guide'),
+                self::item('ABVGUAR', 'Above Guarantee', 'Contributing components traced.', 'guide'),
+                self::item('CDHRS', 'Total Credit hours due for bid period', 'Composition reported explicitly.', 'live'),
+            ]],
+            ['key' => 'day_off', 'label' => 'Day OFF / Premium Summary', 'deferred' => false, 'note' => 'Needs the day-off and premium rules (checkpoint 3).', 'items' => [
+                self::item('TLDOFF', 'Bid Period Total of Day off credits', 'Rollup of eligible daily components, not an extra addition.', 'live'),
+                self::item('TDOTPREM', 'Total overtime credits (also spelled TLOTPREM)', 'Used only with a verified mapping.', 'guide'),
+                self::item('TL200OT', '200% overtime credits', 'Weight and inclusion not verified.', 'guide'),
+            ]],
+            ['key' => 'other', 'label' => 'Other Credits / Earnings', 'deferred' => false, 'note' => 'Needs per diem rates and travel intervals (checkpoint 4).', 'items' => [
+                self::item('PDTTL', 'Total Per Diem in Money', 'USD, separate from credit totals.', 'live', 'cents'),
+            ]],
+            ['key' => 'bid_period_pay', 'label' => 'Bid Period Pay Summary', 'deferred' => true, 'note' => 'Rainmaker payment-allocation fields. Not calculated: deferred with biweekly settlement.', 'items' => [
+                self::item('BPBWP', 'Bid period Bi-weekly pay', 'Payment allocation.', 'live'),
+                self::item('ADJBWP', 'Biweekly pay less BPADJ', 'Payment allocation.', 'live'),
+                self::item('BPBWD', 'Difference between biweekly pay and adjusted guarantee', 'A negative source value is not automatically lost pay.', 'live'),
+            ]],
+        ];
+    }
+
+    /**
+     * @param  'ours'|'live'|'guide'  $evidence
+     * @param  'seconds'|'days'|'cents'|'miles'  $unit
+     * @param  'activity_basis'|'leaf_credit'|'composed_parent'|'premium_basis'|'allocation_only'|'rollup'|'cash'  $role
+     * @param  'basis'|'regular'|'day_off'|'other'|'per_diem'|'allocation'  $group
+     * @return Column
+     */
+    private static function column(string $code, string $label, string $description, string $evidence, string $unit, string $role, string $group, ?string $parent, bool $supported, string $note): array
+    {
+        return ['code' => $code, 'label' => $label, 'description' => $description, 'evidence' => $evidence, 'unit' => $unit, 'role' => $role, 'group' => $group, 'parent' => $parent, 'supported' => $supported, 'note' => $note];
+    }
+
+    /**
+     * @param  'live'|'guide'  $evidence
+     * @param  'seconds'|'cents'  $unit
+     * @return SummaryItem
+     */
+    private static function item(string $code, string $label, string $description, string $evidence, string $unit = 'seconds'): array
+    {
+        return ['code' => $code, 'label' => $label, 'description' => $description, 'evidence' => $evidence, 'unit' => $unit];
+    }
+}

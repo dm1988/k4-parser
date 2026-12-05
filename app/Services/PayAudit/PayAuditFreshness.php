@@ -72,6 +72,24 @@ class PayAuditFreshness
             $changes[] = trans_choice('{1} :count logbook entry no longer falls in these dates.|[2,*] :count logbook entries no longer fall in these dates.', $removed, ['count' => $removed]);
         }
 
+        $savedLegs = $saved['legs'] ?? [];
+        $changedLegs = count(array_filter($current['legs'], fn (int $revision, int $leg): bool => ($savedLegs[$leg] ?? null) !== $revision, ARRAY_FILTER_USE_BOTH))
+            + count(array_diff_key($savedLegs, $current['legs']));
+
+        if ($changedLegs > 0) {
+            $changes[] = trans_choice('{1} :count scheduled leg changed.|[2,*] :count scheduled legs changed.', $changedLegs, ['count' => $changedLegs]);
+        }
+
+        $savedProfile = $saved['profile'] ?? [];
+
+        if (($savedProfile['position'] ?? null) !== $current['profile']['position']) {
+            $changes[] = 'Your profile position changed.';
+        }
+
+        if (($savedProfile['fleet'] ?? null) !== $current['profile']['fleet']) {
+            $changes[] = 'Your profile fleet changed.';
+        }
+
         if ($current['documents'] !== $saved['documents']) {
             $changes[] = 'The published payroll calendar PDF changed.';
         }

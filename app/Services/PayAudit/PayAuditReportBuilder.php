@@ -15,30 +15,37 @@ use App\Models\User;
  * category is listed as not calculated rather than shown as zero.
  *
  * @phpstan-import-type Activity from ConfirmedFlightAdapter
+ * @phpstan-import-type ScheduledLeg from ScheduleEvidenceAdapter
+ * @phpstan-import-type Table from PayAuditTableBuilder
  *
  * @phpstan-type OfficialPeriod array{revision_id: int, period_id: int, label: string, revision: int, starts_on: string, ends_on: string, date_basis: string, coverage: 'full'|'partial'}
  * @phpstan-type Coverage array{key: string, label: string, state: string, note: string}
  * @phpstan-type Report array{
  *     schema_version: int,
  *     adapter_version: string,
+ *     schedule_adapter_version: string,
+ *     table_version: string,
  *     context: string,
+ *     profile: array{position: ?string, fleet: ?array{code: string, name: string}},
  *     selection: array{mode: string, label: ?string, starts_on: string, ends_on: string, cutoff: string, partial: bool},
  *     official_periods: list<OfficialPeriod>,
  *     calendar_documents: list<array{id: int, year: int, original_name: string, sha256: string, published_at: string}>,
  *     activities: list<Activity>,
+ *     scheduled: list<ScheduledLeg>,
+ *     table: Table,
  *     inputs: list<array{id: int, type: string, value: string, entry_id: int, revision_id: int, source: string, reason: string}>,
  *     summary: array{completed_block_seconds: int, by_period: array<string, int>, counts: array<string, int>},
  *     coverage: list<Coverage>,
- *     dependencies: array{revisions: array<int, int>, period_revisions: list<int>, documents: list<int>, inputs: list<int>}
+ *     dependencies: array{profile: array{position: ?string, fleet: ?array{code: string, name: string}}, revisions: array<int, int>, legs: array<int, int>, period_revisions: list<int>, documents: list<int>, inputs: list<int>}
  * }
  */
 class PayAuditReportBuilder
 {
-    public const SCHEMA_VERSION = 1;
+    public const SCHEMA_VERSION = 2;
 
     /** First-release pay categories this version does not calculate yet. */
     private const NOT_CALCULATED = [
-        'schedule' => 'Scheduled block and award',
+        'award' => 'Bid award, line type and seat',
         'guarantee' => 'Guarantees, seat and rate eligibility',
         'deadhead' => 'Deadhead',
         'non_flight' => 'Reserve, training, CBT, days off, one-in-seven, sick and vacation',
@@ -50,6 +57,8 @@ class PayAuditReportBuilder
 
     public function __construct(
         private ConfirmedFlightAdapter $adapter,
+        private ScheduleEvidenceAdapter $schedule,
+        private PayAuditTableBuilder $table,
         private PayPeriodCatalog $catalog,
     ) {}
 
@@ -65,6 +74,12 @@ class PayAuditReportBuilder
         $documents = $this->catalog->documents($selection->context, $from, $to);
         $inputs = $user->payAuditInputs()->active()->where('context', $selection->context)->orderBy('id')->get();
         $activities = $this->adapter->activities($user, $selection, $nearby, $inputs);
+        $fleet = $user->fleet;
+        $profile = [
+            'position' => in_array($user->crew_bid_seat_preference, ['FO', 'CA'], true) ? $user->crew_bid_seat_preference : null,
+            'fleet' => $fleet === null ? null : ['code' => $fleet->code, 'name' => $fleet->name],
+        ];
+        $scheduled = $this->schedule->legs($user, $selection, array_values(array_filter(array_column($activities, 'leg_id'))));
         $usedInputIds = collect($activities)->flatMap(fn (array $activity): array => $activity['input_ids'])->unique()->sort()->values()->all();
         $officialPeriods = $official->map(fn (CompensationPeriodRevision $revision): array => [
             'revision_id' => $revision->id,
@@ -80,7 +95,10 @@ class PayAuditReportBuilder
         return [
             'schema_version' => self::SCHEMA_VERSION,
             'adapter_version' => ConfirmedFlightAdapter::VERSION,
+            'schedule_adapter_version' => ScheduleEvidenceAdapter::VERSION,
+            'table_version' => PayAuditTableBuilder::VERSION,
             'context' => $selection->context->value,
+            'profile' => $profile,
             'selection' => [
                 'mode' => $selection->mode->value,
                 'label' => $selection->month?->label,
@@ -99,6 +117,8 @@ class PayAuditReportBuilder
                 'published_at' => (string) $document->published_at?->utc()->toIso8601ZuluString(),
             ])->values()->all(),
             'activities' => $activities,
+            'scheduled' => $scheduled,
+            'table' => $this->table->build($selection, $activities, $scheduled),
             'inputs' => $inputs->whereIn('id', $usedInputIds)->map(fn (PayAuditInput $input): array => [
                 'id' => $input->id,
                 'type' => $input->type->value,
@@ -111,7 +131,11 @@ class PayAuditReportBuilder
             'summary' => $this->summary($activities),
             'coverage' => $this->coverage($officialPeriods, $selection),
             'dependencies' => [
+                'profile' => $profile,
                 'revisions' => collect($activities)->mapWithKeys(fn (array $activity): array => [$activity['entry_id'] => $activity['revision_id']])->sortKeys()->all(),
+                'legs' => collect($activities)->whereNotNull('leg_id')->mapWithKeys(fn (array $activity): array => [(int) $activity['leg_id'] => (int) $activity['leg_revision']])
+                    ->union(collect($scheduled)->mapWithKeys(fn (array $leg): array => [$leg['leg_id'] => $leg['leg_revision']]))
+                    ->sortKeys()->all(),
                 'period_revisions' => $nearby->pluck('id')->sort()->values()->all(),
                 'documents' => $documents->pluck('id')->sort()->values()->all(),
                 'inputs' => $usedInputIds,
@@ -130,6 +154,8 @@ class PayAuditReportBuilder
             'user' => $user->id,
             'schema' => $report['schema_version'],
             'adapter' => $report['adapter_version'],
+            'schedule_adapter' => $report['schedule_adapter_version'],
+            'table' => $report['table_version'],
             'context' => $report['context'],
             'selection' => $report['selection'],
             'dependencies' => $report['dependencies'],

@@ -1,0 +1,244 @@
+<?php
+
+namespace App\View\Models;
+
+use App\Services\Logbook\LogbookDuration;
+use App\Services\PayAudit\PayAuditColumnRegistry;
+use Carbon\CarbonImmutable;
+
+/**
+ * Formats the stored daily table for display. It only formats: every value, state and total comes
+ * from the saved table, so collapsing groups, switching H:MM and decimal or printing cannot change
+ * a result. Unknown and unsupported cells render blank on screen with a screen-reader label and a
+ * reason; they are never shown as zero.
+ *
+ * @phpstan-import-type Table from \App\Services\PayAudit\PayAuditTableBuilder
+ * @phpstan-import-type Cell from \App\Services\PayAudit\PayAuditTableBuilder
+ * @phpstan-import-type Total from \App\Services\PayAudit\PayAuditTableBuilder
+ * @phpstan-import-type Day from \App\Services\PayAudit\PayAuditTableBuilder
+ *
+ * @phpstan-type DisplayCell array{state: string, clock: ?string, decimal: ?string, text: ?string, partial: bool, label: string, reason: ?string}
+ * @phpstan-type DisplayColumn array{code: string, label: string, description: string, evidence: string, unit: string, parent: ?string, isParent: bool, children: list<string>, supported: bool, note: string}
+ */
+final readonly class PayAuditTableViewModel
+{
+    private const EVIDENCE = ['ours' => 'App', 'live' => 'Live', 'guide' => 'Guide'];
+
+    private const SOURCES = ['logbook' => 'Logbook', 'schedule' => 'Schedule'];
+
+    /**
+     * @param  list<DisplayColumn>  $columns
+     * @param  list<array<string, mixed>>  $days
+     * @param  array<string, DisplayCell>  $totals
+     * @param  list<array{label: string, cell: DisplayCell}>  $header
+     * @param  list<array{key: string, label: string, deferred: bool, note: string, items: list<array{code: string, label: string, description: string, evidence: string, cell: DisplayCell}>}>  $summaryGroups
+     * @param  list<array{code: string, label: string, evidence: string, note: string}>  $unsupportedMappings
+     */
+    private function __construct(
+        public array $columns,
+        public array $days,
+        public array $totals,
+        public array $header,
+        public array $summaryGroups,
+        public array $unsupportedMappings,
+        public bool $repeatFooter,
+    ) {}
+
+    /**
+     * @param  Table  $table
+     */
+    public static function make(array $table): self
+    {
+        $columns = array_map(fn (array $column): array => [
+            'code' => $column['code'],
+            'label' => $column['label'],
+            'description' => $column['description'],
+            'evidence' => self::EVIDENCE[$column['evidence']],
+            'unit' => self::unitLabel($column['unit']),
+            'parent' => $column['parent'],
+            'isParent' => $column['role'] === 'composed_parent',
+            'children' => array_values(array_map(fn (array $child): string => $child['code'], array_filter($table['columns'], fn (array $child): bool => $child['parent'] === $column['code']))),
+            'supported' => $column['supported'],
+            'note' => $column['note'],
+        ], $table['columns']);
+
+        return new self(
+            columns: $columns,
+            days: array_map(fn (array $day): array => self::day($day), $table['days']),
+            totals: array_map(fn (array $total): array => self::total($total), $table['totals']),
+            header: [
+                ['label' => 'Credit Hours Due', 'cell' => self::cell($table['header']['credit_hours_due'])],
+                ['label' => 'Line Guarantee', 'cell' => self::cell($table['header']['line_guarantee'])],
+                ['label' => 'Gross pay', 'cell' => self::cell($table['header']['gross'])],
+            ],
+            summaryGroups: array_map(fn (array $group): array => [
+                'key' => $group['key'],
+                'label' => $group['label'],
+                'deferred' => $group['deferred'],
+                'note' => $group['note'],
+                'items' => array_map(fn (array $item): array => [
+                    'code' => $item['code'],
+                    'label' => $item['label'],
+                    'description' => $item['description'],
+                    'evidence' => self::EVIDENCE[$item['evidence']] ?? $item['evidence'],
+                    'cell' => self::cell($item['cell']),
+                ], $group['items']),
+            ], $table['summary_groups']),
+            unsupportedMappings: array_map(fn (array $mapping): array => [...$mapping, 'evidence' => self::EVIDENCE[$mapping['evidence']]], PayAuditColumnRegistry::unsupportedMappings()),
+            repeatFooter: count($table['days']) > 14,
+        );
+    }
+
+    /**
+     * @param  Day  $day
+     * @return array<string, mixed>
+     */
+    private static function day(array $day): array
+    {
+        $date = CarbonImmutable::parse($day['date'], 'UTC');
+        $sources = $day['sources'];
+
+        return [
+            'date' => $day['date'],
+            'dayNumber' => $date->format('j'),
+            'weekday' => $date->format('D'),
+            'fullDate' => $date->format('D j M Y'),
+            'completed' => $day['completed'],
+            'source' => match (true) {
+                $sources === [] => null,
+                count($sources) > 1 => 'Mixed',
+                default => self::SOURCES[$sources[0]] ?? ucfirst($sources[0]),
+            },
+            'sourceTitle' => implode(' and ', array_map(fn (string $source): string => self::SOURCES[$source] ?? $source, $sources)),
+            'details' => $day['details'],
+            'equipment' => implode(', ', $day['equipment']),
+            'cells' => array_map(fn (array $cell): array => self::cell($cell), $day['cells']),
+            'activities' => array_map(fn (array $activity): array => [
+                'key' => $activity['key'],
+                'source' => $activity['source'] === 'mixed' ? 'Logbook + Schedule' : self::SOURCES[$activity['source']],
+                'classification' => $activity['classification'],
+                'inclusion' => $activity['inclusion'],
+                'designator' => $activity['designator'] ?? '—',
+                'sequence' => $activity['sequence'],
+                'equipment' => implode(' · ', array_filter([$activity['equipment'], $activity['tail_number']])),
+                'participation' => match ($activity['participation']) {
+                    'operating' => 'Operating',
+                    'deadhead' => 'Deadhead',
+                    'ground_transfer' => 'Ground transfer',
+                    default => null,
+                },
+                'route' => $activity['route'],
+                'std' => self::instant($activity['std'], $day['date']),
+                'sta' => self::instant($activity['sta'], $day['date']),
+                'atd' => self::instant($activity['atd'], $day['date']),
+                'ata' => self::instant($activity['ata'], $day['date']),
+                'scheduled' => self::duration($activity['scheduled_seconds']),
+                'actual' => self::duration($activity['actual_seconds']),
+                'credit' => self::cell($activity['credit']),
+                'entryHref' => $activity['entry_public_id'] === null ? null : route('logbook.entries.show', $activity['entry_public_id']),
+                'revision' => $activity['revision_number'],
+                'notes' => $activity['notes'],
+            ], $day['activities']),
+            'review' => $day['review'],
+        ];
+    }
+
+    /**
+     * @param  Cell  $cell
+     * @return DisplayCell
+     */
+    private static function cell(array $cell): array
+    {
+        $partial = $cell['state'] === 'needs_evidence' && $cell['known_subtotal'] !== null && $cell['known_subtotal'] > 0;
+        $value = $cell['state'] === 'known' ? $cell['value'] : ($partial ? $cell['known_subtotal'] : null);
+
+        return [
+            'state' => $cell['state'],
+            ...self::format($value, $cell['unit']),
+            'partial' => $partial,
+            'label' => match ($cell['state']) {
+                'known' => '',
+                'needs_evidence' => $partial ? 'Known part only; inputs missing' : 'Inputs missing',
+                'unsupported' => 'Not calculated',
+                'not_applicable' => 'Not applicable',
+                default => 'Unknown',
+            },
+            'reason' => $cell['reason'],
+        ];
+    }
+
+    /**
+     * @param  Total  $total
+     * @return DisplayCell
+     */
+    private static function total(array $total): array
+    {
+        $nothingKnown = $total['state'] === 'unknown' && $total['missing'] === 0 && $total['known_subtotal'] === 0;
+        $value = $total['state'] === 'known' ? $total['value'] : ($nothingKnown ? null : $total['known_subtotal']);
+
+        return [
+            'state' => $total['state'],
+            ...self::format($value, $total['unit']),
+            'partial' => $value !== null && $total['state'] !== 'known' && $total['state'] !== 'unsupported',
+            'label' => match (true) {
+                $total['state'] === 'known' => 'Complete',
+                $total['state'] === 'unsupported' => 'Not calculated',
+                $nothingKnown => 'Unknown',
+                default => 'Known subtotal',
+            },
+            'reason' => $total['reason'],
+        ];
+    }
+
+    /**
+     * @return array{clock: ?string, decimal: ?string, text: ?string}
+     */
+    private static function format(?int $value, string $unit): array
+    {
+        if ($value === null) {
+            return ['clock' => null, 'decimal' => null, 'text' => null];
+        }
+
+        return match ($unit) {
+            'seconds' => ['clock' => LogbookDuration::clock($value), 'decimal' => LogbookDuration::decimal($value), 'text' => null],
+            'cents' => ['clock' => null, 'decimal' => null, 'text' => '$'.number_format($value / 100, 2)],
+            'days' => ['clock' => null, 'decimal' => null, 'text' => number_format($value / 100, 2).' d'],
+            default => ['clock' => null, 'decimal' => null, 'text' => number_format($value).' mi'],
+        };
+    }
+
+    /**
+     * @return array{clock: string, decimal: string}|null
+     */
+    private static function duration(?int $seconds): ?array
+    {
+        return $seconds === null ? null : ['clock' => LogbookDuration::clock($seconds), 'decimal' => LogbookDuration::decimal($seconds)];
+    }
+
+    /**
+     * A UTC instant as HH:MMZ, prefixed with the date when it falls on another day than the row.
+     *
+     * @return array{iso: string, text: string}|null
+     */
+    private static function instant(?string $iso, string $rowDate): ?array
+    {
+        if ($iso === null) {
+            return null;
+        }
+
+        $instant = CarbonImmutable::parse($iso)->utc();
+        $text = $instant->format('H:i').'Z';
+
+        return ['iso' => $iso, 'text' => $instant->toDateString() === $rowDate ? $text : $instant->format('M j').' '.$text];
+    }
+
+    private static function unitLabel(string $unit): string
+    {
+        return match ($unit) {
+            'seconds' => 'Hours',
+            'days' => 'Days',
+            'cents' => 'USD',
+            default => 'Miles',
+        };
+    }
+}
