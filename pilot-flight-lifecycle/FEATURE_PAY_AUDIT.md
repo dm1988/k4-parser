@@ -1,0 +1,108 @@
+# Pilot pay audit
+
+Status: specification, not implemented. Owner decisions recorded December 4, 2026. Target integration branch: `pilot-flight-lifecycle`. Source review: `c3c9feafbf71364560407de689537eca17156138`.
+
+This feature generates a pay table from the pilot's confirmed logbook and supporting assignment evidence. The pilot opens Rainmaker separately and compares the tables manually. Put it under **Review → Audits → Pay**. Preserve recognizable Rainmaker codes, daily rows, and summary groups. Use the app's existing visual language and accessible controls.
+
+Read together:
+
+- [Rainmaker layout and field dictionary](PAY_AUDIT_RAINMAKER.md)
+- [Calculation rules and acceptance cases](PAY_AUDIT_RULES.md)
+- [Logbook](FEATURE_LOGBOOK.md), [lifecycle model](FEATURES_END_TO_END.md), and [delivery phases](FEATURES_IMPLEMENTATION.md)
+
+## Confirmed scope
+
+| Decision | Required behavior |
+| --- | --- |
+| Flown-flight inputs | Read the pilot's existing confirmed logbook revisions on `pilot-flight-lifecycle`. Keep LogTen import and flight corrections in Logbook. |
+| Rainmaker comparison | Manual visual comparison against the separately opened Rainmaker report. Build a similar generated table; no clipboard, PDF, HTML or portal import. |
+| First release | Daily credits, guarantees, premiums, per diem, bank reconciliation, and gross pay. Partial comparisons remain useful when some evidence is missing. |
+| Later release | Biweekly allocation, payroll advances and settlement, payslip reconciliation, tax withholding, deductions, and net take-home estimates. Preserve the data boundaries needed for those additions. |
+| Delivery of this change | Documentation only. No application code, migrations, production actions, or payroll edits. Examples in these documents are synthetic. |
+
+The owner explicitly removed copy/paste import from scope after review. Do not build Rainmaker ingestion, reported-value entry, automatic differences, automatic login/scraping, browser extensions, PDF/OCR import, or query submission. The feature works without Rainmaker credentials or a live connection. The inspected page offered Print; no ordinary report-export workflow was verified. Hidden or inactive form text is not evidence of a working export.
+
+## Source responsibilities
+
+The logbook establishes flown facts. It does not establish every pay entitlement. Keep the following sources distinct and disclose their coverage.
+
+| Fact | Preferred input | If missing |
+| --- | --- | --- |
+| Actual operating block | Current confirmed `LogbookEntryRevision`, valid OUT/IN, or a reported duration explicitly reviewed as actual block | List the entry as needing a pay basis; never substitute SIC, air time, release estimates, or schedule times. |
+| Scheduled block and original assignment | Accepted owned schedule observations and linked award/package revision | Allow a dated private assertion with its source and reason. Mark unverified assertions accordingly. |
+| Guarantee and seat/rate eligibility | Published line value plus dated employment/availability/qualification facts and applicable rate table | Withhold an expected guarantee or gross total that needs these facts; identify the required evidence. |
+| Passenger/company-aircraft/surface deadhead | Confirmed positioning entry where present, plus mode, carrier category, schedule or actual basis as required | Request only the missing fields in the audit; do not require a fake flight-log entry for non-flight work. |
+| Reserve, training, CBT, SDFDO, one-in-seven, sick/vacation | Accepted assignment evidence and confirmed private audit inputs | Mark unsupported or unknown. Absence from the logbook is not proof of no assignment. |
+| Per diem | Full assignment/travel intervals, geography, applicable rates and exceptions | Allow sourced manual intervals and rates; flight block alone cannot establish per diem. |
+| Banks | Dated opening/closing balances, accruals, usage and adjustments | Display balances with their reference dates; show an incomplete ledger until the bridge is supported. |
+
+Every included entry must belong to the pilot and the Kalitta compensation context. A historical logbook can contain other employers, training flights, simulators, positioning, and ground entries. Scope inclusion by confirmed employment/assignment evidence; aircraft type or flight-number prefix alone is insufficient. Record an explicit inclusion/exclusion reason. Keep unknown eligibility in review.
+
+Do not use Rainmaker totals to drive the generated calculation. The inspected report is a layout reference, not a source of this pilot's actuals or entitlement. A manual audit assertion records its own source and verification status; it is not a captured Rainmaker comparison value.
+
+## Branch integration
+
+The branch now implements logbook revisions; some older lifecycle design documents still describe them as proposed. Inspect the target revision and live schema before implementation.
+
+| Existing code | Reuse and limitation |
+| --- | --- |
+| `app/Models/LogbookEntry.php` and `LogbookEntryRevision.php` | Read `current_revision_id` and retain the revision ID used. An amendment draft leaves the last confirmed revision authoritative. `blockSeconds()` derives OUT-to-IN; `total_seconds` is a separate reported logbook duration. |
+| `app/Services/Logbook/LogbookTotals.php` | Reuse owner/current-confirmed query conventions. Its flight-date period filter is a report filter, not a complete compensation-attribution rule. Load neighboring-period duty evidence for carry-in/out. |
+| `app/Enums/LogbookEntryKind.php` | Existing kinds are flight, simulator, positioning, and ground. They do not encode all payroll classifications or carrier categories. |
+| `PilotFlightLeg`, `ScheduleActivity`, `ScheduleObservation`, `ScheduleImport` | Reuse same-owner links, source revisions and duty/trip boundaries. Generic scheduled `block_minutes`, all-day reserve, or a cancelled assignment cannot become actual flown time. |
+| `CrewPayPeriod` | Reuse verified compensation-period dates. January/February/March differ from calendar months. Store and compare the exact report boundaries; expose conflicts rather than replacing source dates. |
+| `CrewPayRates`, `app/Data/pay_rates.json`, `User::crew_pay_settings` | Reuse dated seat/longevity lookup and applicable settings with a frozen rate version. Verify supported dates and overrides. Existing applicability metadata is evidence, not an evergreen rate guarantee. |
+| `CalculateCrewBidPay`, `NormalizeCrewBidPay`, `CrewBidPayEstimate` | Reuse exact-arithmetic and explanation conventions. These estimate scheduled gross under bid scenarios. Their reserve and carry assumptions must not be promoted wholesale to an actual-pay audit. |
+| Existing logbook policies, feature gates, actions and view models | Follow the same authorization, revision checking and thin Livewire patterns. `FlightEvent` is fleet/admin data and is not the pilot's logbook. |
+
+A pay audit reads flight facts and links back to their editor; it never writes to the logbook, schedule, shared bid package, or Rainmaker. Audit-specific entitlement assertions live in the audit. A flight-fact correction uses the existing Logbook amendment workflow and then creates a new calculation run.
+
+## Pilot workflow
+
+1. **Start a period.** Select the compensation period and exact start/end dates, Kalitta context, seat/fleet, rate/longevity profile, and actuals cutoff. Show source freshness, completed versus prospective coverage, and missing prerequisites.
+2. **Load confirmed flights.** Show included logbook entries with revision, actual block basis, linked duty, and eligible-period allocation. Offer review of unresolved inclusion or missing block facts. Keep draft entries out of the baseline.
+3. **Complete supporting evidence.** Pull accepted owned schedule/award facts where available. Let the pilot add reserve, absence, training, premium, per-diem and bank evidence with source, dates and reasons. Preserve original assertions when amended.
+4. **Generate the report.** Render the daily table and period summary groups defined in [PAY_AUDIT_RAINMAKER.md](PAY_AUDIT_RAINMAKER.md). Preserve source units, dynamic credit columns and expandable activities. Display unknown and unsupported amounts explicitly.
+5. **Compare manually.** The pilot selects the same period in Rainmaker and compares dates, bucket codes and totals by eye, in separate windows or using the generated print view. Keep period boundaries, cutoff, units and completeness visible. The app has no Rainmaker-side values or automated match status.
+6. **Explain a calculation.** Open a date or summary code to see activity facts, logbook revisions, rule/version, eligibility, formula and guarantee treatment. Surface internal inconsistencies, missing evidence and unsupported rules. User review alone does not establish that Rainmaker is correct or that an amount was paid.
+7. **Save and export.** Save an immutable calculation run with input versions. Export the generated tables as authenticated CSV plus a printable report. Export normalized JSON for reproducible support when the pilot requests it. Include source/coverage metadata and exact/display units; protect spreadsheet cells from formulas.
+
+Opening the audit with only logbook data must show a useful flight-block subtotal and the missing non-flight/guarantee coverage. A completed-flight subtotal is not the full period's payable credit. During an open period, display completed actuals separately from a clearly labelled scheduled projection; never compare a partial actual subtotal against a full-period report as though scopes matched.
+
+## Records and reproducibility
+
+These are proposed records, not existing tables. Use the project's Eloquent/action conventions; inspect schema and naming before adding them. Keep the first implementation focused rather than building a generic payroll platform.
+
+| Proposed record | Minimum responsibility |
+| --- | --- |
+| `PayAudit` | Owner, public ID, compensation context, period label/bounds, input revision, actuals cutoff and status. |
+| `PayAuditInput` | Versioned private non-flight/eligibility/guarantee/per-diem/bank assertions; source, actor, reason, effective dates, supersession and optional same-owner source links. |
+| `PayAuditRun` | Frozen normalized inputs, logbook revision IDs and required facts, schedule/award revisions, assertion revision, rule/rate versions, rounding policy, results and evidence links. Reopening the run must not recompute it from today's source values. |
+
+Store queryable identity/period/ownership in indexed columns; encrypt and hide private normalized evidence and financial payloads. Derive child ownership from required parents where practical and enforce same-owner optional links. A source deletion can remove its navigable link while retaining the minimum private snapshot necessary to explain the run, subject to account deletion. Do not retain unrelated crew names, login details, session tokens or entire source documents.
+
+Repeated generation with the same owner, context, inputs, versions and policy returns the same results. Retried save requests must not duplicate a run. Recheck audit/source versions and ownership before saving; stale forms cannot overwrite newer assertions. Freeze the inputs and commit the run and its dependency references atomically. Verify actual concurrency behavior on SQLite and MySQL.
+
+Later logbook amendments or rate changes mark the latest comparison as needing refresh. Retain prior runs and their results. A new run names every changed dependency and keeps old evidence reproducible. Do not silently advance a historical run's `current_revision_id` reference.
+
+## Delivery checkpoints
+
+Implement these as slices of the same first-release scope. Maintain outcomes in TODO and the existing lifecycle delivery plan; do not create another competing backlog.
+
+| Order | Deliverable | Completion evidence |
+| --- | --- | --- |
+| 1 | Confirmed-logbook adapter, exact period/context and stored run | Owner/confirmation filtering, actual-block basis, neighboring duty allocation, amendment refresh and repeatable historical output. Missing inputs remain visible. |
+| 2 | Rainmaker-style generated tables | Synthetic view models, daily and summary fields, expandable activity detail, dynamic codes, units, missing states and print parity. No Rainmaker ingestion or automated comparison. |
+| 3 | Rule-backed credits, guarantees and premiums | Independently verified contract cases, no duplicate parent/child or guarantee/premium additions, source-linked findings and unsupported-rule states. |
+| 4 | Per diem, banks and gross bridge; exports | Separate units, dated rate/balance bridges, incomplete-source behavior, exact money arithmetic and safe authorized exports. |
+| 5 | Cohort release under Review → Audits | Focused regression checks plus desktop/mobile, keyboard, light/dark and print review. A private owner-authorized comparison can establish live parity; public fixtures remain synthetic. |
+
+No checkpoint may label the full audit reconciled while a required component is unknown. Full first-release coverage includes all agreed categories even when a specific category's entitlement must remain conditional pending contract evidence.
+
+## Codex implementation handoff
+
+When implementation is requested, start from the then-current `pilot-flight-lifecycle` branch. Read AGENTS, applicable rules and skills, these three pay-audit documents, and the existing logbook/schedule/pay implementation. Confirm installed versions and Sail availability before PHP work. Do not assume the design documents are proof of deployed schema.
+
+Work on one delivery checkpoint at a time. Inspect existing model relationships and query paths before choosing schema. Reuse confirmed logbook revisions as the sole flown-flight input; supporting schedule data supplies planned/assignment evidence. Build the generated table for manual comparison only. Begin with typed values, narrow adapters and focused actions; keep calculation/query/authorization logic out of Blade.
+
+Use the acceptance matrix in [PAY_AUDIT_RULES.md](PAY_AUDIT_RULES.md). Add only tests that cover real new behavior and failure modes. Follow the repository's focused Sail test, Pint-after-PHP and single final Larastan requirements. Record implemented behavior, actual checks and remaining limitations in TODO. This PR does not authorize dependency installation, automatic portal access or production migration.
