@@ -28,6 +28,28 @@ Optionally add references and constraints.
 - Every interactive control needs keyboard access, visible focus, an accessible name, and a useful loading/empty/error state.
 
 # Tasks
+## Completed: Specify the logbook-driven pay audit
+
+**Goal.** Give Codex the data and layout contract for generating pay tables a pilot can compare manually with Rainmaker.
+
+**Current implementation.** Documentation only, based on `pilot-flight-lifecycle` at `c3c9feafbf71364560407de689537eca17156138`. [FEATURE_PAY_AUDIT.md](pilot-flight-lifecycle/FEATURE_PAY_AUDIT.md) defines confirmed-logbook inputs, supporting non-flight evidence, ownership, saved runs and delivery slices. [PAY_AUDIT_RAINMAKER.md](pilot-flight-lifecycle/PAY_AUDIT_RAINMAKER.md) records the observed page hierarchy, daily/activity fields, summary codes, units, incomplete states and generated view-model contract. [PAY_AUDIT_RULES.md](pilot-flight-lifecycle/PAY_AUDIT_RULES.md) defines rule provenance, exact arithmetic, guarantee/premium treatment, synthetic examples and implementation acceptance cases. Linked the specification from Phase 3 in the existing delivery plan.
+
+**Problem addressed.** The scheduled bid estimator does not establish actual monthly pay, and the logbook cannot establish every non-flight entitlement. The owner selected manual visual comparison after rejecting clipboard import. V1 includes credits, guarantees, premiums, per diem, banks and gross pay; biweekly settlement and take-home estimates remain deferred. No Rainmaker import, credentials, automated differences or payroll actions are included.
+
+**Validation.** Checked documentation links, JSON examples, synthetic arithmetic, whitespace and the documentation-only change set. No PHP, JavaScript, schema or dependency changes; application tests, Pint and Larastan were not required. The feature and its proposed acceptance checks remain unimplemented.
+
+Commit message: `docs: specify logbook-driven pay audit tables`
+
+**Period/calendar follow-up (2026-12-04).** Added the owner's date-selection decisions: pilots can select a payroll month or exact inclusive dates; admins manage versioned official period boundaries and the pilot-accessible annual payroll calendar PDF. Reviewed the local Logbook and Flight time report read-only and reused their UTC From/Through control pattern in the specification. Reviewed the supplied one-page 2026 Payroll Calendar visually and as text; recorded representative grouped work windows/check dates, the explicit November 25 check date, year crossings and the following-month last-check per-diem note. Kept the PDF separate from monthly compensation-period definitions, and kept custom-range subtotals separate from full-period guarantees. The source PDF and private logbook records were not committed. Biweekly settlement/net calculations remain deferred.
+
+Validation: checked the source-derived date examples against the PDF, date arithmetic, documentation links, whitespace in changed sections and the Markdown-only diff. No application behavior was changed or tested.
+
+Follow-up commit message: `docs: define payroll month and custom date selection`
+
+**Filament clarification (2026-12-04).** Payroll calendar and official compensation-period administration belong in the existing Filament panel, using its resource/form/table/action conventions and admin policies. Pilots retain month/custom-date selection and published-PDF access in the audit workspace without needing panel access. Updated the specifications and authorization acceptance case; documentation only.
+
+Commit message: `docs: place payroll calendar management in Filament`
+
 ## Completed: Investigate Jeppesen Crew Access from Linux
 
 **Outcome (2026-12-04).** Microsoft publishes Global Secure Access (GSA) clients for Windows, macOS, Android, and iOS. A Linux host or Sail container has no supported native client for the GSA connection described. Microsoft Defender for Endpoint can run on supported Linux servers, but device-risk and compliance checks still depend on K4's Intune and Entra policies. The reported Defender requirement has not been verified against those policies. [GSA client platforms](https://learn.microsoft.com/en-us/entra/global-secure-access/concept-clients) · [Defender on Linux](https://learn.microsoft.com/en-us/defender-endpoint/mde-linux-prerequisites) · [Defender and Conditional Access](https://learn.microsoft.com/en-us/defender-endpoint/conditional-access)
@@ -1145,3 +1167,4 @@ Scheduled departure previously displayed raw ISO text such as `2026-10-25T01:00:
 Validation: Sail focused tests passed (38 tests, 217 assertions), Pint passed, and Larastan passed once with zero errors. Existing unrelated working-tree changes preserved.
 
 Commit message: `fix: standardize delay reporting UTC timestamps`
+
