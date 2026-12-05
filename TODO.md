@@ -46,6 +46,10 @@ Validation: checked the source-derived date examples against the PDF, date arith
 
 Follow-up commit message: `docs: define payroll month and custom date selection`
 
+**Filament clarification (2026-12-04).** Payroll calendar and official compensation-period administration belong in the existing Filament panel, using its resource/form/table/action conventions and admin policies. Pilots retain month/custom-date selection and published-PDF access in the audit workspace without needing panel access. Updated the specifications and authorization acceptance case; documentation only.
+
+Commit message: `docs: place payroll calendar management in Filament`
+
 ## Completed: Investigate Jeppesen Crew Access from Linux
 
 **Outcome (2026-12-04).** Microsoft publishes Global Secure Access (GSA) clients for Windows, macOS, Android, and iOS. A Linux host or Sail container has no supported native client for the GSA connection described. Microsoft Defender for Endpoint can run on supported Linux servers, but device-risk and compliance checks still depend on K4's Intune and Entra policies. The reported Defender requirement has not been verified against those policies. [GSA client platforms](https://learn.microsoft.com/en-us/entra/global-secure-access/concept-clients) · [Defender on Linux](https://learn.microsoft.com/en-us/defender-endpoint/mde-linux-prerequisites) · [Defender and Conditional Access](https://learn.microsoft.com/en-us/defender-endpoint/conditional-access)

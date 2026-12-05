@@ -14,7 +14,7 @@ The page stores many daily and summary amounts in read-only input fields, so tex
 
 | Region | Generated layout and behavior |
 | --- | --- |
-| Title and controls | **Pay audit**, **Payroll month / Exact dates** selector, published month options or editable inclusive From/Through (UTC), resolved date bounds, Generate/Refresh, Save run, CSV, JSON, Print and **Payroll calendar PDF**. Use existing named routes and authorized app controls. Only admins can manage official periods/calendar sources. |
+| Title and controls | **Pay audit**, **Payroll month / Exact dates** selector, published month options or editable inclusive From/Through (UTC), resolved date bounds, Generate/Refresh, Save run, CSV, JSON, Print and **Payroll calendar PDF**. Use existing named routes and authorized app controls. Admins manage official periods/calendar sources in the existing Filament panel; pilot controls only select or view published data. |
 | Identity and result header | Left: pilot display name, seat, fleet, domicile, line type, compensation context, selection mode/resolved dates, affected official periods, actuals cutoff, generated credit total and applicable line guarantee. Right: gross-pay bridge or an explicit incomplete state. Mark all values **Generated** and custom subperiods as partial. |
 | Evidence/freshness | Capture generation time, source revision dates, missing categories, pending actuals, rule/rate versions and run ID. A generated timestamp is not Rainmaker's Recalculated date. |
 | Crew profile, collapsed | Relevant employment, longevity, domicile/position date ranges; bank balances with reference dates and opening/closing type. Keep unrelated profile fields out. |
