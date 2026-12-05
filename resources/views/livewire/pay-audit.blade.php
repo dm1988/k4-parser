@@ -68,7 +68,7 @@
     </form>
 
     @if ($report)
-        <x-pay-audit.report :report="$report" :pilot-name="$pilotName" :live="true" :review-entry="$reviewEntry" :review-type="$reviewType" />
+        <x-pay-audit.report :report="$report" :pilot-name="$pilotName" :live="true" :review-entry="$reviewEntry" :review-leg="$reviewLeg" :review-type="$reviewType" />
     @endif
 
     @if ($runs->isNotEmpty())

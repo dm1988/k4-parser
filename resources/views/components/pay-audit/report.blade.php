@@ -1,4 +1,4 @@
-@props(['report', 'pilotName' => null, 'generatedLabel' => 'Generated now · not saved', 'live' => false, 'reviewEntry' => null, 'reviewType' => null])
+@props(['report', 'pilotName' => null, 'generatedLabel' => 'Generated now · not saved', 'live' => false, 'reviewEntry' => null, 'reviewLeg' => null, 'reviewType' => null])
 
 @php
     $dt = 'text-[#4A5568] dark:text-slate-400';
@@ -98,9 +98,40 @@
         </section>
     @endif
 
+    @if ($live && $report->deadheadRows !== [])
+        @php
+            $deadheadActions = array_values(array_filter($report->deadheadRows, fn (array $row): bool => $row['needsAction']));
+            $deadheadConfirmed = array_values(array_filter($report->deadheadRows, fn (array $row): bool => ! $row['needsAction']));
+        @endphp
+        <section aria-labelledby="pay-audit-deadhead-heading" class="flex flex-col gap-2 print:hidden" data-pay-audit-group="deadhead">
+            <div>
+                <h2 id="pay-audit-deadhead-heading" class="text-sm font-semibold text-[#1B365D] dark:text-slate-100">Deadhead carrier @if ($deadheadActions !== []) · {{ count($deadheadActions) }} to confirm @endif</h2>
+                <p class="text-xs text-[#4A5568] dark:text-slate-400">§5.H.1 credits 50% of scheduled block on a passenger carrier and 50% of actual block on a non-passenger carrier. The carrier code alone does not show which.</p>
+            </div>
+            @if ($deadheadActions !== [])
+                <ul class="flex flex-col gap-2">
+                    @foreach ($deadheadActions as $row)
+                        <x-pay-audit.deadhead-row :row="$row" :review-leg="$reviewLeg" />
+                    @endforeach
+                </ul>
+            @endif
+            @if ($deadheadConfirmed !== [])
+                <details @if (in_array($reviewLeg, array_column($deadheadConfirmed, 'legPublicId'), true)) open @endif class="rounded-xl border border-[#1B365D]/15 bg-white p-3 dark:border-slate-700 dark:bg-slate-900" data-pay-audit-deadhead-confirmed>
+                    <summary class="cursor-pointer rounded text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-100">Credited deadheads · {{ count($deadheadConfirmed) }}</summary>
+                    <ul class="mt-2 flex flex-col gap-2">
+                        @foreach ($deadheadConfirmed as $row)
+                            <x-pay-audit.deadhead-row :row="$row" :review-leg="$reviewLeg" />
+                        @endforeach
+                    </ul>
+                </details>
+            @endif
+        </section>
+    @endif
+
     @if ($report->table)
         <x-pay-audit.table :table="$report->table" />
         <x-pay-audit.summary :table="$report->table" />
+        <x-pay-audit.rules :report="$report" />
     @else
         <p class="rounded-xl border border-[#C5A059]/50 bg-[#C5A059]/10 p-4 text-sm" data-pay-audit-old-format>This audit was saved before the daily table existed, so only its flight block total is shown. Generate a new audit to see the table.</p>
     @endif

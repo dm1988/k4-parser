@@ -58,14 +58,17 @@ class PayAuditTableTest extends TestCase
         ], $cells('ACTBLK'));
         $this->assertSame('After the actuals cutoff (2026-11-06).', $table['days'][6]['cells']['ACTBLK']['reason']);
         $this->assertSame(['K4 255 is scheduled but has no confirmed logbook entry.'], $table['days'][3]['review']);
-        $this->assertSame(array_fill(0, 7, ['unsupported', null, 0]), $cells('BLKCR'));
+        $this->assertSame([
+            ['unknown', null, 0], ['known', 7200, 0], ['needs_evidence', 3600, 1], ['needs_evidence', 0, 1], ['known', 0, 0], ['unknown', null, 0], ['unknown', null, 0],
+        ], $cells('BLKCR'));
+        $this->assertSame(array_fill(0, 7, ['unsupported', null, 0]), $cells('OTBLK'));
 
         $this->assertSame(
             ['state' => 'needs_evidence', 'value' => null, 'known_subtotal' => 10800, 'missing' => 2, 'unknown_days' => 3, 'reason' => 'Known subtotal; 2 inputs missing; 3 days without a known value.'],
             array_intersect_key($table['totals']['ACTBLK'], array_flip(['state', 'value', 'known_subtotal', 'missing', 'unknown_days', 'reason'])),
         );
         $this->assertSame($report['summary']['completed_block_seconds'], $table['totals']['ACTBLK']['known_subtotal']);
-        $this->assertSame('unsupported', $table['totals']['REG']['state']);
+        $this->assertSame('unsupported', $table['totals']['DOFF']['state']);
     }
 
     public function test_columns_parents_and_summary_groups_follow_the_registry_and_stay_unsupported(): void

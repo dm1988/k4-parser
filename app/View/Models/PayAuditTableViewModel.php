@@ -3,6 +3,7 @@
 namespace App\View\Models;
 
 use App\Services\Logbook\LogbookDuration;
+use App\Services\PayAudit\ExactSeconds;
 use App\Services\PayAudit\PayAuditColumnRegistry;
 use Carbon\CarbonImmutable;
 
@@ -16,8 +17,9 @@ use Carbon\CarbonImmutable;
  * @phpstan-import-type Cell from \App\Services\PayAudit\PayAuditTableBuilder
  * @phpstan-import-type Total from \App\Services\PayAudit\PayAuditTableBuilder
  * @phpstan-import-type Day from \App\Services\PayAudit\PayAuditTableBuilder
+ * @phpstan-import-type Seconds from ExactSeconds
  *
- * @phpstan-type DisplayCell array{state: string, clock: ?string, decimal: ?string, text: ?string, partial: bool, label: string, reason: ?string}
+ * @phpstan-type DisplayCell array{state: string, clock: ?string, decimal: ?string, text: ?string, partial: bool, label: string, reason: ?string, condition: ?string}
  * @phpstan-type DisplayColumn array{code: string, label: string, description: string, evidence: string, unit: string, parent: ?string, isParent: bool, children: list<string>, supported: bool, note: string}
  */
 final readonly class PayAuditTableViewModel
@@ -149,7 +151,7 @@ final readonly class PayAuditTableViewModel
      */
     private static function cell(array $cell): array
     {
-        $partial = $cell['state'] === 'needs_evidence' && $cell['known_subtotal'] !== null && $cell['known_subtotal'] > 0;
+        $partial = in_array($cell['state'], ['needs_evidence', 'unsupported'], true) && $cell['known_subtotal'] !== null && ExactSeconds::isPositive($cell['known_subtotal']);
         $value = $cell['state'] === 'known' ? $cell['value'] : ($partial ? $cell['known_subtotal'] : null);
 
         return [
@@ -159,11 +161,12 @@ final readonly class PayAuditTableViewModel
             'label' => match ($cell['state']) {
                 'known' => '',
                 'needs_evidence' => $partial ? 'Known part only; inputs missing' : 'Inputs missing',
-                'unsupported' => 'Not calculated',
+                'unsupported' => $partial ? 'Known part only; not calculated in full' : 'Not calculated',
                 'not_applicable' => 'Not applicable',
                 default => 'Unknown',
             },
             'reason' => $cell['reason'],
+            'condition' => $cell['condition'] ?? null,
         ];
     }
 
@@ -173,7 +176,7 @@ final readonly class PayAuditTableViewModel
      */
     private static function total(array $total): array
     {
-        $nothingKnown = $total['state'] === 'unknown' && $total['missing'] === 0 && $total['known_subtotal'] === 0;
+        $nothingKnown = $total['state'] === 'unknown' && $total['missing'] === 0 && ($total['known_subtotal'] === null || ! ExactSeconds::isPositive($total['known_subtotal']));
         $value = $total['state'] === 'known' ? $total['value'] : ($nothingKnown ? null : $total['known_subtotal']);
 
         return [
@@ -187,23 +190,48 @@ final readonly class PayAuditTableViewModel
                 default => 'Known subtotal',
             },
             'reason' => $total['reason'],
+            'condition' => null,
         ];
     }
 
     /**
+     * An exact duration as H:MM, with :SS only when it is not a whole minute, and decimal hours.
+     * Fractions of a second round half up for display only.
+     *
+     * @param  Seconds  $value
+     * @return array{clock: string, decimal: string}
+     */
+    public static function seconds(int|string $value): array
+    {
+        $seconds = ExactSeconds::displaySeconds($value);
+        $clock = intdiv($seconds, 3600).':'.str_pad((string) intdiv($seconds % 3600, 60), 2, '0', STR_PAD_LEFT);
+
+        return [
+            'clock' => $seconds % 60 === 0 ? $clock : $clock.':'.str_pad((string) ($seconds % 60), 2, '0', STR_PAD_LEFT),
+            'decimal' => LogbookDuration::decimal($seconds),
+        ];
+    }
+
+    /**
+     * @param  Seconds|null  $value
      * @return array{clock: ?string, decimal: ?string, text: ?string}
      */
-    private static function format(?int $value, string $unit): array
+    private static function format(int|string|null $value, string $unit): array
     {
         if ($value === null) {
             return ['clock' => null, 'decimal' => null, 'text' => null];
         }
 
+        if ($unit === 'seconds') {
+            return [...self::seconds($value), 'text' => null];
+        }
+
+        $whole = ExactSeconds::displaySeconds($value);
+
         return match ($unit) {
-            'seconds' => ['clock' => LogbookDuration::clock($value), 'decimal' => LogbookDuration::decimal($value), 'text' => null],
-            'cents' => ['clock' => null, 'decimal' => null, 'text' => '$'.number_format($value / 100, 2)],
-            'days' => ['clock' => null, 'decimal' => null, 'text' => number_format($value / 100, 2).' d'],
-            default => ['clock' => null, 'decimal' => null, 'text' => number_format($value).' mi'],
+            'cents' => ['clock' => null, 'decimal' => null, 'text' => '$'.number_format($whole / 100, 2)],
+            'days' => ['clock' => null, 'decimal' => null, 'text' => number_format($whole / 100, 2).' d'],
+            default => ['clock' => null, 'decimal' => null, 'text' => number_format($whole).' mi'],
         };
     }
 

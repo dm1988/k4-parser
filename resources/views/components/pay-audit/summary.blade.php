@@ -46,7 +46,8 @@
     <div class="mt-2 flex flex-col gap-3">
         <dl class="grid gap-x-3 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)]">
             <dt class="font-semibold">Blank</dt><dd class="text-[#4A5568] dark:text-slate-300">Unknown or not calculated. Never a zero. Screen readers and the day details give the reason.</dd>
-            <dt class="font-semibold text-amber-700 dark:text-amber-300">?</dt><dd class="text-[#4A5568] dark:text-slate-300">Inputs are missing. A number beside it is only the known part.</dd>
+            <dt class="font-semibold text-amber-700 dark:text-amber-300">?</dt><dd class="text-[#4A5568] dark:text-slate-300">Incomplete: inputs are missing or part is not calculated. A number beside it is only the known part.</dd>
+            <dt class="font-semibold">†</dt><dd class="text-[#4A5568] dark:text-slate-300">Known, but depends on a fact not recorded yet, such as the day not being a day off. Hover or focus the day for the condition.</dd>
             <dt class="font-semibold">n/c</dt><dd class="text-[#4A5568] dark:text-slate-300">Not calculated in this version.</dd>
             <dt class="font-semibold">Src</dt><dd class="text-[#4A5568] dark:text-slate-300">Logbook (confirmed entry), Schedule (saved schedule only) or Mixed. These are this app's sources, not Rainmaker's S/M/A codes.</dd>
             <dt class="font-semibold">Live / Guide / App</dt><dd class="text-[#4A5568] dark:text-slate-300">Live: seen in the inspected Rainmaker report. Guide: from the supplied guide only. App: this audit's own evidence column.</dd>
@@ -61,7 +62,7 @@
                         <th scope="row" class="py-1 pe-2 text-start font-mono">{{ $column['label'] }}<span class="block font-sans font-normal text-[#4A5568] dark:text-slate-400">{{ $column['evidence'] }}</span></th>
                         <td class="py-1 pe-2">{{ $column['description'] }}</td>
                         <td class="py-1 pe-2">{{ $column['unit'] }}</td>
-                        <td class="py-1">{{ $column['supported'] ? 'Calculated' : $column['note'] }}</td>
+                        <td class="py-1">{{ $column['supported'] ? 'Calculated. '.$column['note'] : $column['note'] }}</td>
                     </tr>
                 @endforeach
             </tbody>

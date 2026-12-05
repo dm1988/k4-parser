@@ -62,7 +62,7 @@ use Illuminate\Support\Collection;
 class ConfirmedFlightAdapter
 {
     /** Changes when the classification or block logic changes, so saved runs name it. */
-    public const VERSION = 'confirmed-logbook-2';
+    public const VERSION = 'confirmed-logbook-3';
 
     /**
      * @param  Collection<int, CompensationPeriodRevision>  $periods  Published months around the selection.
@@ -115,7 +115,7 @@ class ConfirmedFlightAdapter
         $inclusionInput = $inputs->first(fn (PayAuditInput $input): bool => $input->type === PayAuditInputType::Inclusion);
         $blockInput = $inputs->first(fn (PayAuditInput $input): bool => $input->type === PayAuditInputType::BlockBasis);
         [$inclusion, $inclusionReason] = $this->inclusion($revision, $leg !== null, $inclusionInput);
-        $block = $this->block($revision, $blockInput);
+        $block = $this->block($revision, $blockInput, $leg !== null);
         $period = $periods->first(fn (CompensationPeriodRevision $candidate): bool => $candidate->contains($departure));
         $trip = $leg?->trip;
         [$attribution, $attributionNote] = $this->attribution($period, $trip?->starts_on?->toDateString(), $trip?->ends_on?->toDateString(), $periods);
@@ -177,7 +177,8 @@ class ConfirmedFlightAdapter
     {
         return match (true) {
             $revision->kind === LogbookEntryKind::Simulator => ['separate_rule', 'Simulator sessions are not operating flight block. Training pay has its own rule, not calculated yet.'],
-            $revision->kind === LogbookEntryKind::Positioning => ['separate_rule', 'Deadhead pay needs the travel mode, carrier and schedule. Its rule is not calculated yet.'],
+            $revision->kind === LogbookEntryKind::Positioning && $linkedToLeg => ['separate_rule', 'Linked to your saved schedule. A deadhead leg is credited under §5.H.1, not as operating block.'],
+            $revision->kind === LogbookEntryKind::Positioning => ['separate_rule', 'Not linked to a deadhead leg in your saved schedule, so it is not counted as deadhead. Link it from the logbook if the company directed this travel.'],
             $revision->kind === LogbookEntryKind::Ground => ['separate_rule', 'Ground duty is paid under its own rules, not calculated yet.'],
             $input?->value === 'exclude' => ['excluded', 'You excluded this flight: '.$input->reason],
             $linkedToLeg => ['included', 'Linked to a flight on your saved schedule.'],
@@ -187,15 +188,16 @@ class ConfirmedFlightAdapter
     }
 
     /**
-     * Actual block from confirmed OUT and IN in UTC. A reported total counts only when the pilot
-     * confirmed, for this revision, that it is actual block. SIC, air time and schedule times are
-     * never substituted.
+     * Actual block from confirmed OUT and IN in UTC, for flights and for positioning linked to a
+     * schedule leg (a non-passenger-carrier deadhead is credited from it). A reported total counts
+     * only when the pilot confirmed, for this revision, that it is actual block. SIC, air time and
+     * schedule times are never substituted.
      *
      * @return array{state: 'known'|'needs_evidence'|'not_applicable', basis: ?string, seconds: ?int, note: ?string, input: ?PayAuditInput}
      */
-    private function block(LogbookEntryRevision $revision, ?PayAuditInput $input): array
+    private function block(LogbookEntryRevision $revision, ?PayAuditInput $input, bool $linkedToLeg): array
     {
-        if ($revision->kind !== LogbookEntryKind::Flight) {
+        if ($revision->kind !== LogbookEntryKind::Flight && ! ($revision->kind === LogbookEntryKind::Positioning && $linkedToLeg)) {
             return ['state' => 'not_applicable', 'basis' => null, 'seconds' => null, 'note' => null, 'input' => null];
         }
 

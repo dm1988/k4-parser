@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Actions\PayAudit\RecordDeadheadCarrier;
 use App\Actions\PayAudit\RecordPayAuditInput;
 use App\Actions\PayAudit\ResolvePayAuditSelection;
 use App\Actions\PayAudit\SavePayAuditRun;
@@ -45,6 +46,9 @@ class PayAudit extends Component
 
     #[Locked]
     public ?string $reviewEntry = null;
+
+    #[Locked]
+    public ?string $reviewLeg = null;
 
     #[Locked]
     public ?string $reviewType = null;
@@ -121,6 +125,7 @@ class PayAudit extends Component
         abort_if($inputType === null || $entry === null, 404);
 
         $this->resetErrorBag();
+        $this->reviewLeg = null;
         $this->reviewEntry = $entry->public_id;
         $this->reviewType = $inputType->value;
         $this->reviewExpectedId = RecordPayAuditInput::activeId($user, $entry, $inputType);
@@ -129,19 +134,35 @@ class PayAudit extends Component
         $this->reviewReason = '';
     }
 
-    public function submitReview(RecordPayAuditInput $record): void
+    /**
+     * Opens the carrier confirmation for one of the pilot's deadhead legs (§5.H.1).
+     */
+    public function startDeadheadReview(string $legPublicId): void
+    {
+        $user = $this->authorizedUser();
+        $leg = $user->pilotFlightLegs()->where('public_id', $legPublicId)->first();
+        abort_if($leg === null, 404);
+
+        $this->cancelReview();
+        $this->resetErrorBag();
+        $this->reviewLeg = $leg->public_id;
+        $this->reviewType = PayAuditInputType::DeadheadCarrier->value;
+        $this->reviewExpectedId = RecordDeadheadCarrier::activeId($user, $leg);
+    }
+
+    public function submitReview(RecordPayAuditInput $record, RecordDeadheadCarrier $recordCarrier): void
     {
         $user = $this->authorizedUser();
         $type = PayAuditInputType::tryFrom((string) $this->reviewType);
-        abort_if($type === null || $this->reviewEntry === null, 404);
+        $subject = $type === PayAuditInputType::DeadheadCarrier ? $this->reviewLeg : $this->reviewEntry;
+        abort_if($type === null || $subject === null, 404);
         $this->resetErrorBag();
+        $input = ['value' => $this->reviewValue, 'source' => $this->reviewSource, 'reason' => $this->reviewReason];
 
         try {
-            $record->handle($user, $this->reviewEntry, $type, [
-                'value' => $this->reviewValue,
-                'source' => $this->reviewSource,
-                'reason' => $this->reviewReason,
-            ], $this->reviewExpectedId);
+            $type === PayAuditInputType::DeadheadCarrier
+                ? $recordCarrier->handle($user, $subject, $input, $this->reviewExpectedId)
+                : $record->handle($user, $subject, $type, $input, $this->reviewExpectedId);
         } catch (ValidationException $exception) {
             $this->setErrorBag(collect($exception->errors())->mapWithKeys(fn (array $messages, string $key): array => [in_array($key, ['value', 'source', 'reason'], true) ? 'review'.ucfirst($key) : $key => $messages])->all());
 
@@ -154,6 +175,7 @@ class PayAudit extends Component
     public function cancelReview(): void
     {
         $this->reviewEntry = null;
+        $this->reviewLeg = null;
         $this->reviewType = null;
         $this->reviewExpectedId = null;
         $this->reviewValue = '';

@@ -26,7 +26,7 @@ namespace App\Services\PayAudit;
  */
 final class PayAuditColumnRegistry
 {
-    public const VERSION = 'columns-1';
+    public const VERSION = 'columns-2';
 
     private const CREDIT_RULES = 'Not calculated yet. Needs the credit rules (checkpoint 3).';
 
@@ -42,10 +42,10 @@ final class PayAuditColumnRegistry
         return [
             self::column('SKDBLK', 'Sched block', 'Scheduled block of operating legs from your saved schedule. Not payable credit.', 'ours', 'seconds', 'activity_basis', 'basis', null, true, 'Scheduled departure to scheduled arrival, or the source block minutes.'),
             self::column('ACTBLK', 'Actual block', 'Actual OUT–IN block of included flights from your confirmed logbook. Not payable credit.', 'ours', 'seconds', 'activity_basis', 'basis', null, true, 'Confirmed IN minus OUT in UTC.'),
-            self::column('REG', 'REG', 'Regular Pay Credits. Parent of BLKCR, DHD and RSRV; never added to its children.', 'live', 'seconds', 'composed_parent', 'regular', null, false, self::CREDIT_RULES),
-            self::column('BLKCR', 'BLKCR', 'Actual Flight Block credit under the applicable rules.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', false, self::CREDIT_RULES),
-            self::column('DHD', 'DHD', 'Deadhead, Commute and Relocation credit.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', false, self::CREDIT_RULES),
-            self::column('RSRV', 'RSRV', 'Reserve Status credit. Can be a top-up within a daily minimum.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', false, self::CREDIT_RULES),
+            self::column('REG', 'REG', 'Regular Pay Credits. Parent of BLKCR, DHD and RSRV; never added to its children.', 'live', 'seconds', 'composed_parent', 'regular', null, true, 'BLKCR + DHD + RSRV for the day; known only when all three are.'),
+            self::column('BLKCR', 'BLKCR', 'Actual Flight Block credit under the applicable rules.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', true, 'Actual block × 1 on the departure day (§5.E). Assumes the day was not a day off.'),
+            self::column('DHD', 'DHD', 'Deadhead, Commute and Relocation credit.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', true, 'Air deadhead × 50% of scheduled (passenger carrier) or actual (non-passenger) block (§5.H.1). Surface deadhead is not calculated.'),
+            self::column('RSRV', 'RSRV', 'Reserve Status credit. Can be a top-up within a daily minimum.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', true, 'Zero on a day with evidence and no reserve. A reserve day stays incomplete until performed reserve is recorded (§5.G).'),
             self::column('DOFF', 'DOFF', 'Day Off credits. Parent of OTBLK and OTRSRV; never added to its children.', 'live', 'seconds', 'composed_parent', 'day_off', null, false, self::CREDIT_RULES),
             self::column('OTBLK', 'OTBLK', 'Actual Block credit on a Day Off.', 'guide', 'seconds', 'leaf_credit', 'day_off', 'DOFF', false, self::CREDIT_RULES),
             self::column('OTRSRV', 'OTRSRV', 'Reserve credits on a Day Off.', 'live', 'seconds', 'leaf_credit', 'day_off', 'DOFF', false, self::CREDIT_RULES),

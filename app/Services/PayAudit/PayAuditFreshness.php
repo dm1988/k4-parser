@@ -80,6 +80,14 @@ class PayAuditFreshness
             $changes[] = trans_choice('{1} :count scheduled leg changed.|[2,*] :count scheduled legs changed.', $changedLegs, ['count' => $changedLegs]);
         }
 
+        $savedReserve = $saved['reserve'] ?? [];
+        $changedReserve = count(array_filter($current['reserve'], fn (int $revision, int $activity): bool => ($savedReserve[$activity] ?? null) !== $revision, ARRAY_FILTER_USE_BOTH))
+            + count(array_diff_key($savedReserve, $current['reserve']));
+
+        if ($changedReserve > 0) {
+            $changes[] = trans_choice('{1} :count reserve assignment changed.|[2,*] :count reserve assignments changed.', $changedReserve, ['count' => $changedReserve]);
+        }
+
         $savedProfile = $saved['profile'] ?? [];
 
         if (($savedProfile['position'] ?? null) !== $current['profile']['position']) {
@@ -96,6 +104,10 @@ class PayAuditFreshness
 
         if ($current['inputs'] !== $saved['inputs']) {
             $changes[] = 'Your audit confirmations changed.';
+        }
+
+        if (($run->payload['credit_version'] ?? null) !== PayCreditBuilder::VERSION) {
+            $changes[] = 'The pay rules changed since this audit was saved ('.PayRuleCatalog::VERSION.').';
         }
 
         return $changes;

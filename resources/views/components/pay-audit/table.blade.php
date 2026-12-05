@@ -110,9 +110,10 @@
                                 @foreach ($day['review'] as $item)
                                     <p class="text-xs text-amber-900 dark:text-amber-200">{{ $item }}</p>
                                 @endforeach
-                                @foreach ($day['cells'] as $code => $cell)
-                                    @if ($cell['state'] !== 'known' && $cell['state'] !== 'unsupported' && $cell['reason'])
-                                        <p class="text-xs text-[#4A5568] dark:text-slate-300"><span class="font-mono font-semibold">{{ $code }}</span>: {{ $cell['reason'] }}</p>
+                                @foreach ($table->columns as $column)
+                                    @php($cell = $day['cells'][$column['code']])
+                                    @if ($column['supported'] && ! $column['isParent'] && $cell['state'] !== 'known' && $cell['reason'])
+                                        <p class="text-xs text-[#4A5568] dark:text-slate-300"><span class="font-mono font-semibold">{{ $column['label'] }}</span>: {{ $cell['reason'] }}</p>
                                     @endif
                                 @endforeach
                                 @if ($day['activities'] === [])
@@ -164,11 +165,20 @@
                                                                 @endif
                                                             @endforeach
                                                         </td>
-                                                        <td class="px-2 py-1 text-end text-slate-400" title="{{ $activity['credit']['reason'] }}"><span aria-hidden="true">n/c</span><span class="sr-only">Not calculated: {{ $activity['credit']['reason'] }}</span></td>
+                                                        <td class="px-2 py-1 text-end" data-pay-audit-credit="{{ $activity['credit']['state'] }}">
+                                                            @if ($activity['credit']['clock'] !== null || $activity['credit']['state'] === 'needs_evidence')
+                                                                <x-pay-audit.cell :cell="$activity['credit']" />
+                                                            @elseif ($activity['credit']['state'] === 'not_applicable')
+                                                                <span class="text-slate-400" aria-hidden="true">—</span><span class="sr-only">No credit: {{ $activity['credit']['reason'] }}</span>
+                                                            @else
+                                                                <span class="text-slate-400" aria-hidden="true">n/c</span><span class="sr-only">{{ $activity['credit']['label'] }}: {{ $activity['credit']['reason'] }}</span>
+                                                            @endif
+                                                        </td>
                                                     </tr>
-                                                    @if ($activity['notes'] !== [])
+                                                    @php($creditNote = $activity['credit']['reason'])
+                                                    @if ($activity['notes'] !== [] || $creditNote)
                                                         <tr>
-                                                            <td colspan="8" class="px-2 pb-2 font-sans text-[#4A5568] dark:text-slate-300">{{ implode(' ', $activity['notes']) }}</td>
+                                                            <td colspan="8" class="px-2 pb-2 font-sans text-[#4A5568] dark:text-slate-300">{{ implode(' ', $activity['notes']) }}@if ($creditNote) <span class="block">Credit: {{ $creditNote }}</span>@endif</td>
                                                         </tr>
                                                     @endif
                                                 @endforeach

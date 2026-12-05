@@ -14,12 +14,16 @@ enum PayAuditInputType: string
     /** That a revision's reported total is its actual payable block, when OUT/IN are missing. */
     case BlockBasis = 'block_basis';
 
+    /** Whether a deadhead segment was on a passenger or a non-passenger carrier (CBA §5.H.1). */
+    case DeadheadCarrier = 'deadhead_carrier';
+
     /** @return list<string> */
     public function values(): array
     {
         return match ($this) {
             self::Inclusion => ['include', 'exclude'],
             self::BlockBasis => ['reported_total'],
+            self::DeadheadCarrier => ['passenger', 'non_passenger'],
         };
     }
 }
