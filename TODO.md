@@ -28,6 +28,20 @@ Optionally add references and constraints.
 - Every interactive control needs keyboard access, visible focus, an accessible name, and a useful loading/empty/error state.
 
 # Tasks
+## Completed: Patch the npm WebSocket advisory
+
+Outcome (2026-12-04). Updated the development dependency `ws` from 8.22.0 to 8.23.1 in `package-lock.json`. The lockfile comparison verified that only the `ws` entry changed. The full Sail npm audit reported zero known vulnerabilities. [Security advisory](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)
+
+Commit message `fix(deps): patch ws in the npm lockfile`
+
+## Completed: Chart Flight Plan Brief processing time in Filament
+
+Outcome (2026-12-04). The admin dashboard plots daily average Flight Plan Brief processing time in milliseconds for the last 30 UTC days, directly below the lifetime metrics. It uses completed and failed requests, leaves days without timing data blank, and displays an empty state when the window has no timed requests. The chart makes recent performance visible alongside the lifetime average, which was reported at 12,391 ms in production.
+
+Validation. Eleven focused dashboard and metrics tests passed with 39 assertions. Pint, Larastan, and whitespace checks passed. Production timing data was not inspected.
+
+Commit message `feat: chart flight plan processing time in the admin dashboard`
+
 ## Completed: Restore CI and merge the selected Dependabot updates
 
 Outcome (2026-12-04). The CI workflow installs Composer dependencies for the frontend job and Poppler for the PHP test job. The focused Sail checks passed 69 JavaScript tests and 19 crew-bid PDF feature tests. The CI fix merged first, followed by Dependabot PRs #9, #10, and #13 in that order. Each PR passed its GitHub Actions checks before merge. [CI fix](https://github.com/dm1988/k4-parser/pull/14) · [HttpClient](https://github.com/dm1988/k4-parser/pull/9) · [HtmlSanitizer](https://github.com/dm1988/k4-parser/pull/10) · [Laravel](https://github.com/dm1988/k4-parser/pull/13)
