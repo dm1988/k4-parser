@@ -48,7 +48,7 @@ final readonly class PrimaryNavigation
         }
 
         if ($canUseLogbook || $canUseBrief) {
-            $destinations[] = self::destination('reports', 'Reports', 'chart-bar', route($canUseLogbook ? 'reports.flight-time' : 'flight-delays.index'), $is('reports.*', 'flight-delays.*'));
+            $destinations[] = self::destination('reports', 'Reports', 'chart-bar', route($canUseLogbook ? 'reports.flight-time' : 'flight-delays.index'), $is('reports.*', 'flight-delays.*', 'audits.*'));
         }
 
         return new self(

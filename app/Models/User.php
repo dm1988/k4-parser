@@ -153,6 +153,18 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
         return $this->hasMany(LogbookEntry::class);
     }
 
+    /** @return HasMany<PayAuditRun, $this> */
+    public function payAuditRuns(): HasMany
+    {
+        return $this->hasMany(PayAuditRun::class);
+    }
+
+    /** @return HasMany<PayAuditInput, $this> */
+    public function payAuditInputs(): HasMany
+    {
+        return $this->hasMany(PayAuditInput::class);
+    }
+
     /** @return HasMany<LogbookImport, $this> */
     public function logbookImports(): HasMany
     {
@@ -223,6 +235,18 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
     public function canUsePilotLogbook(): bool
     {
         return (bool) config('features.pilot_logbook.enabled', true) && $this->canUsePilotSchedule();
+    }
+
+    /**
+     * The pay audit reads the confirmed logbook, so it follows the logbook cohort and has its own
+     * switch and cohort: every logbook user when `for_all_users` is on, otherwise administrators.
+     */
+    public function canUsePayAudit(): bool
+    {
+        return $this->canUsePilotLogbook() && $this->canUseConfiguredFeature(
+            enabled: (bool) config('features.pay_audit.enabled', true),
+            forAllUsers: (bool) config('features.pay_audit.for_all_users', false),
+        );
     }
 
     public function canExportScheduleExtractorDuty(): bool

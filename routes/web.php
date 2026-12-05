@@ -13,6 +13,8 @@ use App\Http\Controllers\FlightSearchController;
 use App\Http\Controllers\FlightTimeReportController;
 use App\Http\Controllers\LogbookExportController;
 use App\Http\Controllers\OfflineFuelScoreController;
+use App\Http\Controllers\PayAuditRunController;
+use App\Http\Controllers\PayCalendarDocumentController;
 use App\Http\Controllers\PilotScheduleCalendarController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SubmittedBidRefreshController;
@@ -24,6 +26,7 @@ use App\Livewire\Logbook;
 use App\Livewire\LogbookEntryEditor;
 use App\Livewire\LogbookImportReview;
 use App\Livewire\LogbookImportUpload;
+use App\Livewire\PayAudit;
 use App\Livewire\PilotSchedule;
 use App\Livewire\SavedFlightReleases;
 use App\Livewire\ScheduleImportReview;
@@ -112,7 +115,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/reports/flight-time', FlightTimeReportController::class)
             ->middleware(['feature:pilot_logbook', 'can:use-pilot-logbook'])
             ->name('reports.flight-time');
+
+        Route::middleware(['feature:pilot_logbook', 'feature:pay_audit', 'can:use-pay-audit'])->prefix('audits/pay')->group(function () {
+            Route::livewire('/', PayAudit::class)->name('audits.pay');
+            Route::get('/runs/{run}', [PayAuditRunController::class, 'show'])->whereUlid('run')->name('audits.pay.runs.show');
+        });
     });
+
+    Route::get('/audits/pay/calendars/{document}', PayCalendarDocumentController::class)
+        ->middleware('throttle:30,1')
+        ->whereNumber('document')
+        ->name('audits.pay.calendars.show');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');

@@ -1,0 +1,200 @@
+<?php
+
+namespace App\Livewire;
+
+use App\Actions\PayAudit\RecordPayAuditInput;
+use App\Actions\PayAudit\ResolvePayAuditSelection;
+use App\Actions\PayAudit\SavePayAuditRun;
+use App\Enums\CompensationContext;
+use App\Enums\PayAuditInputType;
+use App\Enums\PayAuditSelectionMode;
+use App\Models\CompensationPeriodRevision;
+use App\Models\User;
+use App\Services\PayAudit\PayAuditReportBuilder;
+use App\Services\PayAudit\PayPeriodCatalog;
+use App\View\Models\PayAuditReportViewModel;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
+use Livewire\Component;
+
+/**
+ * Review → Audits → Pay: generates the audit from confirmed logbook revisions for a published
+ * payroll month or exact UTC dates, lets the pilot confirm flights the logbook cannot place, and
+ * saves an immutable run. It reads the logbook and never writes to it.
+ */
+class PayAudit extends Component
+{
+    #[Url]
+    public string $mode = '';
+
+    #[Url]
+    public string $month = '';
+
+    #[Url]
+    public string $from = '';
+
+    #[Url]
+    public string $to = '';
+
+    #[Url]
+    public string $cutoff = '';
+
+    #[Locked]
+    public ?string $reviewEntry = null;
+
+    #[Locked]
+    public ?string $reviewType = null;
+
+    #[Locked]
+    public ?int $reviewExpectedId = null;
+
+    public string $reviewValue = '';
+
+    public string $reviewSource = '';
+
+    public string $reviewReason = '';
+
+    public function mount(PayPeriodCatalog $catalog): void
+    {
+        $this->authorizedUser();
+        $today = CarbonImmutable::now('UTC');
+        $months = $catalog->months(CompensationContext::Kalitta);
+
+        if ($this->mode === '') {
+            $this->mode = $months->isEmpty() ? PayAuditSelectionMode::ExactDates->value : PayAuditSelectionMode::PayrollMonth->value;
+        }
+
+        if ($this->month === '' && $months->isNotEmpty()) {
+            $current = $months->first(fn (CompensationPeriodRevision $month): bool => $month->contains($today->toDateString()))
+                ?? $months->first(fn (CompensationPeriodRevision $month): bool => $month->starts_on->lessThanOrEqualTo($today))
+                ?? $months->last();
+            $this->month = $current->label;
+        }
+
+        if ($this->from === '' && $this->to === '') {
+            $this->from = $today->startOfMonth()->toDateString();
+            $this->to = $today->endOfMonth()->toDateString();
+        }
+    }
+
+    /**
+     * Switching to exact dates starts from the published month's bounds, without changing it.
+     */
+    public function updatedMode(PayPeriodCatalog $catalog): void
+    {
+        $this->resetErrorBag();
+
+        if ($this->mode === PayAuditSelectionMode::ExactDates->value && $this->month !== '') {
+            $month = $catalog->month(CompensationContext::Kalitta, $this->month);
+
+            if ($month !== null) {
+                $this->from = $month->starts_on->toDateString();
+                $this->to = $month->ends_on->toDateString();
+            }
+        }
+    }
+
+    public function generate(): void
+    {
+        $this->authorizedUser();
+        $this->resetErrorBag();
+        $this->cancelReview();
+    }
+
+    public function saveRun(ResolvePayAuditSelection $resolve, SavePayAuditRun $save): void
+    {
+        $user = $this->authorizedUser();
+        $run = $save->handle($user, $resolve->handle($this->selectionInput()));
+
+        $this->redirectRoute('audits.pay.runs.show', ['run' => $run], navigate: true);
+    }
+
+    public function startReview(string $entryPublicId, string $type): void
+    {
+        $user = $this->authorizedUser();
+        $inputType = PayAuditInputType::tryFrom($type);
+        $entry = $user->logbookEntries()->where('public_id', $entryPublicId)->first();
+        abort_if($inputType === null || $entry === null, 404);
+
+        $this->resetErrorBag();
+        $this->reviewEntry = $entry->public_id;
+        $this->reviewType = $inputType->value;
+        $this->reviewExpectedId = RecordPayAuditInput::activeId($user, $entry, $inputType);
+        $this->reviewValue = $inputType === PayAuditInputType::BlockBasis ? 'reported_total' : 'include';
+        $this->reviewSource = '';
+        $this->reviewReason = '';
+    }
+
+    public function submitReview(RecordPayAuditInput $record): void
+    {
+        $user = $this->authorizedUser();
+        $type = PayAuditInputType::tryFrom((string) $this->reviewType);
+        abort_if($type === null || $this->reviewEntry === null, 404);
+        $this->resetErrorBag();
+
+        try {
+            $record->handle($user, $this->reviewEntry, $type, [
+                'value' => $this->reviewValue,
+                'source' => $this->reviewSource,
+                'reason' => $this->reviewReason,
+            ], $this->reviewExpectedId);
+        } catch (ValidationException $exception) {
+            $this->setErrorBag(collect($exception->errors())->mapWithKeys(fn (array $messages, string $key): array => [in_array($key, ['value', 'source', 'reason'], true) ? 'review'.ucfirst($key) : $key => $messages])->all());
+
+            return;
+        }
+
+        $this->cancelReview();
+    }
+
+    public function cancelReview(): void
+    {
+        $this->reviewEntry = null;
+        $this->reviewType = null;
+        $this->reviewExpectedId = null;
+        $this->reviewValue = '';
+        $this->reviewSource = '';
+        $this->reviewReason = '';
+    }
+
+    public function render(PayPeriodCatalog $catalog, ResolvePayAuditSelection $resolve, PayAuditReportBuilder $builder): View
+    {
+        $user = $this->authorizedUser();
+        $selection = null;
+
+        try {
+            $selection = $resolve->handle($this->selectionInput());
+        } catch (ValidationException $exception) {
+            $this->setErrorBag($exception->errors());
+        }
+
+        return view('livewire.pay-audit', [
+            'months' => $catalog->months(CompensationContext::Kalitta),
+            'resolved' => $selection,
+            'report' => $selection === null ? null : PayAuditReportViewModel::make($builder->build($user, $selection)),
+            'runs' => $user->payAuditRuns()->latest('id')->limit(10)->get(),
+            'modes' => PayAuditSelectionMode::cases(),
+        ]);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function selectionInput(): array
+    {
+        return ['mode' => $this->mode, 'month' => $this->month, 'from' => $this->from, 'to' => $this->to, 'cutoff' => $this->cutoff];
+    }
+
+    private function authorizedUser(): User
+    {
+        $user = auth()->user();
+        abort_unless($user instanceof User, 401);
+        Gate::authorize('use-pay-audit');
+
+        return $user;
+    }
+}

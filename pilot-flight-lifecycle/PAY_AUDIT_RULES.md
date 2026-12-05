@@ -155,7 +155,7 @@ Source: `2026 Payroll Calendar.pdf`, one page, SHA-256 `17618196f0e39602e014f5bc
 
 The headings are **1st Day**, **Last Day**, and **Check Date**. Horizontal separators pair two adjacent seven-day rows with one check date. Preserve both printed work windows when storing the source; their combined span is the grouped work window below. There are 27 groups, with 26 check dates in 2026 and one in January 2027. Do not generate the dates from an assumed 14-day recurrence; the printed November 25 date differs from the usual Thursday pattern.
 
-This PDF is payment-calendar evidence. It does not specify monthly compensation/bid-period boundaries, W-4 settings, gross/net amounts, base advances or settlement allocation. Administrators must source payroll-month definitions independently; pilots may still choose exact dates without a month definition. Do not derive January/February/March entitlement periods from this table.
+This PDF sets the payroll-month bounds (owner decision, 2026-12-04). A payroll month is every work window whose last work day falls in that month. For 2026 this gives twelve gap-free months from January 1 to December 30. July and December have three windows (42 days); every other month has two (28 days). The first window ends in December 2025 and the last window's December 31 boundary starts 2027. `PayrollCalendar2026Seeder` publishes these months. The PDF does not specify W-4 settings, gross/net amounts, base advances or settlement allocation, and these months are separate from the bid calculator's `CrewPayPeriod`.
 
 The following source-derived examples are distinct from the synthetic pay examples above.
 

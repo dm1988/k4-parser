@@ -1,0 +1,201 @@
+<?php
+
+namespace App\Services\PayAudit;
+
+use App\Enums\PayAuditSelectionMode;
+use App\Models\CompensationPeriodRevision;
+use App\Models\PayAuditInput;
+use App\Models\PayCalendarDocument;
+use App\Models\User;
+
+/**
+ * Builds the pay audit payload for one selection. The payload contains no generation time, so the
+ * same owner, selection, source revisions, assertions and versions always give the same payload
+ * and fingerprint. Only completed flight block is totalled in this version; every other pay
+ * category is listed as not calculated rather than shown as zero.
+ *
+ * @phpstan-import-type Activity from ConfirmedFlightAdapter
+ *
+ * @phpstan-type OfficialPeriod array{revision_id: int, period_id: int, label: string, revision: int, starts_on: string, ends_on: string, date_basis: string, coverage: 'full'|'partial'}
+ * @phpstan-type Coverage array{key: string, label: string, state: string, note: string}
+ * @phpstan-type Report array{
+ *     schema_version: int,
+ *     adapter_version: string,
+ *     context: string,
+ *     selection: array{mode: string, label: ?string, starts_on: string, ends_on: string, cutoff: string, partial: bool},
+ *     official_periods: list<OfficialPeriod>,
+ *     calendar_documents: list<array{id: int, year: int, original_name: string, sha256: string, published_at: string}>,
+ *     activities: list<Activity>,
+ *     inputs: list<array{id: int, type: string, value: string, entry_id: int, revision_id: int, source: string, reason: string}>,
+ *     summary: array{completed_block_seconds: int, by_period: array<string, int>, counts: array<string, int>},
+ *     coverage: list<Coverage>,
+ *     dependencies: array{revisions: array<int, int>, period_revisions: list<int>, documents: list<int>, inputs: list<int>}
+ * }
+ */
+class PayAuditReportBuilder
+{
+    public const SCHEMA_VERSION = 1;
+
+    /** First-release pay categories this version does not calculate yet. */
+    private const NOT_CALCULATED = [
+        'schedule' => 'Scheduled block and award',
+        'guarantee' => 'Guarantees, seat and rate eligibility',
+        'deadhead' => 'Deadhead',
+        'non_flight' => 'Reserve, training, CBT, days off, one-in-seven, sick and vacation',
+        'premiums' => 'Premiums and protections',
+        'per_diem' => 'Per diem',
+        'banks' => 'Banks',
+        'gross' => 'Gross pay',
+    ];
+
+    public function __construct(
+        private ConfirmedFlightAdapter $adapter,
+        private PayPeriodCatalog $catalog,
+    ) {}
+
+    /**
+     * @return Report
+     */
+    public function build(User $user, PayAuditSelection $selection): array
+    {
+        $from = $selection->startsOn;
+        $to = $selection->endsOn;
+        $official = $this->catalog->overlapping($selection->context, $from, $to);
+        $nearby = $this->catalog->overlapping($selection->context, $from->subDays(62), $to->addDays(62));
+        $documents = $this->catalog->documents($selection->context, $from, $to);
+        $inputs = $user->payAuditInputs()->active()->where('context', $selection->context)->orderBy('id')->get();
+        $activities = $this->adapter->activities($user, $selection, $nearby, $inputs);
+        $usedInputIds = collect($activities)->flatMap(fn (array $activity): array => $activity['input_ids'])->unique()->sort()->values()->all();
+        $officialPeriods = $official->map(fn (CompensationPeriodRevision $revision): array => [
+            'revision_id' => $revision->id,
+            'period_id' => $revision->compensation_period_id,
+            'label' => $revision->label,
+            'revision' => $revision->revision,
+            'starts_on' => $revision->starts_on->toDateString(),
+            'ends_on' => $revision->ends_on->toDateString(),
+            'date_basis' => $revision->date_basis,
+            'coverage' => $revision->starts_on->greaterThanOrEqualTo($from) && $revision->ends_on->lessThanOrEqualTo($to) ? 'full' : 'partial',
+        ])->values()->all();
+
+        return [
+            'schema_version' => self::SCHEMA_VERSION,
+            'adapter_version' => ConfirmedFlightAdapter::VERSION,
+            'context' => $selection->context->value,
+            'selection' => [
+                'mode' => $selection->mode->value,
+                'label' => $selection->month?->label,
+                'starts_on' => $from->toDateString(),
+                'ends_on' => $to->toDateString(),
+                'cutoff' => $selection->cutoff->toDateString(),
+                'partial' => $selection->mode === PayAuditSelectionMode::ExactDates
+                    && collect($officialPeriods)->contains(fn (array $period): bool => $period['coverage'] === 'partial'),
+            ],
+            'official_periods' => $officialPeriods,
+            'calendar_documents' => $documents->map(fn (PayCalendarDocument $document): array => [
+                'id' => $document->id,
+                'year' => $document->calendar->year,
+                'original_name' => $document->original_name,
+                'sha256' => $document->sha256,
+                'published_at' => (string) $document->published_at?->utc()->toIso8601ZuluString(),
+            ])->values()->all(),
+            'activities' => $activities,
+            'inputs' => $inputs->whereIn('id', $usedInputIds)->map(fn (PayAuditInput $input): array => [
+                'id' => $input->id,
+                'type' => $input->type->value,
+                'value' => $input->value,
+                'entry_id' => $input->logbook_entry_id,
+                'revision_id' => $input->logbook_entry_revision_id,
+                'source' => (string) $input->source,
+                'reason' => (string) $input->reason,
+            ])->values()->all(),
+            'summary' => $this->summary($activities),
+            'coverage' => $this->coverage($officialPeriods, $selection),
+            'dependencies' => [
+                'revisions' => collect($activities)->mapWithKeys(fn (array $activity): array => [$activity['entry_id'] => $activity['revision_id']])->sortKeys()->all(),
+                'period_revisions' => $nearby->pluck('id')->sort()->values()->all(),
+                'documents' => $documents->pluck('id')->sort()->values()->all(),
+                'inputs' => $usedInputIds,
+            ],
+        ];
+    }
+
+    /**
+     * A stable digest of everything the payload was derived from, scoped to the owner.
+     *
+     * @param  Report  $report
+     */
+    public static function fingerprint(User $user, array $report): string
+    {
+        return hash('sha256', json_encode([
+            'user' => $user->id,
+            'schema' => $report['schema_version'],
+            'adapter' => $report['adapter_version'],
+            'context' => $report['context'],
+            'selection' => $report['selection'],
+            'dependencies' => $report['dependencies'],
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * @param  list<Activity>  $activities
+     * @return array{completed_block_seconds: int, by_period: array<string, int>, counts: array<string, int>}
+     */
+    private function summary(array $activities): array
+    {
+        $counts = ['included' => 0, 'needs_review' => 0, 'excluded' => 0, 'separate_rule' => 0, 'needs_block' => 0, 'prospective' => 0, 'context' => 0];
+        $byPeriod = [];
+        $total = 0;
+
+        foreach ($activities as $activity) {
+            if ($activity['scope'] === 'context') {
+                $counts['context']++;
+
+                continue;
+            }
+
+            $counts[$activity['inclusion']]++;
+
+            if (! $activity['completed']) {
+                $counts['prospective']++;
+
+                continue;
+            }
+
+            if (in_array($activity['inclusion'], ['included', 'needs_review'], true) && $activity['block_state'] === 'needs_evidence') {
+                $counts['needs_block']++;
+            }
+
+            if ($activity['inclusion'] === 'included' && $activity['block_state'] === 'known') {
+                $seconds = (int) $activity['block_seconds'];
+                $total += $seconds;
+                $key = $activity['attributed_period'] ?? 'unassigned';
+                $byPeriod[$key] = ($byPeriod[$key] ?? 0) + $seconds;
+            }
+        }
+
+        ksort($byPeriod);
+
+        return ['completed_block_seconds' => $total, 'by_period' => $byPeriod, 'counts' => $counts];
+    }
+
+    /**
+     * @param  list<OfficialPeriod>  $officialPeriods
+     * @return list<Coverage>
+     */
+    private function coverage(array $officialPeriods, PayAuditSelection $selection): array
+    {
+        $coverage = [];
+
+        if ($officialPeriods === []) {
+            $coverage[] = ['key' => 'official_period', 'label' => 'Official payroll month', 'state' => 'needs_evidence', 'note' => 'No published payroll month covers these dates, so monthly guarantees and attribution cannot be applied. The flight block subtotal is still shown.'];
+        } elseif ($selection->mode === PayAuditSelectionMode::ExactDates && collect($officialPeriods)->contains(fn (array $period): bool => $period['coverage'] === 'partial')) {
+            $coverage[] = ['key' => 'official_period', 'label' => 'Official payroll month', 'state' => 'conditional', 'note' => 'These dates cover only part of a payroll month. This is a partial view: monthly guarantees are never split by day.'];
+        }
+
+        foreach (self::NOT_CALCULATED as $key => $label) {
+            $coverage[] = ['key' => $key, 'label' => $label, 'state' => 'unsupported', 'note' => 'Not calculated yet. Compare this part with Rainmaker yourself.'];
+        }
+
+        return $coverage;
+    }
+}

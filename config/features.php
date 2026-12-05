@@ -20,4 +20,8 @@ return [
     'pilot_logbook' => [
         'enabled' => env('FEATURES_PILOT_LOGBOOK_ENABLED', true),
     ],
+    'pay_audit' => [
+        'enabled' => env('FEATURES_PAY_AUDIT_ENABLED', true),
+        'for_all_users' => env('FEATURES_PAY_AUDIT_FOR_ALL_USERS', false),
+    ],
 ];

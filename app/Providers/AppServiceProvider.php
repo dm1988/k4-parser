@@ -102,6 +102,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('use-pilot-schedule', fn (User $user): bool => $user->canUsePilotSchedule());
         Gate::define('save-flight-releases', fn (User $user): bool => $user->canSaveFlightReleases());
         Gate::define('use-pilot-logbook', fn (User $user): bool => $user->canUsePilotLogbook());
+        Gate::define('use-pay-audit', fn (User $user): bool => $user->canUsePayAudit());
         Gate::define('manage-crew-bids', fn (User $user): bool => $user->canUseCrewBids() && $user->isAdmin());
     }
 

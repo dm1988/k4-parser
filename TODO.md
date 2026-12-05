@@ -28,6 +28,29 @@ Optionally add references and constraints.
 - Every interactive control needs keyboard access, visible focus, an accessible name, and a useful loading/empty/error state.
 
 # Tasks
+## Completed: Pay audit checkpoint 1 — confirmed-logbook adapter, date selection, payroll calendars and saved runs
+
+**Goal.** Deliver checkpoint 1 of [FEATURE_PAY_AUDIT.md](pilot-flight-lifecycle/FEATURE_PAY_AUDIT.md#delivery-checkpoints): the confirmed-logbook adapter, payroll-month and exact-date selection, admin period and calendar definitions in Filament, and a stored run.
+
+**Current implementation (2026-12-04).**
+- **Pilot audit.** **Reports → Pay audit** (`/audits/pay`, `App\Livewire\PayAudit`) is gated by `features.pay_audit` (admins only until `FEATURES_PAY_AUDIT_FOR_ALL_USERS`) and the logbook cohort. A pilot selects a published payroll month or exact inclusive UTC dates (366 days at most) and an actuals cutoff that cannot be in the future. Exact dates that cover part of a month are labelled partial.
+- **Adapter.** `ConfirmedFlightAdapter` reads only the pilot's current confirmed revisions; drafts, amendment drafts and other pilots' entries are never used. A flight counts when it is linked to the pilot's own schedule leg or the pilot confirms it with a source and reason. Otherwise it waits in **Needs review**. Simulator, positioning and ground entries are listed under their own rules. Block is UTC OUT–IN. A logbook total that differs is noted, not used. A reported total counts only when the pilot confirms it for that exact revision. Flights on the same schedule trip outside the dates are shown as context. A trip that crosses a payroll month is flagged, because §5.M transition pay is not calculated.
+- **Missing inputs.** The subtotal is completed actual flight block only. Scheduled block, guarantees, deadhead, non-flight duty, premiums, per diem, banks and gross pay are each listed as not calculated, never as zero.
+- **Administration.** Filament **Pay audit → Payroll calendars** holds one calendar per context and year. Payroll months are drafts until published. Each publication is a numbered, immutable revision, and a correction needs a reason. Overlapping months are rejected. Calendar PDFs are checked for PDF content, stored privately, de-duplicated by SHA-256 and published separately; replacing a published PDF needs a reason. Pilots open only the latest published PDF.
+- **Saved runs.** **Save this audit** stores an encrypted, fingerprinted run with the period revisions, logbook revisions, PDF and confirmations it used. Saving again returns the same run. Reopening a run never recomputes it; it names newer amendments, corrected months, PDFs or confirmations and links to a fresh audit. Pilot confirmations are superseded, never edited, and a form opened before another change is rejected. Account deletion removes runs and confirmations.
+
+**Problem addressed.** The pay audit needs a reproducible, owner-scoped base before Rainmaker-style tables and contract rules can be added. Nothing reads Rainmaker, imports PDFs or clipboard data, or writes to the logbook, schedule or bid packages.
+
+**Validation.** `PayAuditTest` and `PayAuditAdministrationTest` (17 tests) pass with synthetic data, plus the navigation, flight-time report, delay history, route authorization, policy and model-convention suites (60 tests). Pint and Larastan pass on the changed paths. The tests found and fixed a Filament coverage column that failed on months without a neighbor, and stale review errors after a successful confirmation.
+
+**Limitations.** Concurrency was tested on SQLite only; the spec also asks for MySQL. The production migration is not run. Checkpoints 2–5 are not started: Rainmaker-style daily table and summary groups, rule-backed credits/guarantees/premiums, per diem/banks/gross and exports, and the cohort release review (desktop/mobile, keyboard, light/dark, print).
+
+Commit message: `feat: add the pay audit base from confirmed logbook revisions`
+
+**2026 payroll months (2026-12-04).** The owner confirmed that the 2026 Payroll Calendar PDF sets the payroll-month bounds: a month is every work window whose last work day falls in it. `PayrollCalendar2026Seeder` transcribes the 27 printed windows and check dates (source SHA-256 `17618196…6a3`) and publishes 2026-01 to 2026-12. The months run gap-free from January 1 to December 30. July (June 18–July 29) and December (November 19–December 30) have three windows; the others have two. Running it again changes nothing. If a month's published bounds differ from the PDF, it publishes a new revision instead of editing the old one. It is not called from `DatabaseSeeder`; run it with `db:seed --class=PayrollCalendar2026Seeder`. Seeded locally. The PDF itself still needs uploading and publishing in Filament. Updated the spec and the admin PDF description, which had said the calendar does not set month bounds. `PayrollCalendar2026SeederTest` passes.
+
+Commit message: `feat: seed the 2026 payroll months from the payroll calendar`
+
 ## Completed: Specify the logbook-driven pay audit
 
 **Goal.** Give Codex the data and layout contract for generating pay tables a pilot can compare manually with Rainmaker.
