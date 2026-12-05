@@ -370,9 +370,13 @@ Outcome (2026-12-03). Delivered Phase 2 on `pilot-flight-lifecycle`:
 
 The step-by-step outcomes, validation, and open items are recorded in [FEATURES_IMPLEMENTATION.md](pilot-flight-lifecycle/FEATURES_IMPLEMENTATION.md#phase-2-fly).
 
-Validation. Through Sail, 51 new tests and 318 related existing tests passed. One existing upload test was skipped because its private fixture is not available. A regression in the brief's Livewire snapshot was fixed. Pint passed. Larastan reported zero errors after fixing 19 findings. Remaining gaps: reconciling the private LogTen sample, MySQL concurrency and query plans, and a browser check across viewports and themes.
+Validation. Through Sail, 51 new tests and 318 related existing tests passed. One existing upload test was skipped because its private fixture is not available. A regression in the brief's Livewire snapshot was fixed. Pint passed. Larastan reported zero errors after fixing 19 findings. Remaining gaps include MySQL concurrency and query plans and a browser check across viewports and themes.
 
 Commit message `feat: save releases to the timeline, add the pilot logbook with LogTen import, and search releases and logbook entries`
+
+Private LogTen verification (2026-12-04). All 1,646 source records matched the UTC preview in an empty in-memory logbook. The review showed 1,635 New and 11 Needs review. No records were applied. The private verification and six synthetic import tests passed through Sail with 92 assertions. [Phase 2 verification](pilot-flight-lifecycle/FEATURES_IMPLEMENTATION.md#phase-2-outcome-2026-12-03)
+
+Follow-up commit message `docs: reconcile private LogTen preview counts`
 
 ## [x] Completed: Pilot flight lifecycle Phase 1 — Plan
 

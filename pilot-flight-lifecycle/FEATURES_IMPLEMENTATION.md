@@ -56,8 +56,8 @@ Pilots can reopen the release they saved and confirm what they flew from Dispatc
 
 - [x] Repeated uploads, preliminary releases, out-of-order revisions, and changed routes preserve revision history and the chosen release. Clearing or replacing the active brief leaves explicitly saved releases and existing delay reports available. A failed save or link leaves the current workspace usable.
 - [x] A pilot can confirm and amend a linked or standalone entry. Reported durations and confirmed actuals survive schedule and release changes. CSV exports reflect the current confirmed revision. Where totals are shown, flight, simulator, and non-flying totals appear separately.
-- [ ] The LogTen import accounts for every row, deduplicates exact and overlapping imports, and exposes changes to confirmed entries for review. Check the private sample locally and use synthetic fixtures in the repository. Verify that linked search results appear once, identify the matching source, and respect ownership and feature permissions.
-  - Status: The synthetic fixtures and search checks pass. The private 1,646-record sample has not been reconciled yet.
+- [x] The LogTen import accounts for every row, deduplicates exact and overlapping imports, and exposes changes to confirmed entries for review. Check the private sample locally and use synthetic fixtures in the repository. Verify that linked search results appear once, identify the matching source, and respect ownership and feature permissions.
+  - Status: The synthetic fixtures and search checks pass. The private sample's preview counts are reconciled in the Phase 2 outcome below.
 
 **Phase 2 outcome (2026-12-03)**
 
@@ -95,7 +95,8 @@ Delivered on `pilot-flight-lifecycle`. All checks ran through Sail, one file at 
   - The suites cover navigation, the pilot schedule workflow and access, delay history and delay forms, flight plan upload, task routes, result storage, preliminary releases, profile and account deletion, Crew Bids, model conventions, the flight release controller and status, the Flight Plan Brief Livewire tests, and the 9 earlier Search flights tests.
   - One regression was fixed: the save-to-timeline message had been stored in the brief's Livewire snapshot, which a privacy test limits to a fixed set of fields. The message now lasts for one request, and the saved-release status still shows on later visits.
 - [x] Pint passed. Larastan passed with zero errors after fixing 19 findings. 16 came from the `casts()` docblock on `LogbookEntryRevision`, which hid the model's casts; it now lists every cast with its type, as the other models do. The other 3 were an unneeded nullsafe access, a redundant `array_filter`, and an input guard. The guard is still in place, because the form receives values from the browser.
-- [ ] Reconcile the private LogTen sample (1,646 records) against its preview counts.
+- [x] Reconcile the private LogTen sample (1,646 records) against its preview counts.
+  - Outcome (2026-12-04). A separate tab-delimited count found 1,646 logical records across 281 columns, including 81 multiline records. The UTC preview in a fresh in-memory logbook accounted for every record. It classified 1,635 as New and 11 as Needs review, with zero in the other outcome groups. Nine review records had no logged or actual time, and two exceeded 20 hours from OUT to IN after date rollover. The 1,635 preselected records comprised 1,606 flights, 22 simulator entries, and seven ground entries. The import summary and review screen agreed, and zero records were applied.
 - [ ] Exercise save, link, and import concurrency on MySQL, and check query plans for the release, logbook, and search indexes.
 - [ ] Check Saved releases, Logbook, the entry editor, import review, and search in a browser on desktop and mobile, in light and dark themes, with the keyboard.
 - [ ] Known limits:
