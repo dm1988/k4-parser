@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Actions\PayAudit\RecordDeadheadCarrier;
+use App\Actions\PayAudit\RecordPayAuditDay;
 use App\Actions\PayAudit\RecordPayAuditInput;
 use App\Actions\PayAudit\ResolvePayAuditSelection;
 use App\Actions\PayAudit\SavePayAuditRun;
@@ -51,6 +52,9 @@ class PayAudit extends Component
     public ?string $reviewLeg = null;
 
     #[Locked]
+    public ?string $reviewDate = null;
+
+    #[Locked]
     public ?string $reviewType = null;
 
     #[Locked]
@@ -61,6 +65,9 @@ class PayAudit extends Component
     public string $reviewSource = '';
 
     public string $reviewReason = '';
+
+    /** The Day the pilot picks before stating whether it was a day off or a one-in-seven. */
+    public string $dayDate = '';
 
     public function mount(PayPeriodCatalog $catalog): void
     {
@@ -126,6 +133,7 @@ class PayAudit extends Component
 
         $this->resetErrorBag();
         $this->reviewLeg = null;
+        $this->reviewDate = null;
         $this->reviewEntry = $entry->public_id;
         $this->reviewType = $inputType->value;
         $this->reviewExpectedId = RecordPayAuditInput::activeId($user, $entry, $inputType);
@@ -150,19 +158,50 @@ class PayAudit extends Component
         $this->reviewExpectedId = RecordDeadheadCarrier::activeId($user, $leg);
     }
 
-    public function submitReview(RecordPayAuditInput $record, RecordDeadheadCarrier $recordCarrier): void
+    /**
+     * Opens a statement about one UTC Day: whether it was a Scheduled Duty Free Day Off (§5.L) or
+     * a company-assigned one-in-seven (§5.D.6).
+     */
+    public function startDayReview(string $type, ?string $date = null): void
+    {
+        $user = $this->authorizedUser();
+        $inputType = PayAuditInputType::tryFrom($type);
+        abort_unless(in_array($inputType, RecordPayAuditDay::TYPES, true), 404);
+        $date ??= $this->dayDate;
+
+        if (CarbonImmutable::hasFormat($date, 'Y-m-d') === false) {
+            $this->addError('dayDate', 'Choose a Day.');
+
+            return;
+        }
+
+        $this->cancelReview();
+        $this->resetErrorBag();
+        $this->reviewDate = $date;
+        $this->reviewType = $inputType->value;
+        $this->reviewExpectedId = RecordPayAuditDay::activeId($user, $date, $inputType);
+    }
+
+    public function submitReview(RecordPayAuditInput $record, RecordDeadheadCarrier $recordCarrier, RecordPayAuditDay $recordDay): void
     {
         $user = $this->authorizedUser();
         $type = PayAuditInputType::tryFrom((string) $this->reviewType);
-        $subject = $type === PayAuditInputType::DeadheadCarrier ? $this->reviewLeg : $this->reviewEntry;
+        $isDay = in_array($type, RecordPayAuditDay::TYPES, true);
+        $subject = match (true) {
+            $isDay => $this->reviewDate,
+            $type === PayAuditInputType::DeadheadCarrier => $this->reviewLeg,
+            default => $this->reviewEntry,
+        };
         abort_if($type === null || $subject === null, 404);
         $this->resetErrorBag();
         $input = ['value' => $this->reviewValue, 'source' => $this->reviewSource, 'reason' => $this->reviewReason];
 
         try {
-            $type === PayAuditInputType::DeadheadCarrier
-                ? $recordCarrier->handle($user, $subject, $input, $this->reviewExpectedId)
-                : $record->handle($user, $subject, $type, $input, $this->reviewExpectedId);
+            match (true) {
+                $isDay => $recordDay->handle($user, $subject, $type, $input, $this->reviewExpectedId),
+                $type === PayAuditInputType::DeadheadCarrier => $recordCarrier->handle($user, $subject, $input, $this->reviewExpectedId),
+                default => $record->handle($user, $subject, $type, $input, $this->reviewExpectedId),
+            };
         } catch (ValidationException $exception) {
             $this->setErrorBag(collect($exception->errors())->mapWithKeys(fn (array $messages, string $key): array => [in_array($key, ['value', 'source', 'reason'], true) ? 'review'.ucfirst($key) : $key => $messages])->all());
 
@@ -176,6 +215,7 @@ class PayAudit extends Component
     {
         $this->reviewEntry = null;
         $this->reviewLeg = null;
+        $this->reviewDate = null;
         $this->reviewType = null;
         $this->reviewExpectedId = null;
         $this->reviewValue = '';

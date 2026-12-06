@@ -68,13 +68,13 @@ use Carbon\CarbonImmutable;
  */
 class PayAuditTableBuilder
 {
-    public const VERSION = 'daily-table-3+'.PayAuditColumnRegistry::VERSION;
+    public const VERSION = 'daily-table-4+'.PayAuditColumnRegistry::VERSION;
 
     /** Summary groups whose values belong to a contract Month (§17.B Bid Period). */
-    private const PER_MONTH_GROUPS = ['bid', 'credit'];
+    private const PER_MONTH_GROUPS = ['bid', 'credit', 'day_off'];
 
-    /** The composed REG parent and the leaf columns it is built from. */
-    private const REG_CHILDREN = ['BLKCR', 'DHD', 'RSRV'];
+    /** The composed parents and the leaf columns each is built from. */
+    private const CHILDREN = ['REG' => ['BLKCR', 'DHD', 'RSRV'], 'DOFF' => ['OTBLK', 'OTRSRV']];
 
     /**
      * @param  list<Activity>  $activities
@@ -82,9 +82,10 @@ class PayAuditTableBuilder
      * @param  list<Component>  $components
      * @param  list<ReserveActivity>  $reserve
      * @param  list<BidMonth>  $bidMonths  The contract Months the dates touch, with their guarantee comparison.
+     * @param  array<string, string>  $dayStatuses  The pilot's day-off statements by Day: day_off or work_day.
      * @return Table
      */
-    public function build(PayAuditSelection $selection, array $activities, array $scheduled, array $components = [], array $reserve = [], array $bidMonths = []): array
+    public function build(PayAuditSelection $selection, array $activities, array $scheduled, array $components = [], array $reserve = [], array $bidMonths = [], array $dayStatuses = []): array
     {
         $months = collect($bidMonths)->keyBy('label');
         $columns = PayAuditColumnRegistry::columns();
@@ -104,6 +105,7 @@ class PayAuditTableBuilder
                 array_values($scheduledByDay->get($key, collect())->all()),
                 array_values($componentsByDay->get($key, collect())->all()),
                 $reserveDays->has($key),
+                $dayStatuses[$key] ?? null,
                 $months->get(CrewPayPeriod::labelForDate($key))['daily'] ?? null,
                 $columns,
             );
@@ -150,11 +152,12 @@ class PayAuditTableBuilder
      * @param  list<Activity>  $activities
      * @param  list<ScheduledLeg>  $scheduled
      * @param  list<Component>  $components
+     * @param  ?string  $dayStatus  The pilot's statement: day_off (a Scheduled Duty Free Day Off) or work_day.
      * @param  ?Cell  $dailyGuarantee  The day's share of its contract Month's guarantee.
      * @param  list<Column>  $columns
      * @return Day
      */
-    private function day(string $date, bool $completed, CarbonImmutable $cutoff, array $activities, array $scheduled, array $components, bool $hasReserve, ?array $dailyGuarantee, array $columns): array
+    private function day(string $date, bool $completed, CarbonImmutable $cutoff, array $activities, array $scheduled, array $components, bool $hasReserve, ?string $dayStatus, ?array $dailyGuarantee, array $columns): array
     {
         $byDetail = collect($components)->groupBy('detail_key');
         $details = [
@@ -163,11 +166,16 @@ class PayAuditTableBuilder
         ];
         usort($details, fn (array $a, array $b): int => [$a['std'] ?? $a['atd'] ?? '', $a['key']] <=> [$b['std'] ?? $b['atd'] ?? '', $b['key']]);
         $sources = collect($details)->flatMap(fn (array $detail): array => $detail['source'] === 'mixed' ? ['logbook', 'schedule'] : [$detail['source']])->unique()->sort()->values()->all();
-        $hasEvidence = $activities !== [] || $scheduled !== [] || $hasReserve;
+        $dayOff = $dayStatus === 'day_off';
+        $hasEvidence = $activities !== [] || $scheduled !== [] || $hasReserve || $dayOff;
+        $flownUnstated = $dayStatus === null && collect($components)->contains(fn (array $component): bool => $component['code'] === 'BLKCR');
         $leaves = [
             'BLKCR' => $this->credit('BLKCR', $completed, $cutoff, $hasEvidence, $components),
             'DHD' => $this->credit('DHD', $completed, $cutoff, $hasEvidence, $components),
-            'RSRV' => $this->reserve($completed, $cutoff, $hasEvidence, $hasReserve),
+            'RSRV' => $this->reserve($completed, $cutoff, $hasEvidence, $hasReserve, $dayOff),
+            'OTBLK' => $this->credit('OTBLK', $completed, $cutoff, $hasEvidence, $components, $flownUnstated ? 'Assumes this was not a Scheduled Duty Free Day Off.' : null),
+            'OTRSRV' => $this->dayOffReserve($completed, $cutoff, $hasEvidence, $hasReserve, $dayOff),
+            '1N7' => $this->credit('1N7', $completed, $cutoff, $hasEvidence || collect($components)->contains('code', '1N7'), $components, 'Assumes no unrecorded company-assigned one-in-seven beyond three this Month.'),
         ];
         $cells = [];
 
@@ -175,8 +183,8 @@ class PayAuditTableBuilder
             $cells[$column['code']] = match ($column['code']) {
                 'SKDBLK' => $this->scheduledBlock($activities, $scheduled),
                 'ACTBLK' => $this->actualBlock($completed, $cutoff, $activities, $scheduled),
-                'BLKCR', 'DHD', 'RSRV' => $leaves[$column['code']],
-                'REG' => $this->composed('REG', array_map(fn (string $code): array => $leaves[$code], self::REG_CHILDREN)),
+                'BLKCR', 'DHD', 'RSRV', 'OTBLK', 'OTRSRV', '1N7' => $leaves[$column['code']],
+                'REG', 'DOFF' => $this->composed($column['code'], array_map(fn (string $code): array => $leaves[$code], self::CHILDREN[$column['code']])),
                 'DYMBG' => $dailyGuarantee ?? $this->cell('DYMBG', 'unknown', null, null, 0, 'No contract Month guarantee was evaluated for this day.'),
                 default => $this->unsupported($column['code'], $column['unit'], $column['note']),
             };
@@ -262,18 +270,19 @@ class PayAuditTableBuilder
      * A leaf credit column for one Day, from that Day's components for the column. Zero is known
      * only when the Day has evidence and no component; a Day without any evidence is unknown.
      *
-     * @param  'BLKCR'|'DHD'  $code
+     * @param  'BLKCR'|'DHD'|'OTBLK'|'1N7'  $code
      * @param  list<Component>  $components
+     * @param  ?string  $zeroCondition  What a zero assumes when the Day has no component for the column.
      * @return Cell
      */
-    private function credit(string $code, bool $completed, CarbonImmutable $cutoff, bool $hasEvidence, array $components): array
+    private function credit(string $code, bool $completed, CarbonImmutable $cutoff, bool $hasEvidence, array $components, ?string $zeroCondition = null): array
     {
         if (! $completed) {
             return $this->cell($code, 'unknown', null, null, 0, 'After the actuals cutoff ('.$cutoff->toDateString().').');
         }
 
         if (! $hasEvidence) {
-            return $this->cell($code, 'unknown', null, null, 0, 'No confirmed logbook entry or saved schedule for this day.');
+            return $this->cell($code, 'unknown', null, null, 0, 'No confirmed logbook entry, saved schedule or day-off statement for this day.');
         }
 
         $mine = array_values(array_filter($components, fn (array $component): bool => $component['code'] === $code));
@@ -281,6 +290,10 @@ class PayAuditTableBuilder
         $knownSeconds = ExactSeconds::sum(array_map(fn (array $component): int|string => $component['credit'] ?? 0, $known));
         $incomplete = array_values(array_filter($mine, fn (array $component): bool => $component['state'] !== 'known'));
         $condition = collect($known)->pluck('condition')->filter()->unique()->implode(' ') ?: null;
+
+        if ($mine === []) {
+            return $this->cell($code, 'known', 0, 0, 0, null, condition: $zeroCondition);
+        }
 
         if ($incomplete === []) {
             return $this->cell($code, 'known', $knownSeconds, $knownSeconds, 0, null, condition: $condition);
@@ -298,13 +311,32 @@ class PayAuditTableBuilder
      *
      * @return Cell
      */
-    private function reserve(bool $completed, CarbonImmutable $cutoff, bool $hasEvidence, bool $hasReserve): array
+    private function reserve(bool $completed, CarbonImmutable $cutoff, bool $hasEvidence, bool $hasReserve, bool $dayOff): array
     {
         return match (true) {
             ! $completed => $this->cell('RSRV', 'unknown', null, null, 0, 'After the actuals cutoff ('.$cutoff->toDateString().').'),
+            $hasReserve && $dayOff => $this->cell('RSRV', 'known', 0, 0, 0, 'Reserve on your stated Scheduled Duty Free Day Off is OTRSRV (§5.L.2), not regular credit.'),
             $hasReserve => $this->cell('RSRV', 'unsupported', null, 0, 1, 'Reserve is in your saved schedule for this day. Reserve credit (§5.G) is not calculated yet: performed reserve is not recorded.'),
-            ! $hasEvidence => $this->cell('RSRV', 'unknown', null, null, 0, 'No confirmed logbook entry or saved schedule for this day.'),
+            ! $hasEvidence => $this->cell('RSRV', 'unknown', null, null, 0, 'No confirmed logbook entry, saved schedule or day-off statement for this day.'),
             default => $this->cell('RSRV', 'known', 0, 0, 0, null, condition: 'No reserve in your saved schedule for this day.'),
+        };
+    }
+
+    /**
+     * Reserve on a Day the pilot stated was a Scheduled Duty Free Day Off is paid under §5.L.2: the
+     * greatest of four PCH, its own PCH or the actual hours of Duty, above Monthly Guarantee. Actual
+     * Duty hours are not recorded, so it stays not calculated. Any other Day with evidence has none.
+     *
+     * @return Cell
+     */
+    private function dayOffReserve(bool $completed, CarbonImmutable $cutoff, bool $hasEvidence, bool $hasReserve, bool $dayOff): array
+    {
+        return match (true) {
+            ! $completed => $this->cell('OTRSRV', 'unknown', null, null, 0, 'After the actuals cutoff ('.$cutoff->toDateString().').'),
+            $hasReserve && $dayOff => $this->cell('OTRSRV', 'unsupported', null, 0, 1, 'Reserve on your stated Scheduled Duty Free Day Off (§5.L.2) is paid the greatest of 4 PCH or the actual hours of Duty; actual Duty hours are not recorded.'),
+            ! $hasEvidence => $this->cell('OTRSRV', 'unknown', null, null, 0, 'No confirmed logbook entry, saved schedule or day-off statement for this day.'),
+            $hasReserve => $this->cell('OTRSRV', 'known', 0, 0, 0, null, condition: 'Assumes this reserve day was not a Scheduled Duty Free Day Off.'),
+            default => $this->cell('OTRSRV', 'known', 0, 0, 0, null),
         };
     }
 

@@ -1,4 +1,4 @@
-@props(['report', 'pilotName' => null, 'generatedLabel' => 'Generated now · not saved', 'live' => false, 'reviewEntry' => null, 'reviewLeg' => null, 'reviewType' => null])
+@props(['report', 'pilotName' => null, 'generatedLabel' => 'Generated now · not saved', 'live' => false, 'reviewEntry' => null, 'reviewLeg' => null, 'reviewDate' => null, 'reviewType' => null])
 
 @php
     $dt = 'text-[#4A5568] dark:text-slate-400';
@@ -130,6 +130,10 @@
                 </details>
             @endif
         </section>
+    @endif
+
+    @if ($live && $report->table)
+        <x-pay-audit.day-statements :report="$report" :review-date="$reviewDate" :review-type="$reviewType" />
     @endif
 
     @if ($report->table)

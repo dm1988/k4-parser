@@ -15,6 +15,7 @@ use App\Services\PayAudit\PayRuleCatalog;
  * @phpstan-import-type Report from \App\Services\PayAudit\PayAuditReportBuilder
  *
  * @phpstan-type DeadheadRow array{key: string, legPublicId: string, date: string, label: string, carrier: ?string, credit: ?string, creditDecimal: ?string, explanation: string, needsAction: bool}
+ * @phpstan-type DayRow array{key: string, date: string, type: string, label: string, source: string}
  * @phpstan-type RuleRow array{id: string, title: string, status: string, enabled: bool, citation: string, formula: string, attribution: string, evidence: string, note: string}
  * @phpstan-type Row array{key: string, date: string, title: string, detail: string, block: ?string, blockDecimal: ?string, blockNote: ?string, totalNote: ?string, inclusion: string, inclusionLabel: string, inclusionReason: string, attributedPeriod: ?string, attributionNote: ?string, revision: int, amending: bool, completed: bool, entryHref: string, entryPublicId: string, canReviewInclusion: bool, canConfirmBlock: bool, hasInclusionInput: bool}
  */
@@ -26,6 +27,14 @@ final readonly class PayAuditReportViewModel
         'needs_evidence' => 'Needs evidence',
         'needs_contract' => 'Needs contract review',
         'unsupported' => 'Not supported',
+    ];
+
+    /** The pilot's Day statements, by type and value. */
+    public const DAY_LABELS = [
+        'day_status:day_off' => 'Scheduled Duty Free Day Off',
+        'day_status:work_day' => 'Not a day off',
+        'one_in_seven:assigned' => 'Company-assigned one-in-seven',
+        'one_in_seven:not_assigned' => 'Not a company-assigned one-in-seven',
     ];
 
     private const INCLUSION_LABELS = [
@@ -46,6 +55,7 @@ final readonly class PayAuditReportViewModel
      * @param  list<Row>  $actionRows  Flights that need the pilot's confirmation before they count.
      * @param  list<Row>  $confirmedRows  Flights the pilot already confirmed or excluded, which they can change.
      * @param  list<DeadheadRow>  $deadheadRows  Air deadhead segments and the carrier category each needs or has.
+     * @param  list<DayRow>  $dayRows  The pilot's day-off and one-in-seven statements for these dates.
      * @param  list<RuleRow>  $rules  The rules saved with the audit, enabled ones first.
      * @param  ?array{agreement: string, file: string, sha256: string, effective: string}  $ruleSource
      */
@@ -70,6 +80,7 @@ final readonly class PayAuditReportViewModel
         public ?string $position,
         public ?string $fleet,
         public array $deadheadRows,
+        public array $dayRows,
         public array $rules,
         public ?array $ruleSource,
         public ?string $rulesVersion,
@@ -194,6 +205,16 @@ final readonly class PayAuditReportViewModel
                     'needsAction' => $component['state'] !== 'known',
                 ];
             }, array_filter($components, fn (array $component): bool => $component['rule_id'] === PayRuleCatalog::AIR_DEADHEAD && $component['leg_public_id'] !== null))),
+            dayRows: collect($report['inputs'])
+                ->filter(fn (array $input): bool => in_array($input['type'], ['day_status', 'one_in_seven'], true) && ($input['date'] ?? null) !== null && $input['date'] >= $selection['starts_on'] && $input['date'] <= $selection['ends_on'])
+                ->sortBy(fn (array $input): string => $input['date'].$input['type'])
+                ->map(fn (array $input): array => [
+                    'key' => $input['type'].'-'.$input['date'],
+                    'date' => (string) $input['date'],
+                    'type' => $input['type'],
+                    'label' => self::DAY_LABELS[$input['type'].':'.$input['value']] ?? $input['value'],
+                    'source' => $input['source'],
+                ])->values()->all(),
             rules: $rules === null ? [] : collect($rules['rules'])->sortByDesc('enabled')->map(fn (array $rule): array => [
                 'id' => $rule['id'],
                 'title' => $rule['title'],

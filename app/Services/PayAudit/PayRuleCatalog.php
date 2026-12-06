@@ -31,7 +31,7 @@ namespace App\Services\PayAudit;
  */
 final class PayRuleCatalog
 {
-    public const VERSION = 'cba-2021-rules-2';
+    public const VERSION = 'cba-2021-rules-3';
 
     public const SOURCE = [
         'agreement' => 'Kalitta Air pilots CBA, 2021 edition, Part I',
@@ -53,6 +53,12 @@ final class PayRuleCatalog
     public const MONTHLY_PAY = 'CBA21-5D1-MONTHLY-PAY';
 
     public const LINE_GUARANTEE = 'CBA21-5F-LINE-GUARANTEE';
+
+    public const ONE_IN_SEVEN = 'CBA21-5D6-ONE-IN-SEVEN';
+
+    public const OPEN_TIME_SDFDO = 'CBA21-5L1-OPEN-TIME-SDFDO';
+
+    public const NONFLIGHT_SDFDO = 'CBA21-5L2-NONFLIGHT-SDFDO';
 
     /**
      * @return list<Rule>
@@ -95,21 +101,21 @@ final class PayRuleCatalog
                 'The contract Month of the award.',
                 'Your bid award in K4 Bids (employee number, profile fleet and the published package), and that you were available and qualified to perform the line.',
                 'The value is the package\'s published line credit. Removal from the line and other adjustments are not recorded.'),
-            self::rule('CBA21-5D6-ONE-IN-SEVEN', 'One-in-seven', 'needs_evidence', false, '§5.D.6', '26', '38', ['1N7'],
-                '4 PCH for each company-assigned one-in-seven beyond three unpaid in a Bid Month.',
-                'The Bid Month.',
-                'Which one-in-sevens were company assigned and unpaid.',
-                'One-in-seven labels on a roster are not evidence of qualifying occurrences.'),
-            self::rule('CBA21-5L1-OPEN-TIME-SDFDO', 'Open Time on a day off', 'needs_contract', false, '§5.D.2, §5.L.1', '25–27', '37–39', ['OTBLK'],
-                'Hours flown times 1.5, paid above MBPG.',
-                'The Scheduled Duty Free Day Off.',
-                'That the Day was a Scheduled Duty Free Day Off and the flying was an Open Time award.',
-                '§17.M has not been reviewed, and day-off status is not recorded yet.'),
-            self::rule('CBA21-5L2-NONFLIGHT-SDFDO', 'Non-flight duty on a day off', 'needs_contract', false, '§5.L.2', '28', '40', ['OTRSRV'],
+            self::rule(self::ONE_IN_SEVEN, 'One-in-seven', 'verified', true, '§5.D.6, §18.G.3', '26, 137', '38, 149', ['1N7'],
+                'No more than three unpaid one-in-sevens per Bid Month; 4 PCH for each additional company-assigned one-in-seven, counted toward Monthly Pay as accrued PCH (§5.D.1.b).',
+                'The Day of the fourth and each later one-in-seven in the contract Month, in date order.',
+                'Your statement that the company assigned the one-in-seven, with its source.',
+                'One-in-seven labels on a roster are not evidence of qualifying occurrences. Only the one-in-sevens you record are counted.'),
+            self::rule(self::OPEN_TIME_SDFDO, 'Open Time on a day off', 'verified', true, '§5.D.2, §5.L.1, §17.M', '25–27, 126–127', '37–39, 138–139', ['OTBLK'],
+                'Hours flown paid × 1.5, in addition to Monthly Pay (§5.D.2) and above MBPG. Shown once as OTBLK credit hours with a 1.5 pay weight, never also as BLKCR.',
+                'The departure Day, when you stated that Day was a Scheduled Duty Free Day Off.',
+                'Your statement that the Day was a Scheduled Duty Free Day Off, with its source. Flight Duty on a day off can only be an Open Time award (§5.L.1.a).',
+                'A blank day on a bid line or roster is not day-off evidence: day trades and line changes move days off.'),
+            self::rule(self::NONFLIGHT_SDFDO, 'Non-flight duty on a day off', 'needs_evidence', false, '§5.L.2, §5.N.5', '28', '40', ['OTRSRV', 'DHD'],
                 'The greatest of 4 PCH, the assignment\'s PCH or actual duty hours, above Monthly Guarantee.',
                 'The Scheduled Duty Free Day Off.',
-                'Day-off status and the assignment and its duty hours.',
-                'Alternative minimums are never added together. Not built yet.'),
+                'Your day-off statement, the assignment and its actual Duty hours.',
+                'Actual Duty hours are not recorded, so reserve and deadhead on a stated day off stay not calculated. Alternative minimums are never added together.'),
             self::rule('CBA21-5I-VACATION', 'Vacation', 'needs_evidence', false, '§5.I', '27', '39', [],
                 '4 PCH for each Day of Vacation.',
                 'Each Day of Vacation.',

@@ -4,6 +4,7 @@ namespace App\Services\PayAudit;
 
 use App\Enums\PayAuditInputType;
 use App\Models\PayAuditInput;
+use App\Services\CrewBids\CrewPayPeriod;
 use Illuminate\Support\Collection;
 
 /**
@@ -11,6 +12,10 @@ use Illuminate\Support\Collection;
  * Day, basis, weight, exact credit and the evidence behind it. The daily table projects these into
  * its leaf columns and composes parents from them, so a credit is never counted twice. A component
  * whose facts are missing carries no credit and says what is missing.
+ *
+ * `weight` turns the basis into credit hours. `pay_weight` is the multiple of the hourly rate the
+ * credit is paid at, and `toward_guarantee` says whether it counts in the Monthly Pay comparison
+ * (§5.D.1) or is paid in addition to it (§5.D.2), so money is never added twice.
  *
  * @phpstan-import-type Activity from ConfirmedFlightAdapter
  * @phpstan-import-type ScheduledLeg from ScheduleEvidenceAdapter
@@ -22,13 +27,15 @@ use Illuminate\Support\Collection;
  *     label: string,
  *     leg_public_id: ?string,
  *     rule_id: string,
- *     code: 'BLKCR'|'DHD',
+ *     code: 'BLKCR'|'DHD'|'OTBLK'|'1N7',
  *     date: string,
  *     state: 'known'|'needs_evidence'|'unsupported',
  *     basis: ?string,
  *     basis_seconds: ?int,
  *     weight: non-empty-string,
  *     credit: Seconds|null,
+ *     pay_weight: non-empty-string,
+ *     toward_guarantee: bool,
  *     condition: ?string,
  *     entry_id: ?int,
  *     revision_id: ?int,
@@ -40,9 +47,14 @@ use Illuminate\Support\Collection;
  */
 class PayCreditBuilder
 {
-    public const VERSION = 'credits-1+'.PayRuleCatalog::VERSION;
+    public const VERSION = 'credits-2+'.PayRuleCatalog::VERSION;
 
-    private const DAY_OFF_CONDITION = 'Assumes this was not a Scheduled Duty Free Day Off; day-off flying is paid under §5.L.1 instead.';
+    public const DAY_OFF_CONDITION = 'Assumes this was not a Scheduled Duty Free Day Off; day-off flying is paid under §5.L.1 instead.';
+
+    /** §5.D.6: four PCH for each company-assigned one-in-seven beyond three unpaid in a Bid Month. */
+    private const ONE_IN_SEVEN_SECONDS = 4 * 3600;
+
+    private const UNPAID_ONE_IN_SEVENS = 3;
 
     /**
      * @param  list<Activity>  $activities
@@ -50,10 +62,11 @@ class PayCreditBuilder
      * @param  Collection<int, PayAuditInput>  $inputs  The pilot's active assertions for the context.
      * @return list<Component>
      */
-    public function components(array $activities, array $scheduled, Collection $inputs): array
+    public function components(array $activities, array $scheduled, Collection $inputs, PayAuditSelection $selection): array
     {
         $carriers = $inputs->filter(fn (PayAuditInput $input): bool => $input->type === PayAuditInputType::DeadheadCarrier && $input->pilot_flight_leg_id !== null)
             ->keyBy('pilot_flight_leg_id');
+        $days = self::dayStatuses($inputs);
         $components = [];
 
         foreach ($activities as $activity) {
@@ -62,8 +75,11 @@ class PayCreditBuilder
             }
 
             $isDeadheadLeg = $activity['leg_id'] !== null && $activity['participation'] === 'deadhead';
+            $day = $days->get($activity['departure_date']);
 
-            if ($isDeadheadLeg && in_array($activity['kind'], ['flight', 'positioning'], true)) {
+            if ($isDeadheadLeg && in_array($activity['kind'], ['flight', 'positioning'], true) && $day?->value === 'day_off') {
+                $components[] = $this->nonFlightOnDayOff('entry-'.$activity['entry_public_id'], $activity['departure_date'], trim(($activity['designator'] ?? 'Deadhead').' '.($activity['route'] ?? '')), $day, ['entry_id' => $activity['entry_id'], 'revision_id' => $activity['revision_id'], 'leg_id' => $activity['leg_id'], 'leg_revision' => $activity['leg_revision'], 'leg_public_id' => $activity['leg_public_id']]);
+            } elseif ($isDeadheadLeg && in_array($activity['kind'], ['flight', 'positioning'], true)) {
                 $components[] = $this->deadhead(
                     'entry-'.$activity['entry_public_id'],
                     $activity['departure_date'],
@@ -78,7 +94,7 @@ class PayCreditBuilder
                     $activity['revision_id'],
                 );
             } elseif ($activity['kind'] === 'flight') {
-                $components[] = $this->flight($activity);
+                $components[] = $this->flight($activity, $day);
             }
         }
 
@@ -87,12 +103,25 @@ class PayCreditBuilder
                 continue;
             }
 
-            $components[] = match ($leg['participation']) {
-                'deadhead' => $this->deadhead('leg-'.$leg['leg_public_id'], $leg['departure_date'], $leg['leg_id'], $leg['leg_revision'], $leg['leg_public_id'], trim($leg['designator'].' '.$leg['route']), $leg['scheduled_seconds'], null, $carriers->get($leg['leg_id'])),
-                'ground_transfer' => $this->component('leg-'.$leg['leg_public_id'], PayRuleCatalog::SURFACE_DEADHEAD, 'DHD', $leg['departure_date'], 'unsupported', trim($leg['designator'].' '.$leg['route']), explanation: $leg['designator'].' is a ground transfer. Deadhead by surface (§5.H.2) is not calculated yet.', evidence: ['leg_id' => $leg['leg_id'], 'leg_revision' => $leg['leg_revision'], 'leg_public_id' => $leg['leg_public_id']]),
+            $day = $days->get($leg['departure_date']);
+            $offDay = $day?->value === 'day_off';
+            $legEvidence = ['leg_id' => $leg['leg_id'], 'leg_revision' => $leg['leg_revision'], 'leg_public_id' => $leg['leg_public_id']];
+
+            $components[] = match (true) {
+                $offDay && $leg['participation'] !== 'operating' => $this->nonFlightOnDayOff('leg-'.$leg['leg_public_id'], $leg['departure_date'], trim($leg['designator'].' '.$leg['route']), $day, $legEvidence),
+                $offDay => $this->component('leg-'.$leg['leg_public_id'], PayRuleCatalog::OPEN_TIME_SDFDO, 'OTBLK', $leg['departure_date'], 'needs_evidence', trim($leg['designator'].' '.$leg['route']), explanation: $leg['designator'].' is scheduled on your Scheduled Duty Free Day Off but has no confirmed logbook entry.', payWeight: '3/2', towardGuarantee: false, evidence: [...$legEvidence, 'input_id' => $day->id]),
+                $leg['participation'] === 'deadhead' => $this->deadhead('leg-'.$leg['leg_public_id'], $leg['departure_date'], $leg['leg_id'], $leg['leg_revision'], $leg['leg_public_id'], trim($leg['designator'].' '.$leg['route']), $leg['scheduled_seconds'], null, $carriers->get($leg['leg_id'])),
+                $leg['participation'] === 'ground_transfer' => $this->component('leg-'.$leg['leg_public_id'], PayRuleCatalog::SURFACE_DEADHEAD, 'DHD', $leg['departure_date'], 'unsupported', trim($leg['designator'].' '.$leg['route']), explanation: $leg['designator'].' is a ground transfer. Deadhead by surface (§5.H.2) is not calculated yet.', evidence: ['leg_id' => $leg['leg_id'], 'leg_revision' => $leg['leg_revision'], 'leg_public_id' => $leg['leg_public_id']]),
                 default => $this->component('leg-'.$leg['leg_public_id'], PayRuleCatalog::FLIGHT, 'BLKCR', $leg['departure_date'], 'needs_evidence', trim($leg['designator'].' '.$leg['route']), explanation: $leg['designator'].' is scheduled but has no confirmed logbook entry.', evidence: ['leg_id' => $leg['leg_id'], 'leg_revision' => $leg['leg_revision'], 'leg_public_id' => $leg['leg_public_id']]),
             };
         }
+
+        $from = $selection->startsOn->toDateString();
+        $to = $selection->endsOn->toDateString();
+        $components = [
+            ...$components,
+            ...array_values(array_filter($this->oneInSevens($inputs), fn (array $component): bool => $component['date'] >= $from && $component['date'] <= $to)),
+        ];
 
         usort($components, fn (array $a, array $b): int => [$a['date'], $a['code'], $a['key']] <=> [$b['date'], $b['code'], $b['key']]);
 
@@ -100,31 +129,103 @@ class PayCreditBuilder
     }
 
     /**
-     * §5.E: one PCH per hour of actual block, on the departure Day.
+     * The pilot's active day-off statements, keyed by Day.
+     *
+     * @param  Collection<int, PayAuditInput>  $inputs
+     * @return Collection<string, PayAuditInput>
+     */
+    public static function dayStatuses(Collection $inputs): Collection
+    {
+        return $inputs->filter(fn (PayAuditInput $input): bool => $input->type === PayAuditInputType::DayStatus && $input->subject_date !== null)
+            ->keyBy(fn (PayAuditInput $input): string => (string) $input->subject_date?->toDateString());
+    }
+
+    /**
+     * §5.D.6: the pilot's recorded company-assigned one-in-sevens, counted per contract Month in
+     * date order. The first three are unpaid; each later one earns four PCH on its Day. A
+     * recorded one-in-seven is a known zero until it is the fourth or later.
+     *
+     * @param  Collection<int, PayAuditInput>  $inputs
+     * @return list<Component>
+     */
+    private function oneInSevens(Collection $inputs): array
+    {
+        $components = [];
+        $byMonth = $inputs->filter(fn (PayAuditInput $input): bool => $input->type === PayAuditInputType::OneInSeven && $input->value === 'assigned' && $input->subject_date !== null)
+            ->sortBy(fn (PayAuditInput $input): string => (string) $input->subject_date?->toDateString())
+            ->groupBy(fn (PayAuditInput $input): string => CrewPayPeriod::labelForDate((string) $input->subject_date?->toDateString()));
+
+        foreach ($byMonth as $label => $recorded) {
+            foreach ($recorded->values() as $index => $input) {
+                $date = (string) $input->subject_date?->toDateString();
+                $ordinal = $index + 1;
+                $paid = $ordinal > self::UNPAID_ONE_IN_SEVENS;
+
+                $components[] = $this->component(
+                    'one-in-seven-'.$date, PayRuleCatalog::ONE_IN_SEVEN, '1N7', $date, 'known', 'One-in-seven',
+                    basis: 'one_in_seven', weight: '1', credit: $paid ? self::ONE_IN_SEVEN_SECONDS : 0,
+                    condition: 'Counts only the company-assigned one-in-sevens you recorded for '.$label.'.',
+                    explanation: $paid
+                        ? 'Company-assigned one-in-seven number '.$ordinal.' in '.$label.': 4 PCH (§5.D.6). From your statement: '.$input->source.'.'
+                        : 'Company-assigned one-in-seven number '.$ordinal.' in '.$label.': one of the three unpaid (§5.D.6). From your statement: '.$input->source.'.',
+                    evidence: ['input_id' => $input->id],
+                );
+            }
+        }
+
+        return $components;
+    }
+
+    /**
+     * §5.L.2: non-flight Duty on a Scheduled Duty Free Day Off is paid the greatest of four PCH,
+     * the assignment's PCH or the actual hours of Duty, above Monthly Guarantee. Actual Duty hours
+     * are not recorded, so it is not calculated, and it never counts as ordinary credit.
+     *
+     * @param  array{entry_id?: ?int, revision_id?: ?int, leg_id?: ?int, leg_revision?: ?int, leg_public_id?: ?string}  $evidence
+     * @return Component
+     */
+    private function nonFlightOnDayOff(string $key, string $date, string $name, PayAuditInput $day, array $evidence): array
+    {
+        return $this->component($key, PayRuleCatalog::NONFLIGHT_SDFDO, 'DHD', $date, 'unsupported', $name,
+            explanation: $name.' is on your Scheduled Duty Free Day Off. Non-flight Duty on a day off (§5.L.2) is paid the greatest of 4 PCH, its own PCH or the actual hours of Duty, above Monthly Guarantee; actual Duty hours are not recorded, so it is not calculated yet.',
+            towardGuarantee: false,
+            evidence: [...$evidence, 'input_id' => $day->id]);
+    }
+
+    /**
+     * §5.E: one PCH per hour of actual block, on the departure Day. On a Day the pilot stated was a
+     * Scheduled Duty Free Day Off the flying can only be an Open Time award (§5.L.1.a), so it is
+     * OTBLK instead: the same credit hours, paid at 1.5 times and in addition to Monthly Pay
+     * (§5.L.1.b, §5.D.2). Without a statement, the credit is conditional on the Day not being one.
      *
      * @param  Activity  $activity
      * @return Component
      */
-    private function flight(array $activity): array
+    private function flight(array $activity, ?PayAuditInput $day): array
     {
         $key = 'entry-'.$activity['entry_public_id'];
         $name = $activity['designator'] ?? 'Flight';
         $label = trim($name.' '.($activity['route'] ?? ''));
-        $evidence = ['entry_id' => $activity['entry_id'], 'revision_id' => $activity['revision_id'], 'leg_id' => $activity['leg_id'], 'leg_revision' => $activity['leg_revision'], 'leg_public_id' => $activity['leg_public_id']];
+        $offDay = $day?->value === 'day_off';
+        [$ruleId, $code, $payWeight] = $offDay ? [PayRuleCatalog::OPEN_TIME_SDFDO, 'OTBLK', '3/2'] : [PayRuleCatalog::FLIGHT, 'BLKCR', '1'];
+        $evidence = ['entry_id' => $activity['entry_id'], 'revision_id' => $activity['revision_id'], 'leg_id' => $activity['leg_id'], 'leg_revision' => $activity['leg_revision'], 'leg_public_id' => $activity['leg_public_id'], 'input_id' => $day?->id];
 
         if ($activity['inclusion'] === 'needs_review') {
-            return $this->component($key, PayRuleCatalog::FLIGHT, 'BLKCR', $activity['departure_date'], 'needs_evidence', $label, explanation: $name.' needs review before it counts.', evidence: $evidence);
+            return $this->component($key, $ruleId, $code, $activity['departure_date'], 'needs_evidence', $label, explanation: $name.' needs review before it counts.', payWeight: $payWeight, towardGuarantee: ! $offDay, evidence: $evidence);
         }
 
         if ($activity['block_state'] !== 'known' || $activity['block_seconds'] === null) {
-            return $this->component($key, PayRuleCatalog::FLIGHT, 'BLKCR', $activity['departure_date'], 'needs_evidence', $label, explanation: $name.' has no known actual block. '.($activity['block_note'] ?? ''), evidence: $evidence);
+            return $this->component($key, $ruleId, $code, $activity['departure_date'], 'needs_evidence', $label, explanation: $name.' has no known actual block. '.($activity['block_note'] ?? ''), payWeight: $payWeight, towardGuarantee: ! $offDay, evidence: $evidence);
         }
 
         return $this->component(
-            $key, PayRuleCatalog::FLIGHT, 'BLKCR', $activity['departure_date'], 'known', $label,
+            $key, $ruleId, $code, $activity['departure_date'], 'known', $label,
             basis: 'actual_block', basisSeconds: $activity['block_seconds'], weight: '1', credit: $activity['block_seconds'],
-            condition: self::DAY_OFF_CONDITION,
-            explanation: $name.': actual block '.$this->clock($activity['block_seconds']).' × 1 (§5.E).',
+            payWeight: $payWeight, towardGuarantee: ! $offDay,
+            condition: $day === null ? self::DAY_OFF_CONDITION : null,
+            explanation: $offDay
+                ? $name.' on your Scheduled Duty Free Day Off: actual block '.$this->clock($activity['block_seconds']).' paid × 1.5 in addition to Monthly Pay (§5.L.1.b, §5.D.2). Day off from your statement: '.$day->source.'.'
+                : $name.': actual block '.$this->clock($activity['block_seconds']).' × 1 (§5.E).',
             evidence: $evidence,
         );
     }
@@ -168,10 +269,11 @@ class PayCreditBuilder
     }
 
     /**
-     * @param  'BLKCR'|'DHD'  $code
+     * @param  'BLKCR'|'DHD'|'OTBLK'|'1N7'  $code
      * @param  'known'|'needs_evidence'|'unsupported'  $state
      * @param  non-empty-string  $weight
      * @param  Seconds|null  $credit
+     * @param  non-empty-string  $payWeight
      * @param  array{entry_id?: ?int, revision_id?: ?int, leg_id?: ?int, leg_revision?: ?int, leg_public_id?: ?string, input_id?: ?int}  $evidence
      * @return Component
      */
@@ -188,6 +290,8 @@ class PayCreditBuilder
         string $weight = '1',
         int|string|null $credit = null,
         ?string $condition = null,
+        string $payWeight = '1',
+        bool $towardGuarantee = true,
         array $evidence = [],
     ): array {
         return [
@@ -203,6 +307,8 @@ class PayCreditBuilder
             'basis_seconds' => $basisSeconds,
             'weight' => $weight,
             'credit' => $credit,
+            'pay_weight' => $payWeight,
+            'toward_guarantee' => $towardGuarantee,
             'condition' => $condition,
             'entry_id' => $evidence['entry_id'] ?? null,
             'revision_id' => $evidence['revision_id'] ?? null,

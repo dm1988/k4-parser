@@ -61,14 +61,14 @@ class PayAuditTableTest extends TestCase
         $this->assertSame([
             ['unknown', null, 0], ['known', 7200, 0], ['needs_evidence', 3600, 1], ['needs_evidence', 0, 1], ['known', 0, 0], ['unknown', null, 0], ['unknown', null, 0],
         ], $cells('BLKCR'));
-        $this->assertSame(array_fill(0, 7, ['unsupported', null, 0]), $cells('OTBLK'));
+        $this->assertSame(array_fill(0, 7, ['unsupported', null, 0]), $cells('PDDOM'));
 
         $this->assertSame(
             ['state' => 'needs_evidence', 'value' => null, 'known_subtotal' => 10800, 'missing' => 2, 'unknown_days' => 3, 'reason' => 'Known subtotal; 2 inputs missing; 3 days without a known value.'],
             array_intersect_key($table['totals']['ACTBLK'], array_flip(['state', 'value', 'known_subtotal', 'missing', 'unknown_days', 'reason'])),
         );
         $this->assertSame($report['summary']['completed_block_seconds'], $table['totals']['ACTBLK']['known_subtotal']);
-        $this->assertSame('unsupported', $table['totals']['DOFF']['state']);
+        $this->assertSame('unsupported', $table['totals']['PDDOM']['state']);
     }
 
     public function test_columns_parents_and_summary_groups_follow_the_registry(): void
@@ -81,9 +81,9 @@ class PayAuditTableTest extends TestCase
         $this->assertSame(['bid', 'credit', 'day_off', 'other', 'bid_period_pay'], array_column($table['summary_groups'], 'key'));
         $this->assertSame(['MBPG', 'AWDBPG', 'ADJBPG'], array_column($table['summary_groups'][0]['items'], 'code'));
         $this->assertTrue($table['summary_groups'][4]['deferred']);
-        $this->assertSame([true, true, false, false, false], array_column($table['summary_groups'], 'per_month'));
+        $this->assertSame([true, true, true, false, false], array_column($table['summary_groups'], 'per_month'));
         $this->assertSame(['2026-11'], array_keys($table['summary_groups'][0]['items'][0]['cells']));
-        $this->assertSame(['unsupported'], collect(array_slice($table['summary_groups'], 2))->flatMap(fn (array $group): array => array_column(array_column(array_column($group['items'], 'cells'), 'period'), 'state'))->unique()->values()->all());
+        $this->assertSame(['unsupported'], collect(array_slice($table['summary_groups'], 3))->flatMap(fn (array $group): array => array_column(array_column(array_column($group['items'], 'cells'), 'period'), 'state'))->unique()->values()->all());
         $this->assertSame(['credit_hours_due', 'line_guarantee:2026-11', 'gross'], array_keys($table['header']));
         $this->assertSame(['unknown', null, 'No known value on any day in these dates.'], [$table['totals']['SKDBLK']['state'], $table['totals']['SKDBLK']['value'], $table['totals']['SKDBLK']['reason']]);
     }

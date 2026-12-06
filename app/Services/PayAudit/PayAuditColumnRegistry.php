@@ -26,9 +26,7 @@ namespace App\Services\PayAudit;
  */
 final class PayAuditColumnRegistry
 {
-    public const VERSION = 'columns-3';
-
-    private const CREDIT_RULES = 'Not calculated yet. Needs the credit rules (checkpoint 3).';
+    public const VERSION = 'columns-4';
 
     private const PER_DIEM = 'Not calculated yet. Needs per diem rates and travel intervals (checkpoint 4).';
 
@@ -43,13 +41,13 @@ final class PayAuditColumnRegistry
             self::column('SKDBLK', 'Sched block', 'Scheduled block of operating legs from your saved schedule. Not payable credit.', 'ours', 'seconds', 'activity_basis', 'basis', null, true, 'Scheduled departure to scheduled arrival, or the source block minutes.'),
             self::column('ACTBLK', 'Actual block', 'Actual OUT–IN block of included flights from your confirmed logbook. Not payable credit.', 'ours', 'seconds', 'activity_basis', 'basis', null, true, 'Confirmed IN minus OUT in UTC.'),
             self::column('REG', 'REG', 'Regular Pay Credits. Parent of BLKCR, DHD and RSRV; never added to its children.', 'live', 'seconds', 'composed_parent', 'regular', null, true, 'BLKCR + DHD + RSRV for the day; known only when all three are.'),
-            self::column('BLKCR', 'BLKCR', 'Actual Flight Block credit under the applicable rules.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', true, 'Actual block × 1 on the departure day (§5.E). Assumes the day was not a day off.'),
-            self::column('DHD', 'DHD', 'Deadhead, Commute and Relocation credit.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', true, 'Air deadhead × 50% of scheduled (passenger carrier) or actual (non-passenger) block (§5.H.1). Surface deadhead is not calculated.'),
+            self::column('BLKCR', 'BLKCR', 'Actual Flight Block credit under the applicable rules.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', true, 'Actual block × 1 on the departure day (§5.E). Conditional on the day not being a Scheduled Duty Free Day Off until you state which it was.'),
+            self::column('DHD', 'DHD', 'Deadhead, Commute and Relocation credit.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', true, 'Air deadhead × 50% of scheduled (passenger carrier) or actual (non-passenger) block (§5.H.1). Surface deadhead and deadhead on a stated day off (§5.L.2) are not calculated.'),
             self::column('RSRV', 'RSRV', 'Reserve Status credit. Can be a top-up within a daily minimum.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', true, 'Zero on a day with evidence and no reserve. A reserve day stays incomplete until performed reserve is recorded (§5.G).'),
-            self::column('DOFF', 'DOFF', 'Day Off credits. Parent of OTBLK and OTRSRV; never added to its children.', 'live', 'seconds', 'composed_parent', 'day_off', null, false, self::CREDIT_RULES),
-            self::column('OTBLK', 'OTBLK', 'Actual Block credit on a Day Off.', 'guide', 'seconds', 'leaf_credit', 'day_off', 'DOFF', false, self::CREDIT_RULES),
-            self::column('OTRSRV', 'OTRSRV', 'Reserve credits on a Day Off.', 'live', 'seconds', 'leaf_credit', 'day_off', 'DOFF', false, self::CREDIT_RULES),
-            self::column('1N7', '1N7', 'Credits due on the fourth qualifying one-in-seven occurrence.', 'live', 'seconds', 'leaf_credit', 'other', null, false, self::CREDIT_RULES),
+            self::column('DOFF', 'DOFF', 'Day Off credits. Parent of OTBLK and OTRSRV; never added to its children.', 'live', 'seconds', 'composed_parent', 'day_off', null, true, 'OTBLK + OTRSRV for the day. Paid in addition to Monthly Pay (§5.D.2), never counted toward the guarantee.'),
+            self::column('OTBLK', 'OTBLK', 'Actual Block credit on a Day Off.', 'guide', 'seconds', 'leaf_credit', 'day_off', 'DOFF', true, 'Actual block on a day you stated was a Scheduled Duty Free Day Off, paid × 1.5 (§5.L.1.b). The 1.5 is a pay weight; the hours are shown once.'),
+            self::column('OTRSRV', 'OTRSRV', 'Reserve credits on a Day Off.', 'live', 'seconds', 'leaf_credit', 'day_off', 'DOFF', true, 'Zero on a day with evidence and no reserve on a stated day off. Reserve on a stated day off (§5.L.2) needs actual Duty hours and stays not calculated.'),
+            self::column('1N7', '1N7', 'Credits due on the fourth qualifying one-in-seven occurrence.', 'live', 'seconds', 'leaf_credit', 'other', null, true, '4 PCH for each company-assigned one-in-seven you recorded beyond three in the contract Month (§5.D.6). Counted toward the guarantee.'),
             self::column('PDDOM', 'PDDOM', 'Domestic Per Diem Days. Days, not hours or money.', 'guide', 'days', 'cash', 'per_diem', null, false, self::PER_DIEM),
             self::column('PDINTL', 'PDINTL', 'International Per Diem Days. Days, not hours or money.', 'live', 'days', 'cash', 'per_diem', null, false, self::PER_DIEM),
             self::column('DYMBG', 'DYMBG', 'Daily prorate of the monthly bid period guarantee. Explains the guarantee; not an extra earning.', 'live', 'seconds', 'allocation_only', 'allocation', null, true, 'The contract Month\'s guarantee (greater of MBPG and the Bid Line Guarantee) divided by its days. Explains the guarantee; the total is the share for these dates.'),
@@ -94,7 +92,7 @@ final class PayAuditColumnRegistry
                 self::item('AWDBPG', 'Awarded Bid Period Guarantee', 'Published award baseline.', 'live'),
                 self::item('ADJBPG', 'Adjusted Bid Period Guarantee', 'Guarantee after each explained reduction or adjustment.', 'live'),
             ]],
-            ['key' => 'credit', 'label' => 'Credit Summary', 'deferred' => false, 'note' => 'Per contract Month. Credits toward the guarantee are the Month\'s REG credits.', 'items' => [
+            ['key' => 'credit', 'label' => 'Credit Summary', 'deferred' => false, 'note' => 'Per contract Month. Credits toward the guarantee are the Month\'s REG and 1N7 credits; day-off credits are paid in addition.', 'items' => [
                 self::item('CRTMBG', 'Credits towards bid period guarantee', 'Sum of eligible contributors only.', 'live'),
                 self::item('MBGBAL', 'Balance of guarantee less credits towards it', 'Guarantee top-up, not another full guarantee.', 'live'),
                 self::item('TLDON', 'Bid Period Total of Day On credits', 'Selected base with guarantee interaction explained.', 'live'),
@@ -103,7 +101,7 @@ final class PayAuditColumnRegistry
                 self::item('ABVGUAR', 'Above Guarantee', 'Contributing components traced.', 'guide'),
                 self::item('CDHRS', 'Total Credit hours due for bid period', 'Composition reported explicitly.', 'live'),
             ]],
-            ['key' => 'day_off', 'label' => 'Day OFF / Premium Summary', 'deferred' => false, 'note' => 'Needs the day-off and premium rules (checkpoint 3).', 'items' => [
+            ['key' => 'day_off', 'label' => 'Day OFF / Premium Summary', 'deferred' => false, 'note' => 'Per contract Month. Day-off credit hours are paid in addition to Monthly Pay; the overtime codes are not mapped yet.', 'items' => [
                 self::item('TLDOFF', 'Bid Period Total of Day off credits', 'Rollup of eligible daily components, not an extra addition.', 'live'),
                 self::item('TDOTPREM', 'Total overtime credits (also spelled TLOTPREM)', 'Used only with a verified mapping.', 'guide'),
                 self::item('TL200OT', '200% overtime credits', 'Weight and inclusion not verified.', 'guide'),

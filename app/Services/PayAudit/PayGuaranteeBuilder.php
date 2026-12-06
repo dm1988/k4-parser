@@ -10,7 +10,9 @@ use App\Services\CrewBids\CrewPayPeriod;
  * Bid Line Guarantee (§5.F, §17.E). The alternative floors are compared, never added. Each value
  * is known only when everything it depends on is known; otherwise it keeps a lower bound and
  * names what is missing. DYMBG spreads the applicable guarantee evenly over the Month's days as
- * an explanation only, never as an extra earning.
+ * an explanation only, never as an extra earning. Credits toward the guarantee are the Month's REG
+ * and 1N7 (accrued PCH, §5.D.1.b); day-off credits (TLDOFF) are paid in addition (§5.D.2) and
+ * never counted toward it.
  *
  * @phpstan-import-type Cell from PayAuditTableBuilder
  * @phpstan-import-type Total from PayAuditTableBuilder
@@ -21,20 +23,22 @@ use App\Services\CrewBids\CrewPayPeriod;
  */
 class PayGuaranteeBuilder
 {
-    public const VERSION = 'guarantee-1';
+    public const VERSION = 'guarantee-2';
 
     private const MBPG_SECONDS = 64 * 3600;
 
     private const AVAILABILITY = 'Assumes you were available and qualified for the whole Month; proration for unavailability (§5.C.1) is not applied.';
 
-    private const UNRECORDED_CREDITS = 'Assumes no vacation, training, one-in-seven or other credit that is not recorded here.';
+    private const UNRECORDED_CREDITS = 'Assumes no vacation, training, unrecorded one-in-seven or other credit that is not recorded here.';
 
     /**
      * @param  Award  $award
      * @param  Total  $regTotal  The REG total over every day of the Month.
+     * @param  Total  $oneInSevenTotal  The 1N7 total over every day of the Month.
+     * @param  Total  $dayOffTotal  The DOFF total over every day of the Month.
      * @return BidMonth
      */
-    public function month(CrewPayPeriod $period, array $award, array $regTotal): array
+    public function month(CrewPayPeriod $period, array $award, array $regTotal, array $oneInSevenTotal, array $dayOffTotal): array
     {
         $mbpg = $this->cell('MBPG', 'known', self::MBPG_SECONDS, null, 'Minimum Bid Period Guarantee, 64 PCH (§5.C).', $award['state'] === 'known' ? null : 'Assumes the line is not a Composite Line, whose minimum is 70 PCH.', self::AVAILABILITY);
         $awarded = match (true) {
@@ -48,11 +52,15 @@ class PayGuaranteeBuilder
             default => $this->cell('FLOOR', 'needs_evidence', null, self::MBPG_SECONDS, 'At least MBPG. '.$awarded['reason']),
         };
         $days = count($period->dates());
+        $toward = ExactSeconds::sum([$regTotal['value'] ?? $regTotal['known_subtotal'] ?? 0, $oneInSevenTotal['value'] ?? $oneInSevenTotal['known_subtotal'] ?? 0]);
         $credits = match (true) {
-            $regTotal['state'] === 'known' => $this->cell('CRTMBG', 'known', $regTotal['value'], null, 'REG credits for every day of '.$period->label.'.', self::UNRECORDED_CREDITS),
+            $regTotal['state'] === 'known' && $oneInSevenTotal['state'] === 'known' => $this->cell('CRTMBG', 'known', $toward, null, 'REG and 1N7 credits for every day of '.$period->label.'.', self::UNRECORDED_CREDITS),
             $regTotal['unknown_days'] === $days => $this->cell('CRTMBG', 'unknown', null, null, (string) $regTotal['reason']),
-            default => $this->cell('CRTMBG', 'needs_evidence', null, $regTotal['known_subtotal'], 'REG credits for '.$period->label.'. '.$regTotal['reason']),
+            default => $this->cell('CRTMBG', 'needs_evidence', null, $toward, 'REG and 1N7 credits for '.$period->label.'. REG: '.($regTotal['reason'] ?? 'complete.').($oneInSevenTotal['state'] === 'known' ? '' : ' 1N7: '.$oneInSevenTotal['reason'])),
         };
+        $dayOff = $dayOffTotal['state'] === 'known'
+            ? $this->cell('TLDOFF', 'known', $dayOffTotal['value'], null, 'Day-off credit hours for every day of '.$period->label.', paid in addition to Monthly Pay (§5.D.2).')
+            : $this->cell('TLDOFF', 'needs_evidence', null, $dayOffTotal['known_subtotal'], 'Day-off credits for '.$period->label.'. '.$dayOffTotal['reason']);
         $bothKnown = $floor['state'] === 'known' && $credits['state'] === 'known';
         $lowerBound = $this->max($floor['value'] ?? $floor['known_subtotal'] ?? 0, $credits['value'] ?? $credits['known_subtotal'] ?? 0);
 
@@ -81,7 +89,8 @@ class PayGuaranteeBuilder
                 },
                 'ABVMBG' => $this->cell('ABVMBG', 'unsupported', null, null, 'The Rainmaker mapping is not verified.'),
                 'ABVGUAR' => $this->cell('ABVGUAR', 'unsupported', null, null, 'The Rainmaker mapping is not verified.'),
-                'CDHRS' => $this->cell('CDHRS', 'unsupported', null, null, 'Needs day-off credits and premiums, which are not calculated yet.'),
+                'CDHRS' => $this->cell('CDHRS', 'unsupported', null, null, 'The Rainmaker mapping of day-off credits into CDHRS is not verified.'),
+                'TLDOFF' => $dayOff,
             ],
             'daily' => $floor['state'] === 'known'
                 ? $this->cell('DYMBG', 'known', ExactSeconds::store(ExactSeconds::rational($floor['value'] ?? 0)->dividedBy($days)), null, 'The '.$period->label.' guarantee spread over its '.$days.' days. Explanation only.', $floor['condition'] ?? null)
