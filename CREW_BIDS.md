@@ -276,6 +276,21 @@ The supplied agreement's cover states March 1, 2021–March 1, 2025, but Section
 
 **S8 — The rest-warning deferral should identify the contractual baseline already available.** The existing disclaimer correctly keeps 10-hour/24-hour visual chips separate from legal rest. Section 17.L.1 starts rest at the earlier of an assignment after check-in or 45 minutes after Company check-in, never before a hotel room is assigned. Section 18.D measures minimum rest through duty report and specifies international minima of 11 hours through 18 hours of duty, 13 above 18, 14 above 20, and 18 above 24; Section 18.C.3.b also specifies 18-hour minimum rest for its four-or-more crew category. Section 18.D.3 refers wholly domestic pairings to applicable FARs, and 18.A requires the more restrictive applicable limitations. Do not turn scheduled arrival-to-departure gaps into legal-rest determinations; hotel/check-in, actual duty, crew complement, assignment changes, and applicable rules are required. Sources: Section 17.L.1, pp. 125–126 (PDF 137–138); Sections 18.A–18.D, pp. 131–135 (PDF 143–147).
 
+**S9 — The Lines PDF marks every day off explicitly; the importer keeps only the total.** Source review of the native 747 September 2026 (`LINES_3 / 93.PUBLISH`) and October 2026 Lines PDFs, read locally on 2026-12-05.
+
+- **Layout.** Each line has a calendar of three rows of 14 day columns. It starts on the bid month's first day and runs 12 days past month end (September: Sep 1–Oct 12). Each row's 15th date label marks the right edge of its last column and repeats as the next row's first label. Columns are about 43.9 pt apart, and a cell's x position matches its date label.
+- **Cells.** A day off holds `OFF` with `0000` and `2359`. Full-day reserve holds `RSV 0000 2359`. CQ training holds codes such as `GTR` and `SIM`, with times and a location (`YIP`). A trip shows its pairing number, legs and times starting on its first day. Its continuation days have no text of their own.
+- **Counts.** September has 1,695 `OFF` cells across 90 F, 20 Q and 4 R lines, and October has 1,796. F1, for example, has a trip and reserve on Sep 1–14 and `OFF` on Sep 15–30: 16 days, matching its `Days Off: 16`.
+- **Text extraction.** Plain text order loses the column of any cell that follows a multi-day trip. The parser's text positions (text matrices) map every cell to its date.
+- **User-confirmed (2026-12-05).** Calendar times and days are UTC, consistent with the §2 Day. Days shown after month end are extra days or carry-in days as the CBA defines them: §2 Transition or Carry-In Days, §17.D.7 and §17.K.2 Excess Days. Q lines are CQ Training Lines (§2 Bid Line, §17.F.2).
+- **Current import.** `ParseBidDocuments` reads only `Days Off: N` (`source_days_off`), duty days, block and credit from the Lines PDF. The day calendar comes from the Overview workbook, where a blank cell is off, or from Trips occupancy. The explicit `OFF` cells are not read.
+- **Use for the pay audit (proposed, not implemented).** An explicit `OFF` is not a blank cell (S2), but it is the published plan, not the day as worked. Trades, Open Time pickups, reassignments, training changes and company-assigned one-in-sevens do not appear in it. The proposal: treat an in-month `OFF` on the pilot's awarded line as a conditional SDFDO, marked `†` and naming the line, and let the pilot's day statement override it. One-in-sevens stay pilot statements. This would let most contract Months complete without a statement for every day off.
+- **Open questions.**
+  - Which package revision an award uses when lines are republished.
+  - Whether an awarded `OFF` day stays an SDFDO when carry-in from the previous award or a §17.K adjustment lands on it.
+  - How CQ Training Line days off interact with §5.L.2 and §5.N.5.
+  - Whether `Days Off: N` counts only in-month days. F1 suggests it does.
+
 ### User-confirmed application of the carry-in rules — 2026-10-29
 
 The user clarified the following for this documentation review. These clarifications establish the intended application of the cited clauses; they are recorded separately from the CBA's wording.
@@ -350,6 +365,7 @@ Resolve access to assigned crew, vacations, and training records within shared p
 - Which additional source periods and layouts need representative fixtures beyond validated samples?
 - Which current agreement amendments, company interpretations and assignment evidence support the unresolved compensation and legal-rest cases above?
 - What visibility, retention and package-revision behavior apply to personal crew, vacation, training, tags and notes?
+- Which Lines package revision governs an award when lines are republished, and must a later revision change the day-off evidence of a saved pay audit (S9)?
 - What schema should company-compatible spreadsheet exports use, and what explicit portal evidence establishes award status?
 - What definitions support deferred long-stay thresholds, deadhead count/duration and rest aggregation, broader regions, extra comparison views and later breakfast/fatigue scoring?
 
