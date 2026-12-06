@@ -26,7 +26,7 @@ namespace App\Services\PayAudit;
  */
 final class PayAuditColumnRegistry
 {
-    public const VERSION = 'columns-2';
+    public const VERSION = 'columns-3';
 
     private const CREDIT_RULES = 'Not calculated yet. Needs the credit rules (checkpoint 3).';
 
@@ -52,7 +52,7 @@ final class PayAuditColumnRegistry
             self::column('1N7', '1N7', 'Credits due on the fourth qualifying one-in-seven occurrence.', 'live', 'seconds', 'leaf_credit', 'other', null, false, self::CREDIT_RULES),
             self::column('PDDOM', 'PDDOM', 'Domestic Per Diem Days. Days, not hours or money.', 'guide', 'days', 'cash', 'per_diem', null, false, self::PER_DIEM),
             self::column('PDINTL', 'PDINTL', 'International Per Diem Days. Days, not hours or money.', 'live', 'days', 'cash', 'per_diem', null, false, self::PER_DIEM),
-            self::column('DYMBG', 'DYMBG', 'Daily prorate of the monthly bid period guarantee. Explains the guarantee; not an extra earning.', 'live', 'seconds', 'allocation_only', 'allocation', null, false, 'Not calculated yet. Needs the line guarantee (checkpoint 3).'),
+            self::column('DYMBG', 'DYMBG', 'Daily prorate of the monthly bid period guarantee. Explains the guarantee; not an extra earning.', 'live', 'seconds', 'allocation_only', 'allocation', null, true, 'The contract Month\'s guarantee (greater of MBPG and the Bid Line Guarantee) divided by its days. Explains the guarantee; the total is the share for these dates.'),
         ];
     }
 
@@ -89,12 +89,12 @@ final class PayAuditColumnRegistry
     public static function summaryGroups(): array
     {
         return [
-            ['key' => 'bid', 'label' => 'Bid Summary', 'deferred' => false, 'note' => 'Needs your award, line type and the guarantee rules (checkpoint 3).', 'items' => [
+            ['key' => 'bid', 'label' => 'Bid Summary', 'deferred' => false, 'note' => 'Per contract Month (§17.B). The guarantee is the greater of MBPG and the Bid Line Guarantee, compared with credits; never added together.', 'items' => [
                 self::item('MBPG', 'Minimum Bid Guarantee', 'Applicable guarantee floor, conditional on eligibility and proration.', 'live'),
                 self::item('AWDBPG', 'Awarded Bid Period Guarantee', 'Published award baseline.', 'live'),
                 self::item('ADJBPG', 'Adjusted Bid Period Guarantee', 'Guarantee after each explained reduction or adjustment.', 'live'),
             ]],
-            ['key' => 'credit', 'label' => 'Credit Summary', 'deferred' => false, 'note' => 'Needs the credit and guarantee rules (checkpoint 3).', 'items' => [
+            ['key' => 'credit', 'label' => 'Credit Summary', 'deferred' => false, 'note' => 'Per contract Month. Credits toward the guarantee are the Month\'s REG credits.', 'items' => [
                 self::item('CRTMBG', 'Credits towards bid period guarantee', 'Sum of eligible contributors only.', 'live'),
                 self::item('MBGBAL', 'Balance of guarantee less credits towards it', 'Guarantee top-up, not another full guarantee.', 'live'),
                 self::item('TLDON', 'Bid Period Total of Day On credits', 'Selected base with guarantee interaction explained.', 'live'),

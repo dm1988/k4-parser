@@ -7,6 +7,9 @@ use App\Models\CompensationPeriodRevision;
 use App\Models\PayAuditInput;
 use App\Models\PayCalendarDocument;
 use App\Models\User;
+use App\Services\CrewBids\CrewPayPeriod;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 
 /**
  * Builds the pay audit payload for one selection. The payload contains no generation time, so the
@@ -19,7 +22,10 @@ use App\Models\User;
  * @phpstan-import-type Table from PayAuditTableBuilder
  * @phpstan-import-type Component from PayCreditBuilder
  * @phpstan-import-type Rule from PayRuleCatalog
+ * @phpstan-import-type BidMonth from PayGuaranteeBuilder
+ * @phpstan-import-type ReserveActivity from ScheduleEvidenceAdapter
  *
+ * @phpstan-type Evidence array{activities: list<Activity>, scheduled: list<ScheduledLeg>, reserve: list<ReserveActivity>, components: list<Component>}
  * @phpstan-type Input array{id: int, type: string, value: string, entry_id: ?int, revision_id: ?int, leg_id: ?int, leg_revision: ?int, source: string, reason: string}
  * @phpstan-type OfficialPeriod array{revision_id: int, period_id: int, label: string, revision: int, starts_on: string, ends_on: string, date_basis: string, coverage: 'full'|'partial'}
  * @phpstan-type Coverage array{key: string, label: string, state: string, note: string}
@@ -29,6 +35,7 @@ use App\Models\User;
  *     schedule_adapter_version: string,
  *     table_version: string,
  *     credit_version: string,
+ *     guarantee_version: string,
  *     rules: array{version: string, source: array{agreement: string, file: string, sha256: string, effective: string}, rules: list<Rule>},
  *     context: string,
  *     profile: array{position: ?string, fleet: ?array{code: string, name: string}},
@@ -38,11 +45,12 @@ use App\Models\User;
  *     activities: list<Activity>,
  *     scheduled: list<ScheduledLeg>,
  *     components: list<Component>,
+ *     bid_months: list<BidMonth>,
  *     table: Table,
  *     inputs: list<Input>,
  *     summary: array{completed_block_seconds: int, by_period: array<string, int>, counts: array<string, int>},
  *     coverage: list<Coverage>,
- *     dependencies: array{profile: array{position: ?string, fleet: ?array{code: string, name: string}}, revisions: array<int, int>, legs: array<int, int>, reserve: array<int, int>, period_revisions: list<int>, documents: list<int>, inputs: list<int>}
+ *     dependencies: array{profile: array{position: ?string, fleet: ?array{code: string, name: string}}, revisions: array<int, int>, legs: array<int, int>, reserve: array<int, int>, awards: array<string, array{state: string, report: ?int, line: ?string}>, period_revisions: list<int>, documents: list<int>, inputs: list<int>}
  * }
  */
 class PayAuditReportBuilder
@@ -51,8 +59,6 @@ class PayAuditReportBuilder
 
     /** First-release pay categories this version does not calculate yet. */
     private const NOT_CALCULATED = [
-        'award' => 'Bid award, line type and seat',
-        'guarantee' => 'Guarantees, seat and rate eligibility',
         'surface_deadhead' => 'Deadhead by surface',
         'non_flight' => 'Reserve, training, CBT, days off, one-in-seven, sick and vacation',
         'premiums' => 'Premiums and protections',
@@ -67,6 +73,8 @@ class PayAuditReportBuilder
         private PayAuditTableBuilder $table,
         private PayPeriodCatalog $catalog,
         private PayCreditBuilder $credits,
+        private PayGuaranteeBuilder $guarantees,
+        private PayAwardEvidence $awards,
     ) {}
 
     /**
@@ -80,18 +88,27 @@ class PayAuditReportBuilder
         $nearby = $this->catalog->overlapping($selection->context, $from->subDays(62), $to->addDays(62));
         $documents = $this->catalog->documents($selection->context, $from, $to);
         $inputs = $user->payAuditInputs()->active()->where('context', $selection->context)->orderBy('id')->get();
-        $activities = $this->adapter->activities($user, $selection, $nearby, $inputs);
+        ['activities' => $activities, 'scheduled' => $scheduled, 'reserve' => $reserve, 'components' => $components] = $evidence = $this->evidence($user, $selection, $nearby, $inputs);
+        $sources = [$evidence];
+        $bidMonths = [];
+
+        foreach ($this->contractMonths($from, $to) as $period) {
+            $monthSelection = new PayAuditSelection($selection->context, PayAuditSelectionMode::ExactDates, $period->start, $period->end, $selection->cutoff);
+            $sources[] = $month = $this->evidence($user, $monthSelection, $nearby, $inputs);
+            $credits = $this->table->build($monthSelection, $month['activities'], $month['scheduled'], $month['components'], $month['reserve'])['totals']['REG'];
+            $bidMonths[] = $this->guarantees->month($period, $this->awards->forMonth($user, $period->label), $credits);
+        }
+
         $fleet = $user->fleet;
         $profile = [
             'position' => in_array($user->crew_bid_seat_preference, ['FO', 'CA'], true) ? $user->crew_bid_seat_preference : null,
             'fleet' => $fleet === null ? null : ['code' => $fleet->code, 'name' => $fleet->name],
         ];
-        $scheduled = $this->schedule->legs($user, $selection, array_values(array_filter(array_column($activities, 'leg_id'))));
-        $reserve = $this->schedule->reserveActivities($user, $selection);
-        $components = $this->credits->components($activities, $scheduled, $inputs);
-        $usedInputIds = collect($activities)->flatMap(fn (array $activity): array => $activity['input_ids'])
-            ->merge(array_filter(array_column($components, 'input_id')))
+        $usedInputIds = collect($sources)
+            ->flatMap(fn (array $source): array => collect($source['activities'])->flatMap(fn (array $activity): array => $activity['input_ids'])
+                ->merge(array_column($source['components'], 'input_id'))->filter()->all())
             ->unique()->sort()->values()->all();
+        $allActivities = collect($sources)->flatMap(fn (array $source): array => $source['activities']);
         $officialPeriods = $official->map(fn (CompensationPeriodRevision $revision): array => [
             'revision_id' => $revision->id,
             'period_id' => $revision->compensation_period_id,
@@ -109,6 +126,7 @@ class PayAuditReportBuilder
             'schedule_adapter_version' => ScheduleEvidenceAdapter::VERSION,
             'table_version' => PayAuditTableBuilder::VERSION,
             'credit_version' => PayCreditBuilder::VERSION,
+            'guarantee_version' => PayGuaranteeBuilder::VERSION,
             'rules' => ['version' => PayRuleCatalog::VERSION, 'source' => PayRuleCatalog::SOURCE, 'rules' => PayRuleCatalog::rules()],
             'context' => $selection->context->value,
             'profile' => $profile,
@@ -132,7 +150,8 @@ class PayAuditReportBuilder
             'activities' => $activities,
             'scheduled' => $scheduled,
             'components' => $components,
-            'table' => $this->table->build($selection, $activities, $scheduled, $components, $reserve),
+            'bid_months' => $bidMonths,
+            'table' => $this->table->build($selection, $activities, $scheduled, $components, $reserve, $bidMonths),
             'inputs' => $inputs->whereIn('id', $usedInputIds)->map(fn (PayAuditInput $input): array => [
                 'id' => $input->id,
                 'type' => $input->type->value,
@@ -148,11 +167,12 @@ class PayAuditReportBuilder
             'coverage' => $this->coverage($officialPeriods, $selection),
             'dependencies' => [
                 'profile' => $profile,
-                'revisions' => collect($activities)->mapWithKeys(fn (array $activity): array => [$activity['entry_id'] => $activity['revision_id']])->sortKeys()->all(),
-                'legs' => collect($activities)->whereNotNull('leg_id')->mapWithKeys(fn (array $activity): array => [(int) $activity['leg_id'] => (int) $activity['leg_revision']])
-                    ->union(collect($scheduled)->mapWithKeys(fn (array $leg): array => [$leg['leg_id'] => $leg['leg_revision']]))
+                'revisions' => $allActivities->mapWithKeys(fn (array $activity): array => [$activity['entry_id'] => $activity['revision_id']])->sortKeys()->all(),
+                'legs' => $allActivities->whereNotNull('leg_id')->mapWithKeys(fn (array $activity): array => [(int) $activity['leg_id'] => (int) $activity['leg_revision']])
+                    ->union(collect($sources)->flatMap(fn (array $source): array => $source['scheduled'])->mapWithKeys(fn (array $leg): array => [$leg['leg_id'] => $leg['leg_revision']]))
                     ->sortKeys()->all(),
-                'reserve' => collect($reserve)->mapWithKeys(fn (array $activity): array => [$activity['activity_id'] => $activity['activity_revision']])->sortKeys()->all(),
+                'reserve' => collect($sources)->flatMap(fn (array $source): array => $source['reserve'])->mapWithKeys(fn (array $activity): array => [$activity['activity_id'] => $activity['activity_revision']])->sortKeys()->all(),
+                'awards' => collect($bidMonths)->mapWithKeys(fn (array $month): array => [$month['label'] => ['state' => $month['award']['state'], 'report' => $month['award']['report_id'], 'line' => $month['award']['line_id']]])->all(),
                 'period_revisions' => $nearby->pluck('id')->sort()->values()->all(),
                 'documents' => $documents->pluck('id')->sort()->values()->all(),
                 'inputs' => $usedInputIds,
@@ -174,10 +194,47 @@ class PayAuditReportBuilder
             'schedule_adapter' => $report['schedule_adapter_version'],
             'table' => $report['table_version'],
             'credits' => $report['credit_version'],
+            'guarantees' => $report['guarantee_version'],
             'context' => $report['context'],
             'selection' => $report['selection'],
             'dependencies' => $report['dependencies'],
         ], JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * The confirmed flights, schedule legs, reserve days and credit components for one range.
+     *
+     * @param  Collection<int, CompensationPeriodRevision>  $nearby
+     * @param  Collection<int, PayAuditInput>  $inputs
+     * @return Evidence
+     */
+    private function evidence(User $user, PayAuditSelection $selection, Collection $nearby, Collection $inputs): array
+    {
+        $activities = $this->adapter->activities($user, $selection, $nearby, $inputs);
+        $scheduled = $this->schedule->legs($user, $selection, array_values(array_filter(array_column($activities, 'leg_id'))));
+
+        return [
+            'activities' => $activities,
+            'scheduled' => $scheduled,
+            'reserve' => $this->schedule->reserveActivities($user, $selection),
+            'components' => $this->credits->components($activities, $scheduled, $inputs),
+        ];
+    }
+
+    /**
+     * Every contract Month (§2 "Month", the §17.B Bid Period) that the dates touch.
+     *
+     * @return list<CrewPayPeriod>
+     */
+    private function contractMonths(CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $labels = [];
+
+        for ($date = $from; $date->lessThanOrEqualTo($to); $date = $date->addDay()) {
+            $labels[CrewPayPeriod::labelForDate($date->toDateString())] = true;
+        }
+
+        return array_map(fn (string $label): CrewPayPeriod => new CrewPayPeriod($label), array_keys($labels));
     }
 
     /**
@@ -231,12 +288,14 @@ class PayAuditReportBuilder
         $coverage = [];
 
         if ($officialPeriods === []) {
-            $coverage[] = ['key' => 'official_period', 'label' => 'Official payroll month', 'state' => 'needs_evidence', 'note' => 'No published payroll month covers these dates, so monthly guarantees and attribution cannot be applied. The flight block subtotal is still shown.'];
+            $coverage[] = ['key' => 'official_period', 'label' => 'Official payroll month', 'state' => 'needs_evidence', 'note' => 'No published payroll month covers these dates, so payroll-month attribution cannot be applied. Credits and contract-Month guarantees are still shown.'];
         } elseif ($selection->mode === PayAuditSelectionMode::ExactDates && collect($officialPeriods)->contains(fn (array $period): bool => $period['coverage'] === 'partial')) {
-            $coverage[] = ['key' => 'official_period', 'label' => 'Official payroll month', 'state' => 'conditional', 'note' => 'These dates cover only part of a payroll month. This is a partial view: monthly guarantees are never split by day.'];
+            $coverage[] = ['key' => 'official_period', 'label' => 'Official payroll month', 'state' => 'conditional', 'note' => 'These dates cover only part of a payroll month. This is a partial view. Guarantees are still compared over each whole contract Month; DYMBG shows only these dates\' share.'];
         }
 
         $coverage[] = ['key' => 'credits', 'label' => 'Flight and air deadhead credit', 'state' => 'conditional', 'note' => 'Calculated under §5.E and §5.H.1 in the BLKCR, DHD and REG columns. Flying on a Scheduled Duty Free Day Off is paid under §5.L.1 instead; day-off status is not recorded yet.'];
+
+        $coverage[] = ['key' => 'guarantees', 'label' => 'Guarantees', 'state' => 'conditional', 'note' => 'Compared per whole contract Month (§5.D.1, §17.B), from MBPG and your bid award\'s line value. Proration for unavailability, Composite and CQ Training Lines, and credits not recorded here (vacation, training, one-in-seven) are not included.'];
 
         foreach (self::NOT_CALCULATED as $key => $label) {
             $coverage[] = ['key' => $key, 'label' => $label, 'state' => 'unsupported', 'note' => 'Not calculated yet. Compare this part with Rainmaker yourself.'];

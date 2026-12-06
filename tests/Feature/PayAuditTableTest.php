@@ -71,7 +71,7 @@ class PayAuditTableTest extends TestCase
         $this->assertSame('unsupported', $table['totals']['DOFF']['state']);
     }
 
-    public function test_columns_parents_and_summary_groups_follow_the_registry_and_stay_unsupported(): void
+    public function test_columns_parents_and_summary_groups_follow_the_registry(): void
     {
         $table = $this->build(User::factory()->create(), ['mode' => 'payroll_month', 'month' => '2026-11'])['table'];
 
@@ -81,8 +81,10 @@ class PayAuditTableTest extends TestCase
         $this->assertSame(['bid', 'credit', 'day_off', 'other', 'bid_period_pay'], array_column($table['summary_groups'], 'key'));
         $this->assertSame(['MBPG', 'AWDBPG', 'ADJBPG'], array_column($table['summary_groups'][0]['items'], 'code'));
         $this->assertTrue($table['summary_groups'][4]['deferred']);
-        $this->assertSame(['unsupported'], collect($table['summary_groups'])->flatMap(fn (array $group): array => array_column(array_column($group['items'], 'cell'), 'state'))->unique()->values()->all());
-        $this->assertSame([null, null, null], array_column($table['header'], 'value'));
+        $this->assertSame([true, true, false, false, false], array_column($table['summary_groups'], 'per_month'));
+        $this->assertSame(['2026-11'], array_keys($table['summary_groups'][0]['items'][0]['cells']));
+        $this->assertSame(['unsupported'], collect(array_slice($table['summary_groups'], 2))->flatMap(fn (array $group): array => array_column(array_column(array_column($group['items'], 'cells'), 'period'), 'state'))->unique()->values()->all());
+        $this->assertSame(['credit_hours_due', 'line_guarantee:2026-11', 'gross'], array_keys($table['header']));
         $this->assertSame(['unknown', null, 'No known value on any day in these dates.'], [$table['totals']['SKDBLK']['state'], $table['totals']['SKDBLK']['value'], $table['totals']['SKDBLK']['reason']]);
     }
 

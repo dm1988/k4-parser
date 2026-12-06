@@ -31,7 +31,7 @@ namespace App\Services\PayAudit;
  */
 final class PayRuleCatalog
 {
-    public const VERSION = 'cba-2021-rules-1';
+    public const VERSION = 'cba-2021-rules-2';
 
     public const SOURCE = [
         'agreement' => 'Kalitta Air pilots CBA, 2021 edition, Part I',
@@ -47,6 +47,12 @@ final class PayRuleCatalog
     public const SURFACE_DEADHEAD = 'CBA21-5H2-SURFACE-DEADHEAD';
 
     public const RESERVE = 'CBA21-5G-RESERVE';
+
+    public const MBPG = 'CBA21-5C-MBPG';
+
+    public const MONTHLY_PAY = 'CBA21-5D1-MONTHLY-PAY';
+
+    public const LINE_GUARANTEE = 'CBA21-5F-LINE-GUARANTEE';
 
     /**
      * @return list<Rule>
@@ -74,21 +80,21 @@ final class PayRuleCatalog
                 'Each Day of performed reserve.',
                 'Evidence that R1, R2 or R3 was performed that Day, and the Day\'s other credits.',
                 'A planned reserve day is not evidence that reserve was performed. Performed reserve is not recorded yet. R4 needs its own rule.'),
-            self::rule('CBA21-5C-MBPG', 'Minimum Bid Period Guarantee', 'conditional', false, '§5.C', '25', '37', ['MBPG'],
+            self::rule(self::MBPG, 'Minimum Bid Period Guarantee', 'conditional', true, '§5.C', '25', '37', ['MBPG'],
                 '64 PCH, or 70 PCH for a Composite Line, pro-rated for unavailability.',
-                'The contract Month (§2 "Month").',
-                'Line type, availability for the whole Month and qualification.',
-                'Guarantees are compared per contract Month, not per payroll month. Not built yet.'),
-            self::rule('CBA21-5D1-MONTHLY-PAY', 'Monthly Pay', 'conditional', false, '§5.D.1', '25', '37', ['CRTMBG', 'MBGBAL', 'TLDON', 'CDHRS'],
-                'Hourly rate times the greatest of MBPG, accrued PCH in the Month, or Bid Line Guarantee. Alternative floors are never added together.',
-                'The contract Month (§2 "Month"). January is the 1st–30th, February is January 31st–March 1st and March is the 2nd–31st.',
-                'Every eligible credit in the Month, the award and line guarantee, and the dated rates.',
-                'Not built yet.'),
-            self::rule('CBA21-5F-LINE-GUARANTEE', 'Bid Line Guarantee', 'needs_contract', false, '§5.F', '26', '38', ['AWDBPG'],
-                'The PCH value the Company assigns to the awarded Bid Line.',
+                'The contract Month, which is the Bid Period (§2 "Month", §17.B).',
+                'Line type from your bid award, and availability and qualification for the whole Month.',
+                'Proration for unavailability is not applied yet, so MBPG assumes the whole Month. Without an award it assumes the line is not a Composite Line.'),
+            self::rule(self::MONTHLY_PAY, 'Monthly Pay comparison', 'conditional', true, '§5.D.1, §17.B', '25, 116', '37, 128', ['TLDON', 'MBGBAL', 'ADLMBG', 'DYMBG'],
+                'The greatest of MBPG, PCH accrued in the Month and the Bid Line Guarantee. Alternative floors are compared, never added together.',
+                'The contract Month. January is the 1st–30th, February is January 31st–March 1st and March is the 2nd–31st (§2 "Month").',
+                'Every credit toward the guarantee on every day of the Month, and the guarantee.',
+                'Accrued PCH is the Month\'s REG credits; vacation, training, one-in-seven and other credits are not recorded yet. DYMBG spreads the guarantee over the Month\'s days as an explanation only.'),
+            self::rule(self::LINE_GUARANTEE, 'Bid Line Guarantee', 'conditional', true, '§5.F, §17.E', '26, 119', '38, 131', ['AWDBPG'],
+                'The published value of the awarded Bid Line. Reserve Lines have none.',
                 'The contract Month of the award.',
-                'The bid award, the line\'s published credit and eligibility to bid.',
-                'Eligibility under §17.F.1 has not been reviewed.'),
+                'Your bid award in K4 Bids (employee number, profile fleet and the published package), and that you were available and qualified to perform the line.',
+                'The value is the package\'s published line credit. Removal from the line and other adjustments are not recorded.'),
             self::rule('CBA21-5D6-ONE-IN-SEVEN', 'One-in-seven', 'needs_evidence', false, '§5.D.6', '26', '38', ['1N7'],
                 '4 PCH for each company-assigned one-in-seven beyond three unpaid in a Bid Month.',
                 'The Bid Month.',

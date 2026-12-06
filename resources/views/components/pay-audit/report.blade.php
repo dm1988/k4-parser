@@ -39,16 +39,20 @@
             <dt class="{{ $dt }}">Actual block</dt>
             <dd data-pay-audit-subtotal><span class="font-mono font-semibold">{{ $report->subtotalClock }}</span> <span class="font-mono text-xs {{ $dt }}">({{ $report->subtotalDecimal }} h)</span> <span class="block text-xs {{ $dt }}">Completed, included flights. Not payable credit.</span></dd>
             @if ($report->table)
-                @foreach (array_slice($report->table->header, 0, 2) as $item)
+                @foreach ($report->table->header as $item)
                     <dt class="{{ $dt }}">{{ $item['label'] }}</dt>
-                    <dd title="{{ $item['cell']['reason'] }}" data-pay-audit-header-item="{{ $item['label'] }}"><span class="text-amber-900 dark:text-amber-200">{{ $item['cell']['label'] }}</span><span class="sr-only">: {{ $item['cell']['reason'] }}</span></dd>
+                    @if ($item['cell']['clock'] !== null)
+                        <dd title="{{ $item['cell']['condition'] ?? $item['cell']['reason'] }}" data-pay-audit-header-item="{{ $item['label'] }}"><span class="font-mono font-semibold"><x-pay-audit.cell :cell="$item['cell']" inline /></span> <span class="block text-xs {{ $dt }}">{{ $item['cell']['reason'] }}</span></dd>
+                    @else
+                        <dd title="{{ $item['cell']['reason'] }}" data-pay-audit-header-item="{{ $item['label'] }}"><span class="text-amber-900 dark:text-amber-200">{{ $item['cell']['label'] }}</span><span class="sr-only">: {{ $item['cell']['reason'] }}</span></dd>
+                    @endif
                 @endforeach
             @endif
         </dl>
         <div class="flex flex-col gap-1 border-t border-[#1B365D]/10 pt-3 lg:border-s lg:border-t-0 lg:ps-4 lg:pt-0 dark:border-slate-800" data-pay-audit-gross>
             <p class="text-xs font-semibold uppercase tracking-wide {{ $dt }}">Gross pay · generated</p>
             <p class="font-semibold text-amber-900 dark:text-amber-200">Incomplete</p>
-            <p class="text-xs {{ $dt }}">{{ $report->table ? $report->table->header[2]['cell']['reason'] : 'Not calculated.' }}</p>
+            <p class="text-xs {{ $dt }}">{{ $report->table ? $report->table->gross['reason'] : 'Not calculated.' }}</p>
             <p class="mt-1 text-xs {{ $dt }}">{{ $generatedLabel }}</p>
             <p class="text-xs {{ $dt }}">{{ $report->versions }}</p>
         </div>

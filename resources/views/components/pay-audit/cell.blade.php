@@ -1,9 +1,11 @@
-@props(['cell', 'stacked' => false])
+@props(['cell', 'stacked' => false, 'inline' => false])
 
 @if ($cell['clock'] !== null)
     @if ($stacked)
         <span class="block text-[0.7rem] font-semibold text-[#4A5568] dark:text-slate-400">{{ $cell['decimal'] }}</span>
         <span class="block">{{ $cell['clock'] }}</span>
+    @elseif ($inline)
+        {{ $cell['clock'] }} <span class="text-[0.7rem] font-normal text-[#4A5568] dark:text-slate-400">({{ $cell['decimal'] }} h)</span>
     @else
         <span x-show="unit === 'hhmm'">{{ $cell['clock'] }}</span><span x-show="unit === 'decimal'" x-cloak>{{ $cell['decimal'] }}</span>
     @endif

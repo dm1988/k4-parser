@@ -32,8 +32,10 @@ final readonly class PayAuditTableViewModel
      * @param  list<DisplayColumn>  $columns
      * @param  list<array<string, mixed>>  $days
      * @param  array<string, DisplayCell>  $totals
-     * @param  list<array{label: string, cell: DisplayCell}>  $header
-     * @param  list<array{key: string, label: string, deferred: bool, note: string, items: list<array{code: string, label: string, description: string, evidence: string, cell: DisplayCell}>}>  $summaryGroups
+     * @param  list<array{label: string, cell: DisplayCell}>  $header  Credit Hours Due and one Line Guarantee per contract Month.
+     * @param  DisplayCell  $gross
+     * @param  list<array{label: string, range: string, line: ?string, awardReason: ?string}>  $months  Contract Months the dates touch.
+     * @param  list<array{key: string, label: string, deferred: bool, perMonth: bool, note: string, items: list<array{code: string, label: string, description: string, evidence: string, cells: array<string, DisplayCell>}>}>  $summaryGroups
      * @param  list<array{code: string, label: string, evidence: string, note: string}>  $unsupportedMappings
      */
     private function __construct(
@@ -41,6 +43,8 @@ final readonly class PayAuditTableViewModel
         public array $days,
         public array $totals,
         public array $header,
+        public array $gross,
+        public array $months,
         public array $summaryGroups,
         public array $unsupportedMappings,
         public bool $repeatFooter,
@@ -64,26 +68,39 @@ final readonly class PayAuditTableViewModel
             'note' => $column['note'],
         ], $table['columns']);
 
+        $header = array_diff_key($table['header'], ['gross' => true]);
+
         return new self(
             columns: $columns,
             days: array_map(fn (array $day): array => self::day($day), $table['days']),
             totals: array_map(fn (array $total): array => self::total($total), $table['totals']),
-            header: [
-                ['label' => 'Credit Hours Due', 'cell' => self::cell($table['header']['credit_hours_due'])],
-                ['label' => 'Line Guarantee', 'cell' => self::cell($table['header']['line_guarantee'])],
-                ['label' => 'Gross pay', 'cell' => self::cell($table['header']['gross'])],
-            ],
+            header: array_map(fn (string $key, array $cell): array => [
+                'label' => match (true) {
+                    str_starts_with($key, 'line_guarantee:') => 'Line Guarantee · '.substr($key, strlen('line_guarantee:')),
+                    $key === 'line_guarantee' => 'Line Guarantee',
+                    default => 'Credit Hours Due',
+                },
+                'cell' => self::cell($cell),
+            ], array_keys($header), $header),
+            gross: self::cell($table['header']['gross']),
+            months: array_map(fn (array $month): array => [
+                'label' => $month['label'],
+                'range' => $month['starts_on'].' to '.$month['ends_on'],
+                'line' => $month['line'],
+                'awardReason' => $month['award_reason'],
+            ], $table['bid_months'] ?? []),
             summaryGroups: array_map(fn (array $group): array => [
                 'key' => $group['key'],
                 'label' => $group['label'],
                 'deferred' => $group['deferred'],
+                'perMonth' => $group['per_month'] ?? false,
                 'note' => $group['note'],
                 'items' => array_map(fn (array $item): array => [
                     'code' => $item['code'],
                     'label' => $item['label'],
                     'description' => $item['description'],
                     'evidence' => self::EVIDENCE[$item['evidence']] ?? $item['evidence'],
-                    'cell' => self::cell($item['cell']),
+                    'cells' => array_map(fn (array $cell): array => self::cell($cell), $item['cells'] ?? (isset($item['cell']) ? ['period' => $item['cell']] : [])),
                 ], $group['items']),
             ], $table['summary_groups']),
             unsupportedMappings: array_map(fn (array $mapping): array => [...$mapping, 'evidence' => self::EVIDENCE[$mapping['evidence']]], PayAuditColumnRegistry::unsupportedMappings()),

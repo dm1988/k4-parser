@@ -2,6 +2,7 @@
 
 namespace App\Services\PayAudit;
 
+use App\Services\CrewBids\CrewPayPeriod;
 use Carbon\CarbonImmutable;
 
 /**
@@ -24,6 +25,7 @@ use Carbon\CarbonImmutable;
  * @phpstan-import-type Column from PayAuditColumnRegistry
  * @phpstan-import-type Component from PayCreditBuilder
  * @phpstan-import-type Seconds from ExactSeconds
+ * @phpstan-import-type BidMonth from PayGuaranteeBuilder
  *
  * @phpstan-type Cell array{code: string, unit: string, state: 'known'|'unknown'|'needs_evidence'|'unsupported'|'not_applicable', value: Seconds|null, known_subtotal: Seconds|null, missing: int, reason: ?string, condition?: ?string}
  * @phpstan-type Detail array{
@@ -52,18 +54,24 @@ use Carbon\CarbonImmutable;
  * }
  * @phpstan-type Day array{date: string, completed: bool, sources: list<string>, details: ?string, equipment: list<string>, cells: array<string, Cell>, activities: list<Detail>, review: list<string>}
  * @phpstan-type Total array{code: string, unit: string, state: 'known'|'unknown'|'needs_evidence'|'unsupported', value: Seconds|null, known_subtotal: Seconds|null, missing: int, unknown_days: int, reason: ?string}
+ * Tables saved before contract Months (schema 2) have no bid_months, per_month or cells; their
+ * summary items carry one period `cell` and their header a single `line_guarantee`.
  * @phpstan-type Table array{
  *     version: string,
  *     columns: list<Column>,
  *     days: list<Day>,
  *     totals: array<string, Total>,
  *     header: array<string, Cell>,
- *     summary_groups: list<array{key: string, label: string, deferred: bool, note: string, items: list<array{code: string, label: string, description: string, evidence: string, cell: Cell}>}>
+ *     bid_months?: list<array{label: string, starts_on: string, ends_on: string, days: int, line: ?string, award_reason: ?string}>,
+ *     summary_groups: list<array{key: string, label: string, deferred: bool, per_month?: bool, note: string, items: list<array{code: string, label: string, description: string, evidence: string, cells?: array<string, Cell>, cell?: Cell}>}>
  * }
  */
 class PayAuditTableBuilder
 {
-    public const VERSION = 'daily-table-2+'.PayAuditColumnRegistry::VERSION;
+    public const VERSION = 'daily-table-3+'.PayAuditColumnRegistry::VERSION;
+
+    /** Summary groups whose values belong to a contract Month (§17.B Bid Period). */
+    private const PER_MONTH_GROUPS = ['bid', 'credit'];
 
     /** The composed REG parent and the leaf columns it is built from. */
     private const REG_CHILDREN = ['BLKCR', 'DHD', 'RSRV'];
@@ -73,10 +81,12 @@ class PayAuditTableBuilder
      * @param  list<ScheduledLeg>  $scheduled
      * @param  list<Component>  $components
      * @param  list<ReserveActivity>  $reserve
+     * @param  list<BidMonth>  $bidMonths  The contract Months the dates touch, with their guarantee comparison.
      * @return Table
      */
-    public function build(PayAuditSelection $selection, array $activities, array $scheduled, array $components = [], array $reserve = []): array
+    public function build(PayAuditSelection $selection, array $activities, array $scheduled, array $components = [], array $reserve = [], array $bidMonths = []): array
     {
+        $months = collect($bidMonths)->keyBy('label');
         $columns = PayAuditColumnRegistry::columns();
         $activitiesByDay = collect($activities)->where('scope', 'in_range')->groupBy('departure_date');
         $scheduledByDay = collect($scheduled)->groupBy('departure_date');
@@ -94,6 +104,7 @@ class PayAuditTableBuilder
                 array_values($scheduledByDay->get($key, collect())->all()),
                 array_values($componentsByDay->get($key, collect())->all()),
                 $reserveDays->has($key),
+                $months->get(CrewPayPeriod::labelForDate($key))['daily'] ?? null,
                 $columns,
             );
         }
@@ -104,21 +115,32 @@ class PayAuditTableBuilder
             'days' => $days,
             'totals' => collect($columns)->mapWithKeys(fn (array $column): array => [$column['code'] => $this->total($column, $days)])->all(),
             'header' => [
-                'credit_hours_due' => $this->unsupported('CDHRS', 'seconds', 'Not calculated yet. Needs every credit in the contract Month and the guarantee comparison.'),
-                'line_guarantee' => $this->unsupported('MBPG', 'seconds', 'Not calculated yet. Guarantees are compared per contract Month and need your award and line type.'),
-                'gross' => $this->unsupported('GROSS', 'cents', 'Not calculated yet. Needs credits, guarantees, premiums and dated pay rates (checkpoints 3 and 4).'),
+                'credit_hours_due' => $this->unsupported('CDHRS', 'seconds', 'Not calculated yet. Needs day-off credits and premiums.'),
+                ...$months->mapWithKeys(fn (array $month): array => ['line_guarantee:'.$month['label'] => $month['guarantee']])->all(),
+                'gross' => $this->unsupported('GROSS', 'cents', 'Not calculated yet. Needs credits, guarantees, premiums and dated pay rates (checkpoint 4).'),
             ],
+            'bid_months' => $months->map(fn (array $month): array => [
+                'label' => $month['label'],
+                'starts_on' => $month['starts_on'],
+                'ends_on' => $month['ends_on'],
+                'days' => $month['days'],
+                'line' => $month['award']['line_id'],
+                'award_reason' => $month['award']['reason'],
+            ])->values()->all(),
             'summary_groups' => array_map(fn (array $group): array => [
                 'key' => $group['key'],
                 'label' => $group['label'],
                 'deferred' => $group['deferred'],
+                'per_month' => in_array($group['key'], self::PER_MONTH_GROUPS, true),
                 'note' => $group['note'],
                 'items' => array_map(fn (array $item): array => [
                     'code' => $item['code'],
                     'label' => $item['label'],
                     'description' => $item['description'],
                     'evidence' => $item['evidence'],
-                    'cell' => $this->unsupported($item['code'], $item['unit'], $group['note']),
+                    'cells' => in_array($group['key'], self::PER_MONTH_GROUPS, true)
+                        ? $months->map(fn (array $month): array => $month['items'][$item['code']] ?? $this->unsupported($item['code'], $item['unit'], $group['note']))->all()
+                        : ['period' => $this->unsupported($item['code'], $item['unit'], $group['note'])],
                 ], $group['items']),
             ], PayAuditColumnRegistry::summaryGroups()),
         ];
@@ -128,10 +150,11 @@ class PayAuditTableBuilder
      * @param  list<Activity>  $activities
      * @param  list<ScheduledLeg>  $scheduled
      * @param  list<Component>  $components
+     * @param  ?Cell  $dailyGuarantee  The day's share of its contract Month's guarantee.
      * @param  list<Column>  $columns
      * @return Day
      */
-    private function day(string $date, bool $completed, CarbonImmutable $cutoff, array $activities, array $scheduled, array $components, bool $hasReserve, array $columns): array
+    private function day(string $date, bool $completed, CarbonImmutable $cutoff, array $activities, array $scheduled, array $components, bool $hasReserve, ?array $dailyGuarantee, array $columns): array
     {
         $byDetail = collect($components)->groupBy('detail_key');
         $details = [
@@ -154,6 +177,7 @@ class PayAuditTableBuilder
                 'ACTBLK' => $this->actualBlock($completed, $cutoff, $activities, $scheduled),
                 'BLKCR', 'DHD', 'RSRV' => $leaves[$column['code']],
                 'REG' => $this->composed('REG', array_map(fn (string $code): array => $leaves[$code], self::REG_CHILDREN)),
+                'DYMBG' => $dailyGuarantee ?? $this->cell('DYMBG', 'unknown', null, null, 0, 'No contract Month guarantee was evaluated for this day.'),
                 default => $this->unsupported($column['code'], $column['unit'], $column['note']),
             };
         }

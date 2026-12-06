@@ -28,6 +28,25 @@ Optionally add references and constraints.
 - Every interactive control needs keyboard access, visible focus, an accessible name, and a useful loading/empty/error state.
 
 # Tasks
+## Current focus: Pay audit checkpoint 3 — rule-backed credits, guarantees and premiums
+
+**Goal.** Deliver checkpoint 3 of [FEATURE_PAY_AUDIT.md](pilot-flight-lifecycle/FEATURE_PAY_AUDIT.md#delivery-checkpoints): credits, guarantees and premiums from versioned, source-linked rules ([PAY_AUDIT_RULES.md](pilot-flight-lifecycle/PAY_AUDIT_RULES.md)), with unsupported rules and missing inputs left visible.
+
+**Current implementation (2026-12-05).**
+- **Rules.** `PayRuleCatalog` (`cba-2021-rules-2`) cites the 2021 CBA by section and printed/PDF page, with the source PDF's SHA-256. Each rule has a status, formula, attribution and needed evidence. A **Pay rules used** panel lists them on the page. Enabled: §5.E flight credit, §5.H.1 air deadhead, and §5.C MBPG, §5.D.1 Monthly Pay and §5.F/§17.E Bid Line Guarantee (conditional). Everything else is listed as not enabled.
+- **Credits (committed: `feat: calculate flight and air deadhead credits from sourced pay rules`).** BLKCR is actual block on the departure UTC Day, conditional on the day not being a day off. DHD is 50% of scheduled block on a passenger carrier or 50% of actual block otherwise. The pilot confirms the carrier per deadhead leg revision, and a changed leg asks again. Values are exact seconds, stored as fractions when needed (`10801/2`). REG is composed from BLKCR, DHD and RSRV once. Reserve days, ground transfers and unlogged legs stay incomplete.
+- **Guarantees.** Compared per contract Month (§2 Month, Bid Period of §17.B), not per payroll month. A payroll month that touches two Months shows two Line Guarantee values, never summed. `PayAwardEvidence` reads the pilot's own award from K4 Bids (profile fleet, saved employee number, latest published award report) and the awarded line's published value. `PayGuaranteeBuilder` shows MBPG (64 PCH), AWDBPG (not applicable on a Reserve Line), the floor (the greater of the two), CRTMBG (the Month's REG), MBGBAL (top-up, never below zero), TLDON (greater of floor and credits) and ADLMBG. TLDON and MBGBAL are known only when every day of the Month has a known REG; otherwise TLDON keeps a lower bound. DYMBG is the floor divided by the Month's days, exact, as an explanation only. Without an award the guarantee is "at least MBPG" with the reason (no K4 Bids access, no fleet, no employee number, no published award, not in the award, no published line value).
+- **Display.** The header shows Credit Hours Due and one Line Guarantee per Month. The Bid and Credit summaries have one column per Month and list each Month's awarded line or why it is missing. `†` marks a known value with a condition and `n/a` a value that does not apply.
+- **Saved runs.** Payload schema 3 stores components, rules, bid Months, `credit_version` and `guarantee_version`. Reopening names a changed carrier confirmation, reserve assignment, bid award or line, and a rules version change.
+
+**Problem addressed.** Pilots can compare generated credits and the Monthly Pay floor with Rainmaker, with each value traced to a cited rule and each gap named.
+
+**Validation.** All 35 pay audit tests pass, including `PayAuditGuaranteeTest` (6 tests, one opening a run saved in the schema 2 shape) and `PayAuditCreditTest` (6). A wider run of the pay audit, profile, fleet and crew bid suites passed 470 of 474. The only failure, `CrewBidsTest::test_access_policy_hides_navigation_and_protects_routes` (dashboard link count), also fails on the previous commit. Pint and Larastan pass on the changed paths. Writing the guarantee tests caught an MBPG caveat stored as the reason instead of the condition, and a Month credit lower bound dropped when some days had no evidence. Larastan showed that schema 2 tables lack the new Month keys, so the `Table` type marks them optional and the old single Line Guarantee keeps its label. All of these are fixed.
+
+**Limitations.** Premiums (§5.I and others), reserve credit (§5.G), surface deadhead (§5.H.2), day-off and one-in-seven credits are not calculated. Guarantee proration for unavailability (§5.C.1), Composite and CQ Training Lines, ADJBPG removals and credits not recorded here (vacation, training) are not applied; ABVMBG, ABVGUAR and CDHRS are unsupported. A day with no confirmed entry, schedule leg or reserve counts as unknown, so a Month with unrecorded days off never shows a known TLDON. Not reviewed in a real browser.
+
+Commit message: `feat: compare contract-Month guarantees from the bid award`
+
 ## Completed: Pay audit checkpoint 2 — Rainmaker-style daily table and summary groups
 
 **Goal.** Deliver checkpoint 2 of [FEATURE_PAY_AUDIT.md](pilot-flight-lifecycle/FEATURE_PAY_AUDIT.md#delivery-checkpoints) using the layout and data contract in [PAY_AUDIT_RAINMAKER.md](pilot-flight-lifecycle/PAY_AUDIT_RAINMAKER.md), for manual comparison with Rainmaker.

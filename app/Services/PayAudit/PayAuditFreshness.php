@@ -88,6 +88,12 @@ class PayAuditFreshness
             $changes[] = trans_choice('{1} :count reserve assignment changed.|[2,*] :count reserve assignments changed.', $changedReserve, ['count' => $changedReserve]);
         }
 
+        foreach ($current['awards'] as $label => $award) {
+            if (($saved['awards'][$label] ?? null) !== $award) {
+                $changes[] = 'Your '.$label.' bid award or its line changed.';
+            }
+        }
+
         $savedProfile = $saved['profile'] ?? [];
 
         if (($savedProfile['position'] ?? null) !== $current['profile']['position']) {
@@ -106,7 +112,7 @@ class PayAuditFreshness
             $changes[] = 'Your audit confirmations changed.';
         }
 
-        if (($run->payload['credit_version'] ?? null) !== PayCreditBuilder::VERSION) {
+        if (($run->payload['credit_version'] ?? null) !== PayCreditBuilder::VERSION || ($run->payload['guarantee_version'] ?? null) !== PayGuaranteeBuilder::VERSION) {
             $changes[] = 'The pay rules changed since this audit was saved ('.PayRuleCatalog::VERSION.').';
         }
 
