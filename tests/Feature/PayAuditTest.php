@@ -67,7 +67,7 @@ class PayAuditTest extends TestCase
                 $this->assertSame('Logbook total 2:01 differs from OUT–IN by 0:01. OUT–IN is used.', $timed['totalNote']);
                 $this->assertSame([null, true], [$missing['block'], $missing['canConfirmBlock']]);
                 $this->assertSame(['1:30', true, 1], [$amended['block'], $amended['amending'], $amended['revision']]);
-                $this->assertSame(['schedule', 'guarantee', 'deadhead', 'non_flight', 'premiums', 'per_diem', 'banks', 'gross'], array_column($report->coverage, 'key'));
+                $this->assertSame(['credits', 'award', 'guarantee', 'surface_deadhead', 'non_flight', 'premiums', 'per_diem', 'banks', 'gross'], array_column($report->coverage, 'key'));
 
                 return true;
             })

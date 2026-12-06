@@ -1,4 +1,4 @@
-<div class="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6 sm:px-6" data-pay-audit>
+<div class="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-6 sm:px-6" data-pay-audit>
     <x-reports.tabs current="pay-audit" />
 
     <header class="flex flex-wrap items-end justify-between gap-3">
@@ -14,13 +14,13 @@
             </p>
         </div>
         @if ($report)
-            <button type="button" wire:click="saveRun" wire:loading.attr="disabled" data-pay-audit-save class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#1B365D]/25 bg-white px-3 text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:opacity-60 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+            <button type="button" wire:click="saveRun" wire:loading.attr="disabled" data-pay-audit-save class="print:hidden inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#1B365D]/25 bg-white px-3 text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:opacity-60 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
                 <x-heroicon-o-bookmark class="h-4 w-4" aria-hidden="true" />Save this audit
             </button>
         @endif
     </header>
 
-    <form wire:submit="generate" aria-label="Audit dates" class="flex flex-col gap-3 rounded-xl border border-[#1B365D]/15 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+    <form wire:submit="generate" aria-label="Audit dates" class="print:hidden flex flex-col gap-3 rounded-xl border border-[#1B365D]/15 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
         <fieldset class="flex flex-wrap gap-4 text-sm">
             <legend class="sr-only">Select by</legend>
             @foreach ($modes as $option)
@@ -68,7 +68,7 @@
     </form>
 
     @if ($report)
-        <x-pay-audit.report :report="$report" :live="true" :review-entry="$reviewEntry" :review-type="$reviewType" />
+        <x-pay-audit.report :report="$report" :pilot-name="$pilotName" :live="true" :review-entry="$reviewEntry" :review-leg="$reviewLeg" :review-type="$reviewType" />
     @endif
 
     @if ($runs->isNotEmpty())

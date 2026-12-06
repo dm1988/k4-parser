@@ -4,6 +4,8 @@ namespace App\View\Models;
 
 use App\Enums\PayAuditSelectionMode;
 use App\Services\Logbook\LogbookDuration;
+use App\Services\PayAudit\PayAuditReportBuilder;
+use App\Services\PayAudit\PayRuleCatalog;
 
 /**
  * Formats a pay audit payload for display. The live audit and a saved run render the same view
@@ -12,10 +14,20 @@ use App\Services\Logbook\LogbookDuration;
  *
  * @phpstan-import-type Report from \App\Services\PayAudit\PayAuditReportBuilder
  *
+ * @phpstan-type DeadheadRow array{key: string, legPublicId: string, date: string, label: string, carrier: ?string, credit: ?string, creditDecimal: ?string, explanation: string, needsAction: bool}
+ * @phpstan-type RuleRow array{id: string, title: string, status: string, enabled: bool, citation: string, formula: string, attribution: string, evidence: string, note: string}
  * @phpstan-type Row array{key: string, date: string, title: string, detail: string, block: ?string, blockDecimal: ?string, blockNote: ?string, totalNote: ?string, inclusion: string, inclusionLabel: string, inclusionReason: string, attributedPeriod: ?string, attributionNote: ?string, revision: int, amending: bool, completed: bool, entryHref: string, entryPublicId: string, canReviewInclusion: bool, canConfirmBlock: bool, hasInclusionInput: bool}
  */
 final readonly class PayAuditReportViewModel
 {
+    private const RULE_STATUS = [
+        'verified' => 'Calculated',
+        'conditional' => 'Conditional',
+        'needs_evidence' => 'Needs evidence',
+        'needs_contract' => 'Needs contract review',
+        'unsupported' => 'Not supported',
+    ];
+
     private const INCLUSION_LABELS = [
         'included' => 'Included',
         'needs_review' => 'Needs review',
@@ -31,6 +43,11 @@ final readonly class PayAuditReportViewModel
      * @param  array<string, int>  $counts
      * @param  list<array{key: string, label: string, state: string, note: string}>  $coverage
      * @param  array<string, list<Row>>  $groups
+     * @param  list<Row>  $actionRows  Flights that need the pilot's confirmation before they count.
+     * @param  list<Row>  $confirmedRows  Flights the pilot already confirmed or excluded, which they can change.
+     * @param  list<DeadheadRow>  $deadheadRows  Air deadhead segments and the carrier category each needs or has.
+     * @param  list<RuleRow>  $rules  The rules saved with the audit, enabled ones first.
+     * @param  ?array{agreement: string, file: string, sha256: string, effective: string}  $ruleSource
      */
     private function __construct(
         public array $selection,
@@ -44,6 +61,18 @@ final readonly class PayAuditReportViewModel
         public array $counts,
         public array $coverage,
         public array $groups,
+        public array $actionRows,
+        public array $confirmedRows,
+        public ?PayAuditTableViewModel $table,
+        public bool $isCurrentFormat,
+        public string $versions,
+        public bool $isEmpty,
+        public ?string $position,
+        public ?string $fleet,
+        public array $deadheadRows,
+        public array $rules,
+        public ?array $ruleSource,
+        public ?string $rulesVersion,
     ) {}
 
     /**
@@ -51,12 +80,21 @@ final readonly class PayAuditReportViewModel
      */
     public static function make(array $report): self
     {
+        $table = isset($report['table']) && is_array($report['table']) ? $report['table'] : null;
+        $profile = is_array($report['profile'] ?? null) ? $report['profile'] : [];
+        $position = $profile['position'] ?? null;
+        $fleet = is_array($profile['fleet'] ?? null) ? $profile['fleet']['code'].' · '.$profile['fleet']['name'] : null;
+        $hasScheduledLegs = isset($report['scheduled']) && is_array($report['scheduled']) && $report['scheduled'] !== [];
+        $rules = is_array($report['rules'] ?? null) ? $report['rules'] : null;
+        $components = is_array($report['components'] ?? null) ? $report['components'] : [];
+        $versions = implode(' · ', array_map(strval(...), array_values(array_intersect_key($report, array_flip(['adapter_version', 'schedule_adapter_version', 'table_version', 'credit_version'])))));
         /** @var Report $report */
         $selection = $report['selection'];
         $mode = PayAuditSelectionMode::from($selection['mode']);
         $range = $selection['starts_on'].' to '.$selection['ends_on'].' (UTC)';
         $groups = ['needs_review' => [], 'included' => [], 'other' => [], 'context' => []];
         $inputEntries = collect($report['inputs'])->where('type', 'inclusion')->pluck('entry_id')->all();
+        $carriers = collect($report['inputs'])->where('type', 'deadhead_carrier')->keyBy('leg_id');
 
         foreach ($report['activities'] as $activity) {
             $group = match (true) {
@@ -118,6 +156,57 @@ final readonly class PayAuditReportViewModel
             counts: $report['summary']['counts'],
             coverage: $report['coverage'],
             groups: $groups,
+            actionRows: array_values(array_filter(
+                [...$groups['needs_review'], ...$groups['included'], ...$groups['other']],
+                fn (array $row): bool => $row['inclusion'] === 'needs_review' || $row['canConfirmBlock'],
+            )),
+            confirmedRows: array_values(array_filter(
+                [...$groups['included'], ...$groups['other']],
+                fn (array $row): bool => $row['hasInclusionInput'] && ! $row['canConfirmBlock'],
+            )),
+            table: $table === null ? null : PayAuditTableViewModel::make($table),
+            isCurrentFormat: $report['schema_version'] === PayAuditReportBuilder::SCHEMA_VERSION,
+            versions: 'Schema '.$report['schema_version'].' · '.$versions,
+            isEmpty: $report['activities'] === [] && ! $hasScheduledLegs,
+            position: match ($position) {
+                'CA' => 'Captain',
+                'FO' => 'First Officer',
+                default => null,
+            },
+            fleet: $fleet,
+            deadheadRows: array_values(array_map(function (array $component) use ($carriers): array {
+                $carrier = $carriers->get($component['leg_id']);
+                $credit = $component['state'] === 'known' ? PayAuditTableViewModel::seconds($component['credit']) : null;
+
+                return [
+                    'key' => $component['key'],
+                    'legPublicId' => (string) $component['leg_public_id'],
+                    'date' => $component['date'],
+                    'label' => $component['label'],
+                    'carrier' => match ($carrier['value'] ?? null) {
+                        'passenger' => 'Passenger carrier',
+                        'non_passenger' => 'Non-passenger carrier',
+                        default => null,
+                    },
+                    'credit' => $credit['clock'] ?? null,
+                    'creditDecimal' => $credit['decimal'] ?? null,
+                    'explanation' => $component['explanation'],
+                    'needsAction' => $component['state'] !== 'known',
+                ];
+            }, array_filter($components, fn (array $component): bool => $component['rule_id'] === PayRuleCatalog::AIR_DEADHEAD && $component['leg_public_id'] !== null))),
+            rules: $rules === null ? [] : collect($rules['rules'])->sortByDesc('enabled')->map(fn (array $rule): array => [
+                'id' => $rule['id'],
+                'title' => $rule['title'],
+                'status' => self::RULE_STATUS[$rule['status']],
+                'enabled' => $rule['enabled'],
+                'citation' => $rule['section'].' · printed p. '.$rule['printed_pages'].' / PDF p. '.$rule['pdf_pages'],
+                'formula' => $rule['formula'],
+                'attribution' => $rule['attribution'],
+                'evidence' => $rule['evidence'],
+                'note' => $rule['note'],
+            ])->values()->all(),
+            ruleSource: $rules['source'] ?? null,
+            rulesVersion: $rules['version'] ?? null,
         );
     }
 

@@ -100,6 +100,18 @@
                     <x-input-error class="mt-2" :messages="$errors->get('crew_bid_seat_preference')" />
                 </div>
                 <div>
+                    <x-input-label for="fleet_id" :value="__('Fleet')" />
+                    <select id="fleet_id" name="fleet_id" aria-describedby="fleet-help"
+                        class="mt-1 block min-h-11 w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:focus:border-indigo-600 dark:focus:ring-indigo-600">
+                        <option value="">{{ __('Not set') }}</option>
+                        @foreach ($fleets as $fleet)
+                            <option value="{{ $fleet->id }}" @selected((string) old('fleet_id', $user->fleet_id) === (string) $fleet->id)>{{ $fleet->label() }}</option>
+                        @endforeach
+                    </select>
+                    <p id="fleet-help" class="mt-2 text-sm text-gray-600 dark:text-gray-400">{{ __('Your current fleet. The pay audit records it with each saved audit.') }}</p>
+                    <x-input-error class="mt-2" :messages="$errors->get('fleet_id')" />
+                </div>
+                <div>
                     <x-input-label for="crew_pay_longevity_date" :value="__('Adjusted pay-longevity date (UTC)')" />
                     <x-text-input id="crew_pay_longevity_date" name="crew_pay_settings[longevity_date]" type="date" class="mt-1 block min-h-11 w-full" :value="old('crew_pay_settings.longevity_date', $user->crew_pay_settings['longevity_date'] ?? '')" aria-describedby="pay-longevity-help" />
                     <p id="pay-longevity-help" class="mt-2 text-sm text-gray-600 dark:text-gray-400">{{ __('Private date used by Estimated pay across packages and seats. Separate from hire date. Leave blank to disable estimates. Annual steps cap at 12; February 29 anniversaries use March 1 in non-leap years, with changes at 0000Z.') }}</p>

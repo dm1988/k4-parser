@@ -26,6 +26,7 @@ class PayAuditRunController extends Controller
             'report' => $report,
             'changes' => $freshness->changes($user, $run),
             'refreshHref' => route('audits.pay', $report->selectionQuery()),
+            'pilotName' => $user->name,
         ]);
     }
 }

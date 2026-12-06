@@ -15,9 +15,9 @@ The page stores many daily and summary amounts in read-only input fields, so tex
 | Region | Generated layout and behavior |
 | --- | --- |
 | Title and controls | **Pay audit**, **Payroll month / Exact dates** selector, published month options or editable inclusive From/Through (UTC), resolved date bounds, Generate/Refresh, Save run, CSV, JSON, Print and **Payroll calendar PDF**. Use existing named routes and authorized app controls. Admins manage official periods/calendar sources in the existing Filament panel; pilot controls only select or view published data. |
-| Identity and result header | Left: pilot display name, seat, fleet, domicile, line type, compensation context, selection mode/resolved dates, affected official periods, actuals cutoff, generated credit total and applicable line guarantee. Right: gross-pay bridge or an explicit incomplete state. Mark all values **Generated** and custom subperiods as partial. |
+| Identity and result header | Left: pilot display name, seat, fleet, line type, compensation context, selection mode/resolved dates, affected official periods, actuals cutoff, generated credit total and applicable line guarantee. Right: gross-pay bridge or an explicit incomplete state. Mark all values **Generated** and custom subperiods as partial. |
 | Evidence/freshness | Capture generation time, source revision dates, missing categories, pending actuals, rule/rate versions and run ID. A generated timestamp is not Rainmaker's Recalculated date. |
-| Crew profile, collapsed | Relevant employment, longevity, domicile/position date ranges; bank balances with reference dates and opening/closing type. Keep unrelated profile fields out. |
+| Crew profile, collapsed | Relevant employment, longevity, position date ranges; bank balances with reference dates and opening/closing type. Keep unrelated profile fields out. |
 | Table controls | UTC/local display where supported, H:MM/decimal display, expand credit groups and expand daily activities. Default UTC and H:MM; totals show decimal hours above H:MM to aid visual comparison. |
 | Daily grid | One parent row for every date in the selected inclusive range or resolved payroll month, including reviewed zero-credit days. Fixed identity columns, then dynamic credit columns. Headers and totals at the top; repeat totals and headers at the bottom for long reports. Out-of-range evidence used for attribution is identified separately. |
 | Report Totals | Repeat generated Credit Hours Due and Line Guarantee with clear units and completeness. These are the same results as the header, not new earnings. |
@@ -39,7 +39,7 @@ Print the selection mode, resolved dates and official period versions, cutoff, c
 | Rainmaker label | Our field | Meaning |
 | --- | --- | --- |
 | Employee | `pilot_display_name` | Authenticated pilot; employee number is optional private profile data, not required for this feature. |
-| Position / Domicile / Fleet | `seat`, `domicile`, `fleet` | Dated pay context; preserve historical values. |
+| Position / Domicile / Fleet | `seat`, `fleet` | Seat and fleet come from the pilot's profile and are frozen in each saved run. Fleet is one current value with no dated history; Kalitta fleets currently have no pay difference (owner decision, 2026-12-05). Kalitta pilots are home based, so domicile is not shown or recorded. |
 | Period | `selection_mode`, `period_label`, `starts_on`, `ends_on`, `official_period_revisions` | Payroll month resolves an admin-published compensation definition; exact dates are a personal inclusive UTC view. Neither automatically uses calendar-month boundaries. Include full dates and affected entitlement periods in our data. |
 | Line Type | `line_type` | Verified hard/reserve/composite/other category, not an inference from a generic flight prefix. |
 | Status / Payable | No employer-status equivalent | Show our calculation status instead. Never copy **Payable: Yes** into a generated payment claim. |

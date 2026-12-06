@@ -1,4 +1,4 @@
-<header x-data="bidPayMenu" class="relative z-40 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+<header x-data="bidPayMenu" class="relative z-40 print:hidden border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
     <div class="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 sm:px-6 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-6 lg:px-8">
         <div class="col-start-1 row-start-1 flex min-h-14 min-w-0 items-center gap-2 lg:min-h-16">
             <img src="{{ asset('images/cc_logo_512px.png') }}" alt="" width="28" height="28" class="h-7 w-7 shrink-0 object-contain">

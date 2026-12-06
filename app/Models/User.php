@@ -11,6 +11,7 @@ use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -18,7 +19,7 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 
 /** @property Carbon|null $email_verification_otp_expires_at */
-#[Fillable(['name', 'email', 'airline_iata_code', 'airline_icao_code', 'flight_tracker_preference', 'crew_bid_seat_preference', 'crew_bids_access', 'crew_pay_settings', 'email_verified_at', 'password', 'remember_token', 'role', 'is_active', 'has_bought_coffee', 'last_admin_login_at', 'stripe_id', 'pm_type', 'pm_last_four', 'trial_ends_at'])]
+#[Fillable(['name', 'email', 'airline_iata_code', 'airline_icao_code', 'flight_tracker_preference', 'crew_bid_seat_preference', 'fleet_id', 'crew_bids_access', 'crew_pay_settings', 'email_verified_at', 'password', 'remember_token', 'role', 'is_active', 'has_bought_coffee', 'last_admin_login_at', 'stripe_id', 'pm_type', 'pm_last_four', 'trial_ends_at'])]
 #[Hidden(['password', 'remember_token', 'email_verification_otp_hash', 'crew_pay_settings', 'crew_bid_employee_number', 'crew_bid_credential_epoch'])]
 class User extends Authenticatable implements FilamentUser, MustVerifyEmail
 {
@@ -32,6 +33,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
         'airline_icao_code' => null,
         'flight_tracker_preference' => FlightTracker::FlightAware->value,
         'crew_bid_seat_preference' => 'FO',
+        'fleet_id' => null,
         'crew_bid_employee_number' => null,
         'crew_bid_employee_verified_at' => null,
         'crew_bid_credential_epoch' => '',
@@ -151,6 +153,16 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
     public function logbookEntries(): HasMany
     {
         return $this->hasMany(LogbookEntry::class);
+    }
+
+    /**
+     * The pilot's current fleet, set in their profile.
+     *
+     * @return BelongsTo<Fleet, $this>
+     */
+    public function fleet(): BelongsTo
+    {
+        return $this->belongsTo(Fleet::class);
     }
 
     /** @return HasMany<PayAuditRun, $this> */

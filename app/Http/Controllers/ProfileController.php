@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\FlightTracker;
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Models\CrewBidCredentialVault;
+use App\Models\Fleet;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -22,6 +23,7 @@ class ProfileController extends Controller
             'user' => $request->user(),
             'flightTrackers' => FlightTracker::cases(),
             'selectedFlightTracker' => FlightTracker::fromValue($request->user()?->flight_tracker_preference)->value,
+            'fleets' => Fleet::query()->where(fn ($query) => $query->where('is_active', true)->orWhere('id', $request->user()?->fleet_id))->orderBy('code')->get(['id', 'code', 'name']),
             'crewBidConnectionAvailable' => (bool) config('crew_bids.vault.enabled') || CrewBidCredentialVault::query()->where('user_id', $request->user()?->id)->exists(),
         ]);
     }

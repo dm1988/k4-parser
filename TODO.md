@@ -28,6 +28,28 @@ Optionally add references and constraints.
 - Every interactive control needs keyboard access, visible focus, an accessible name, and a useful loading/empty/error state.
 
 # Tasks
+## Completed: Pay audit checkpoint 2 — Rainmaker-style daily table and summary groups
+
+**Goal.** Deliver checkpoint 2 of [FEATURE_PAY_AUDIT.md](pilot-flight-lifecycle/FEATURE_PAY_AUDIT.md#delivery-checkpoints) using the layout and data contract in [PAY_AUDIT_RAINMAKER.md](pilot-flight-lifecycle/PAY_AUDIT_RAINMAKER.md), for manual comparison with Rainmaker.
+
+**Current implementation (2026-12-04).**
+- **Daily table.** One row for every date in the selection, in UTC. Each row has Day, Src (Logbook, Schedule or Mixed), Details and EQP, then the registry columns. **Sched block** and **Actual block** are this app's own basis columns and are never payable credit. Then come REG (BLKCR, DHD, RSRV), DOFF (OTBLK, OTRSRV), 1N7, PDDOM, PDINTL and DYMBG. REG and DOFF expand to their children with a keyboard button. Totals sit at the top, showing decimal hours above H:MM, and repeat at the bottom for periods longer than 14 days. An H:MM/Decimal toggle, **Print** and **Print with all details** are available, and the print view is landscape with the navigation hidden.
+- **Cells.** Every cell has a state: known (zero allowed), unknown, needs_evidence or unsupported. Unknown and unsupported cells are blank on screen with a screen-reader reason; they are never zero. When inputs are missing, a total is labelled **Known subtotal** with the number of missing inputs and unknown days. The Actual block known subtotal matches the checkpoint 1 subtotal.
+- **Day details.** Expanding a day shows each activity with Details, Flt / Seq / Eqp, DHD / POS, ORG / DST, STD / STA, ATD / ATA, SkdDur / ActDur and Generated credit, plus review reasons and logbook links.
+- **Schedule evidence.** `ScheduleEvidenceAdapter` reads the pilot's own active schedule legs for STD/STA and scheduled block. A scheduled operating flight with no confirmed logbook entry counts as a missing actual input; it is never treated as flown.
+- **Header and summaries.** The header shows pilot, context, payroll months, Actual block, and Credit Hours Due / Line Guarantee / Gross pay as not calculated. Position comes from the profile seat (First Officer/Captain) and fleet from the profile fleet. Both are frozen in each saved run, and a later profile change is named on reopening. Kalitta pilots are home based, so domicile is not shown. Line type shows as not recorded. The Bid, Credit, Day OFF / Premium and Other summary groups list every code as not calculated. The Bid Period Pay group is reference only. A legend lists each column's meaning, unit, Live/Guide/App evidence and status, plus the documented codes not shown.
+- **Saved runs.** The table is stored in the run payload (schema 2) and is never recomputed. Freshness also names changed schedule legs. A run saved before the table existed still opens, with a notice.
+- **Review list.** On the live page, only flights that need action are open. Earlier confirmations are collapsed under **Your confirmations**.
+- **Fleets.** A new `fleets` table (code such as `777`, name, active, notes) with a Filament **Fleets** resource for admins. Admins add unassigned aircraft to a fleet and remove them from its Aircraft tab; the Aircraft form and table also show the fleet. A fleet with aircraft or pilots cannot be deleted; deactivate it instead. Pilots choose their fleet in Profile from the active fleets and keep one that was later deactivated. `FleetSeeder` (run from `DatabaseSeeder`) creates 747 and 777 and links aircraft whose model starts with the code. The fleet is one current value with no dated history; Kalitta fleets currently have no pay difference (owner decision, 2026-12-05).
+
+**Problem addressed.** Pilots can now compare the generated table with Rainmaker day by day without reading a list. Nothing reads Rainmaker or calculates differences against it.
+
+**Validation.** `PayAuditTableTest` (6 tests) passes, plus `PayAuditTest`, `PayAuditAdministrationTest`, the seeder test, navigation, reports, route authorization and schedule workflow suites (70 tests). For fleets, `FleetResourceTest` (4 tests) and the profile fleet test pass with `ProfileTest`, `PayAuditTableTest`, `PayAuditTest`, `AircraftResourceTest`, admin authorization and navigation, model conventions and the payroll seeder test (86 tests). Larastan caught the seeder's numeric fleet codes turning into integer array keys; the list now keeps them as strings. Pint and Larastan pass on the changed paths. Larastan found a dead fallback for legs without a departure time; the column is NOT NULL, so it was removed. Checked the rendered page in headless Chrome at desktop and 390 px widths with local data. That caught the review list pushing the table off-screen and a misleading `0:00` total when nothing was known; both are fixed.
+
+**Limitations.** Every credit, guarantee, premium and per diem cell is unsupported until checkpoints 3–4. Local time, CSV/JSON export, a selected-day mobile detail view and print continuation labels are not built. Print and keyboard behavior were not reviewed in a real browser session, and dark/light review belongs to checkpoint 5. Cell values are integer seconds; rational values arrive with percentage rules in checkpoint 3.
+
+Commit message: `feat: add the Rainmaker-style daily pay audit table`
+
 ## Completed: Pay audit checkpoint 1 — confirmed-logbook adapter, date selection, payroll calendars and saved runs
 
 **Goal.** Deliver checkpoint 1 of [FEATURE_PAY_AUDIT.md](pilot-flight-lifecycle/FEATURE_PAY_AUDIT.md#delivery-checkpoints): the confirmed-logbook adapter, payroll-month and exact-date selection, admin period and calendar definitions in Filament, and a stored run.
@@ -348,15 +370,19 @@ Outcome (2026-12-03). Delivered Phase 2 on `pilot-flight-lifecycle`:
 
 The step-by-step outcomes, validation, and open items are recorded in [FEATURES_IMPLEMENTATION.md](pilot-flight-lifecycle/FEATURES_IMPLEMENTATION.md#phase-2-fly).
 
-Validation. Through Sail, 51 new tests and 318 related existing tests passed. One existing upload test was skipped because its private fixture is not available. A regression in the brief's Livewire snapshot was fixed. Pint passed. Larastan reported zero errors after fixing 19 findings. Remaining gaps: reconciling the private LogTen sample, MySQL concurrency and query plans, and a browser check across viewports and themes.
+Validation. Through Sail, 51 new tests and 318 related existing tests passed. One existing upload test was skipped because its private fixture is not available. A regression in the brief's Livewire snapshot was fixed. Pint passed. Larastan reported zero errors after fixing 19 findings. Remaining gaps include MySQL concurrency and query plans and a browser check across viewports and themes.
 
 Commit message `feat: save releases to the timeline, add the pilot logbook with LogTen import, and search releases and logbook entries`
+
+Private LogTen verification (2026-12-04). All 1,646 source records matched the UTC preview in an empty in-memory logbook. The review showed 1,635 New and 11 Needs review. No records were applied. The private verification and six synthetic import tests passed through Sail with 92 assertions. [Phase 2 verification](pilot-flight-lifecycle/FEATURES_IMPLEMENTATION.md#phase-2-outcome-2026-12-03)
+
+Follow-up commit message `docs: reconcile private LogTen preview counts`
 
 ### Browser acceptance results (2026-12-05)
 
 **Goal.** Record the current keyboard, responsive-layout and theme acceptance results for Saved releases, Logbook, the entry editor, LogTen import review and Search flights.
 
-**Current result.** This is a partial acceptance record, stopped at the owner's request. Placeholder contrast failed in Logbook and Search flights. The existing-entry editor passed the exercised checks. Saved-release and import-review coverage remains blocked as described below. This is not complete Phase 2 browser sign-off, and none of the suggested fixes below has been implemented.
+**Initial browser result.** This is a partial acceptance record, stopped at the owner's request. Placeholder contrast failed in Logbook and Search flights. The existing-entry editor passed the exercised checks. Saved-release and import-review coverage remained blocked. At this checkpoint none of the suggested fixes below had been implemented; see the follow-up outcome below for the current implementation and verification status. This is not complete Phase 2 browser sign-off.
 
 **Session and evidence.** Used the connected Chrome tab on the same local app origin, with exact CSS viewports of 1440 × 900 and 390 × 844. App interactions used keyboard focus traversal, Enter, Escape and text entry; theme changes used the app's account-menu selector. First-letter selection worked for native selects; arrow-key behavior was not established. Initial System mode rendered dark; explicit Light and Dark settings were subsequently exercised, and System mode and the normal browser size were restored. No records were saved, confirmed, amended, deleted, relinked or imported, and no active brief was replaced. No new preview was uploaded. The deployed local commit SHA and Chrome version were not captured; the GitHub branch used for this documentation is not evidence of the exact browser build tested.
 
@@ -431,9 +457,47 @@ This is a browser-tool blocker, not evidence that the application cannot cancel 
 5. **Complete the native-control checks manually.** Verify select arrow keys, confirmation Escape/Cancel and trigger-focus return. Consider an application dialog only if manual testing establishes a usability defect; replacing native confirmation solely to accommodate the browser tool is not a current recommendation.
 6. **Capture build provenance and close the release gate only after retest.** Record the served commit/build and browser version, collect only privacy-safe evidence, and update the pending Phase 2 browser checkpoint when contrast fixes and blocked cases are actually verified.
 
-**Documentation validation.** Reviewed the report against the recorded browser observations, retained the existing historical test results as historical evidence, checked relative repository links and the documentation-only diff, and excluded private flight/account data. No application behavior, PHP, JavaScript, CSS, dependencies or data changed. Application tests, Pint and Larastan were not run for this documentation-only update.
+**Initial documentation validation.** Reviewed the report against the recorded browser observations, retained the existing historical test results as historical evidence, checked relative repository links and the documentation-only diff, and excluded private flight/account data. That initial commit changed no application behavior, PHP, JavaScript, CSS, dependencies or data. Application tests, Pint and Larastan were not run for the initial documentation-only update.
 
 Documentation commit message: `docs: record partial Phase 2 browser acceptance results`
+
+#### Follow-up: contrast fix and acceptance setup
+
+**Outcome (2026-12-05, America/Anchorage).** Followed up [PR #16](https://github.com/dm1988/k4-parser/pull/16) against `pilot-flight-lifecycle` at `d95ca8bd6e237ce33e626735161ca5db90e1f6fb`. Preserved the initial browser results above as historical evidence. The owner authorized direct PHP tooling instead of Sail for this task; repository-wide instructions were not changed.
+
+**Contrast fixed in source.** The shared input now uses `placeholder:text-gray-500` on white and `dark:placeholder:text-gray-400` on gray-800. Calculations from the production build's actual Tailwind tokens give approximately **4.84:1 light** and **5.64:1 dark**, exceeding the 4.5:1 criterion. This also covers the blank new-entry OOOI examples. These are built-color checks, not a post-deployment browser pass.
+
+**Synthetic setup implemented.** `pilot:seed-acceptance {email}` prepares an existing, empty `.test` account in `local` or `testing` only. It requires the account's existing lifecycle access, refuses existing lifecycle records and repeat runs, and creates everything transactionally. It never creates credentials, grants permissions, changes another pilot's data or applies/discards the generated preview. It is not registered in `DatabaseSeeder`; no schema or dependency changes are required.
+
+The prepared account has two schedule legs, four releases (selected/newer, older linked, an unordered trip and unmatched), 51 confirmed one-hour flights, a two-hour simulator entry, 30 minutes of positioning, 15 minutes of ground, a standalone draft and an amendment draft. Logbook has a second page and confirmed totals remain Flight 51:00, Simulator 2:00, Positioning 0:30 and Ground 0:15. The unlogged leg permits checking schedule prefills without confirming an entry.
+
+A synthetic tab file goes through the existing normalizer and preview action. The resulting 106-row preview contains 101 new, one already imported, one changed, one possible duplicate, one needs review and one invalid record. Initially 101 rows are selected: Flight 100:00 and Simulator 2:00. Selecting the changed row makes 102 selected and Flight 102:00; adding the possible duplicate makes 103 selected and Flight 103:00. The second preview page has six rows. The existing upload page already lists the owner's recent imports, so a second resume feature was unnecessary.
+
+**Additional browser observations.** All Logbook type and status choices could be selected by first-letter keys and cleared on desktop dark. A text-field caret responded to ArrowLeft, but native-select arrow attempts still did not change the choice. The blank new-entry form exposed clear UTC and OOOI labels and OUT was reached without editing or saving; its served dark placeholder color was still the old color. The live account still had only flight totals, no Logbook pagination and no preview available from the upload page. No build/commit metadata was exposed by the page. The normal viewport was restored; no record or theme was changed by this follow-up browser pass.
+
+**Validation.** All **53 focused tests passed (405 assertions)**: the 12 new command/fixture cases plus `LogbookImportTest`, `LogbookEntryTest`, `SavedFlightReleaseTest` and `FlightSearchTest`. New cases verify environment/account/existing-data guards, unchanged account access and other records, replay refusal, preview reasons, pagination, selection counts and exact totals, clear/individual selection, an unapplied preview, recent-preview links, separate logbook totals and linked-source grouping. Tests used isolated in-memory SQLite. The production Vite build, changed-file Pint, the single focused Larastan pass (zero errors) and whitespace checks passed. Composer and npm lockfiles were unchanged.
+
+**Setup before final browser retest.** Pull this PR branch into the checkout serving the original browser origin and rebuild its assets. Use a dedicated `.test` account that already has lifecycle access and no lifecycle records; establish its credentials through the normal account workflow. Do not use the private pilot account or a production database. Then run:
+
+```sh
+php artisan pilot:seed-acceptance acceptance@example.test
+```
+
+Use that checkout's Sail wrapper if applicable. Substitute the dedicated account's actual `.test` address. Sign the browser into it, then open Logbook → Import LogTen Pro → Acceptance synthetic.
+
+| Remaining PR #16 item | Current status | Required to close browser acceptance |
+| --- | --- | --- |
+| Placeholder contrast | Source fixed; built-color calculations pass | Rebuild/reload the served app and measure both sizes/themes, including mobile Logbook and the blank new-entry form |
+| Reusable acceptance data | Implemented and tested | Run setup for the dedicated local account and use it in the connected browser |
+| Existing-preview discovery | Existing Recent imports feature verified with prepared data | Reach the generated preview from the upload page in the connected browser |
+| Import filtering, pagination, counts and totals | Automated Livewire checks pass without applying/discarding | Keyboard and visual checks in all four combinations, including individual selection and focus after updates |
+| Native selects and confirmations | First-letter selection works; native arrow/confirmation checks remain unverified | Manually check arrows and Escape/Cancel with trigger-focus return in Chrome, using synthetic records |
+| Build provenance and release gate | Source base and local validation recorded | Record the actual served commit/browser version after pulling; retain the pending browser checkpoint until retest succeeds |
+
+The implementation and automated checks are complete for this follow-up; **the four-combination browser release gate remains open**. This working checkout is separate from the machine serving the connected browser's localhost, so the source changes and synthetic data have not been applied to that app by this run. Historical matrix cells above were not converted into post-fix passes.
+
+Follow-up commit message: `fix: improve input contrast and prepare pilot lifecycle acceptance data`
+
 
 
 ## [x] Completed: Pilot flight lifecycle Phase 1 — Plan
