@@ -68,7 +68,7 @@ use Carbon\CarbonImmutable;
  */
 class PayAuditTableBuilder
 {
-    public const VERSION = 'daily-table-5+'.PayAuditColumnRegistry::VERSION;
+    public const VERSION = 'daily-table-6+'.PayAuditColumnRegistry::VERSION;
 
     /** Summary groups whose values belong to a contract Month (§17.B Bid Period). */
     private const PER_MONTH_GROUPS = ['bid', 'credit', 'day_off'];
@@ -84,9 +84,10 @@ class PayAuditTableBuilder
      * @param  list<BidMonth>  $bidMonths  The contract Months the dates touch, with their guarantee comparison.
      * @param  array<string, string>  $dayStatuses  The pilot's day-off statements by Day: day_off or work_day.
      * @param  array<string, string>  $reserveStatuses  The pilot's reserve statements by Day: r1 to r4, or none.
+     * @param  array<string, string>  $vacationStatuses  The pilot's vacation statements by Day: vacation, personal_day or none.
      * @return Table
      */
-    public function build(PayAuditSelection $selection, array $activities, array $scheduled, array $components = [], array $reserve = [], array $bidMonths = [], array $dayStatuses = [], array $reserveStatuses = []): array
+    public function build(PayAuditSelection $selection, array $activities, array $scheduled, array $components = [], array $reserve = [], array $bidMonths = [], array $dayStatuses = [], array $reserveStatuses = [], array $vacationStatuses = []): array
     {
         $months = collect($bidMonths)->keyBy('label');
         $columns = PayAuditColumnRegistry::columns();
@@ -108,6 +109,7 @@ class PayAuditTableBuilder
                 $reserveDays->has($key),
                 $dayStatuses[$key] ?? null,
                 $reserveStatuses[$key] ?? null,
+                isset($vacationStatuses[$key]),
                 $months->get(CrewPayPeriod::labelForDate($key))['daily'] ?? null,
                 $columns,
             );
@@ -156,11 +158,12 @@ class PayAuditTableBuilder
      * @param  list<Component>  $components
      * @param  ?string  $dayStatus  The pilot's statement: day_off (a Scheduled Duty Free Day Off) or work_day.
      * @param  ?string  $reserveStatus  The pilot's statement: the reserve type performed (r1 to r4), or none.
+     * @param  bool  $hasVacationStatus  Whether the pilot stated if the Day was vacation.
      * @param  ?Cell  $dailyGuarantee  The day's share of its contract Month's guarantee.
      * @param  list<Column>  $columns
      * @return Day
      */
-    private function day(string $date, bool $completed, CarbonImmutable $cutoff, array $activities, array $scheduled, array $components, bool $hasReserve, ?string $dayStatus, ?string $reserveStatus, ?array $dailyGuarantee, array $columns): array
+    private function day(string $date, bool $completed, CarbonImmutable $cutoff, array $activities, array $scheduled, array $components, bool $hasReserve, ?string $dayStatus, ?string $reserveStatus, bool $hasVacationStatus, ?array $dailyGuarantee, array $columns): array
     {
         $byDetail = collect($components)->groupBy('detail_key');
         $details = [
@@ -170,7 +173,7 @@ class PayAuditTableBuilder
         usort($details, fn (array $a, array $b): int => [$a['std'] ?? $a['atd'] ?? '', $a['key']] <=> [$b['std'] ?? $b['atd'] ?? '', $b['key']]);
         $sources = collect($details)->flatMap(fn (array $detail): array => $detail['source'] === 'mixed' ? ['logbook', 'schedule'] : [$detail['source']])->unique()->sort()->values()->all();
         $dayOff = $dayStatus === 'day_off';
-        $hasEvidence = $activities !== [] || $scheduled !== [] || $hasReserve || $dayOff || $reserveStatus !== null;
+        $hasEvidence = $activities !== [] || $scheduled !== [] || $hasReserve || $dayOff || $reserveStatus !== null || $hasVacationStatus;
         $performedReserve = isset(PayCreditBuilder::RESERVE_TYPES[(string) $reserveStatus]);
         $reserveOnDay = $performedReserve || ($hasReserve && $reserveStatus === null);
         $flownUnstated = $dayStatus === null && collect($components)->contains(fn (array $component): bool => $component['code'] === 'BLKCR');
@@ -181,6 +184,7 @@ class PayAuditTableBuilder
             'OTBLK' => $this->credit('OTBLK', $completed, $cutoff, $hasEvidence, $components, $flownUnstated ? 'Assumes this was not a Scheduled Duty Free Day Off.' : null),
             'OTRSRV' => $this->dayOffReserve($completed, $cutoff, $hasEvidence, $reserveOnDay, $dayOff),
             '1N7' => $this->credit('1N7', $completed, $cutoff, $hasEvidence || collect($components)->contains('code', '1N7'), $components, 'Assumes no unrecorded company-assigned one-in-seven beyond three this Month.'),
+            'VAC' => $this->credit('VAC', $completed, $cutoff, $hasEvidence, $components),
         ];
         $cells = [];
 
@@ -188,7 +192,7 @@ class PayAuditTableBuilder
             $cells[$column['code']] = match ($column['code']) {
                 'SKDBLK' => $this->scheduledBlock($activities, $scheduled),
                 'ACTBLK' => $this->actualBlock($completed, $cutoff, $activities, $scheduled),
-                'BLKCR', 'DHD', 'RSRV', 'OTBLK', 'OTRSRV', '1N7' => $leaves[$column['code']],
+                'BLKCR', 'DHD', 'RSRV', 'OTBLK', 'OTRSRV', '1N7', 'VAC' => $leaves[$column['code']],
                 'REG', 'DOFF' => $this->composed($column['code'], array_map(fn (string $code): array => $leaves[$code], self::CHILDREN[$column['code']])),
                 'DYMBG' => $dailyGuarantee ?? $this->cell('DYMBG', 'unknown', null, null, 0, 'No contract Month guarantee was evaluated for this day.'),
                 default => $this->unsupported($column['code'], $column['unit'], $column['note']),
@@ -275,7 +279,7 @@ class PayAuditTableBuilder
      * A leaf credit column for one Day, from that Day's components for the column. Zero is known
      * only when the Day has evidence and no component; a Day without any evidence is unknown.
      *
-     * @param  'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'  $code
+     * @param  'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'|'VAC'  $code
      * @param  list<Component>  $components
      * @param  ?string  $zeroCondition  What a zero assumes when the Day has no component for the column.
      * @return Cell

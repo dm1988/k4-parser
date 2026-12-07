@@ -28,7 +28,7 @@ use Illuminate\Support\Collection;
  *     label: string,
  *     leg_public_id: ?string,
  *     rule_id: string,
- *     code: 'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7',
+ *     code: 'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'|'VAC',
  *     date: string,
  *     state: 'known'|'needs_evidence'|'unsupported',
  *     basis: ?string,
@@ -48,7 +48,7 @@ use Illuminate\Support\Collection;
  */
 class PayCreditBuilder
 {
-    public const VERSION = 'credits-3+'.PayRuleCatalog::VERSION;
+    public const VERSION = 'credits-4+'.PayRuleCatalog::VERSION;
 
     public const DAY_OFF_CONDITION = 'Assumes this was not a Scheduled Duty Free Day Off; day-off flying is paid under §5.L.1 instead.';
 
@@ -65,6 +65,12 @@ class PayCreditBuilder
 
     /** The reserve types §5.G credits; R-4 earns no reserve pay credit (§25.D.6). */
     public const CREDITED_RESERVE = ['r1', 'r2', 'r3'];
+
+    /** §5.I, §8.B and §8.L.3: four PCH for each Day of vacation or Personal Day. */
+    private const VACATION_SECONDS = 4 * 3600;
+
+    /** What each vacation statement is called. */
+    public const VACATION_TYPES = ['vacation' => 'Vacation', 'personal_day' => 'Personal Day'];
 
     /**
      * @param  list<Activity>  $activities
@@ -128,9 +134,10 @@ class PayCreditBuilder
 
         $from = $selection->startsOn->toDateString();
         $to = $selection->endsOn->toDateString();
+        $components = [...$components, ...$this->reserve($inputs, $days, $components, $from, $to)];
         $components = [
             ...$components,
-            ...$this->reserve($inputs, $days, $components, $from, $to),
+            ...$this->vacation($inputs, $days, $components, $from, $to),
             ...array_values(array_filter($this->oneInSevens($inputs), fn (array $component): bool => $component['date'] >= $from && $component['date'] <= $to)),
         ];
 
@@ -161,6 +168,65 @@ class PayCreditBuilder
     {
         return $inputs->filter(fn (PayAuditInput $input): bool => $input->type === PayAuditInputType::ReserveStatus && $input->subject_date !== null)
             ->keyBy(fn (PayAuditInput $input): string => (string) $input->subject_date?->toDateString());
+    }
+
+    /**
+     * The pilot's active vacation statements, keyed by Day.
+     *
+     * @param  Collection<int, PayAuditInput>  $inputs
+     * @return Collection<string, PayAuditInput>
+     */
+    public static function vacationStatuses(Collection $inputs): Collection
+    {
+        return $inputs->filter(fn (PayAuditInput $input): bool => $input->type === PayAuditInputType::VacationStatus && $input->subject_date !== null)
+            ->keyBy(fn (PayAuditInput $input): string => (string) $input->subject_date?->toDateString());
+    }
+
+    /**
+     * §5.I and §8.B: four PCH, as hours of Flight Pay, for each Day of vacation; §8.L.3: four PCH
+     * for each Personal Day. A vacation Day runs 0000Z to 2359Z (§8.M.1) and counts toward Monthly
+     * Pay as accrued PCH (§5.D.1.b). No duty is required on vacation (§8.C.1), so a Day that also
+     * has duty waits for the pilot to resolve which applies instead of paying both. A vacation Day
+     * on a Scheduled Duty Free Day Off is not deducted from the bank (§8.C.2); whether it pays is
+     * not settled, so it is not calculated.
+     *
+     * @param  Collection<int, PayAuditInput>  $inputs
+     * @param  Collection<string, PayAuditInput>  $days
+     * @param  list<Component>  $components  The Day's flight, deadhead and reserve components.
+     * @return list<Component>
+     */
+    private function vacation(Collection $inputs, Collection $days, array $components, string $from, string $to): array
+    {
+        $duty = collect($components)
+            ->filter(fn (array $component): bool => in_array($component['code'], ['BLKCR', 'DHD', 'RSRV', 'OTBLK'], true))
+            ->groupBy('date');
+        $vacation = [];
+
+        foreach (self::vacationStatuses($inputs) as $date => $input) {
+            if ($date < $from || $date > $to || ! isset(self::VACATION_TYPES[$input->value])) {
+                continue;
+            }
+
+            $name = self::VACATION_TYPES[$input->value];
+            $clause = $input->value === 'vacation' ? '§5.I, §8.B' : '§8.L.3';
+            $evidence = ['input_id' => $input->id];
+
+            $vacation[] = match (true) {
+                $days->get($date)?->value === 'day_off' => $this->component('vacation-'.$date, PayRuleCatalog::VACATION, 'VAC', $date, 'unsupported', $name,
+                    explanation: $name.' on your stated Scheduled Duty Free Day Off is not deducted from your vacation bank (§8.C.2). Whether it is paid 4 PCH is not settled, so it is not calculated.',
+                    evidence: $evidence),
+                $duty->has($date) => $this->component('vacation-'.$date, PayRuleCatalog::VACATION, 'VAC', $date, 'needs_evidence', $name,
+                    explanation: 'You stated this Day was a '.$name.', and it also has duty. No duty is required on vacation (§8.C.1), so check which is right before its 4 PCH counts.',
+                    evidence: $evidence),
+                default => $this->component('vacation-'.$date, PayRuleCatalog::VACATION, 'VAC', $date, 'known', $name,
+                    basis: 'vacation_day', basisSeconds: self::VACATION_SECONDS, weight: '1', credit: self::VACATION_SECONDS,
+                    condition: $days->has($date) ? null : 'Assumes this was not a Scheduled Duty Free Day Off, which is not deducted from your vacation bank (§8.C.2).',
+                    explanation: $name.': 4 PCH ('.$clause.'), counted toward Monthly Pay. From your statement: '.$input->source.'.',
+                    evidence: $evidence),
+            };
+        }
+
+        return $vacation;
     }
 
     /**
@@ -354,7 +420,7 @@ class PayCreditBuilder
     }
 
     /**
-     * @param  'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'  $code
+     * @param  'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'|'VAC'  $code
      * @param  'known'|'needs_evidence'|'unsupported'  $state
      * @param  non-empty-string  $weight
      * @param  Seconds|null  $credit

@@ -23,22 +23,23 @@ use App\Services\CrewBids\CrewPayPeriod;
  */
 class PayGuaranteeBuilder
 {
-    public const VERSION = 'guarantee-2';
+    public const VERSION = 'guarantee-3';
 
     private const MBPG_SECONDS = 64 * 3600;
 
     private const AVAILABILITY = 'Assumes you were available and qualified for the whole Month; proration for unavailability (§5.C.1) is not applied.';
 
-    private const UNRECORDED_CREDITS = 'Assumes no vacation, training, unrecorded one-in-seven or other credit that is not recorded here.';
+    private const UNRECORDED_CREDITS = 'Assumes no training, sick leave, unrecorded one-in-seven or vacation, or other credit that is not recorded here.';
 
     /**
      * @param  Award  $award
      * @param  Total  $regTotal  The REG total over every day of the Month.
      * @param  Total  $oneInSevenTotal  The 1N7 total over every day of the Month.
+     * @param  Total  $vacationTotal  The VAC total over every day of the Month.
      * @param  Total  $dayOffTotal  The DOFF total over every day of the Month.
      * @return BidMonth
      */
-    public function month(CrewPayPeriod $period, array $award, array $regTotal, array $oneInSevenTotal, array $dayOffTotal): array
+    public function month(CrewPayPeriod $period, array $award, array $regTotal, array $oneInSevenTotal, array $vacationTotal, array $dayOffTotal): array
     {
         $mbpg = $this->cell('MBPG', 'known', self::MBPG_SECONDS, null, 'Minimum Bid Period Guarantee, 64 PCH (§5.C).', $award['state'] === 'known' ? null : 'Assumes the line is not a Composite Line, whose minimum is 70 PCH.', self::AVAILABILITY);
         $awarded = match (true) {
@@ -52,11 +53,13 @@ class PayGuaranteeBuilder
             default => $this->cell('FLOOR', 'needs_evidence', null, self::MBPG_SECONDS, 'At least MBPG. '.$awarded['reason']),
         };
         $days = count($period->dates());
-        $toward = ExactSeconds::sum([$regTotal['value'] ?? $regTotal['known_subtotal'] ?? 0, $oneInSevenTotal['value'] ?? $oneInSevenTotal['known_subtotal'] ?? 0]);
+        $towardTotals = ['REG' => $regTotal, '1N7' => $oneInSevenTotal, 'VAC' => $vacationTotal];
+        $toward = ExactSeconds::sum(array_map(fn (array $total): int|string => $total['value'] ?? $total['known_subtotal'] ?? 0, $towardTotals));
+        $incomplete = array_filter($towardTotals, fn (array $total): bool => $total['state'] !== 'known');
         $credits = match (true) {
-            $regTotal['state'] === 'known' && $oneInSevenTotal['state'] === 'known' => $this->cell('CRTMBG', 'known', $toward, null, 'REG and 1N7 credits for every day of '.$period->label.'.', self::UNRECORDED_CREDITS),
+            $incomplete === [] => $this->cell('CRTMBG', 'known', $toward, null, 'REG, 1N7 and VAC credits for every day of '.$period->label.'.', self::UNRECORDED_CREDITS),
             $regTotal['unknown_days'] === $days => $this->cell('CRTMBG', 'unknown', null, null, (string) $regTotal['reason']),
-            default => $this->cell('CRTMBG', 'needs_evidence', null, $toward, 'REG and 1N7 credits for '.$period->label.'. REG: '.($regTotal['reason'] ?? 'complete.').($oneInSevenTotal['state'] === 'known' ? '' : ' 1N7: '.$oneInSevenTotal['reason'])),
+            default => $this->cell('CRTMBG', 'needs_evidence', null, $toward, 'REG, 1N7 and VAC credits for '.$period->label.'. '.implode(' ', array_map(fn (string $code, array $total): string => $code.': '.$total['reason'], array_keys($incomplete), $incomplete))),
         };
         $dayOff = $dayOffTotal['state'] === 'known'
             ? $this->cell('TLDOFF', 'known', $dayOffTotal['value'], null, 'Day-off credit hours for every day of '.$period->label.', paid in addition to Monthly Pay (§5.D.2).')

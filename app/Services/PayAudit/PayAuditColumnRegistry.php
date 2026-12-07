@@ -26,7 +26,7 @@ namespace App\Services\PayAudit;
  */
 final class PayAuditColumnRegistry
 {
-    public const VERSION = 'columns-5';
+    public const VERSION = 'columns-6';
 
     private const PER_DIEM = 'Not calculated yet. Needs per diem rates and travel intervals (checkpoint 4).';
 
@@ -48,6 +48,7 @@ final class PayAuditColumnRegistry
             self::column('OTBLK', 'OTBLK', 'Actual Block credit on a Day Off.', 'guide', 'seconds', 'leaf_credit', 'day_off', 'DOFF', true, 'Actual block on a day you stated was a Scheduled Duty Free Day Off, paid × 1.5 (§5.L.1.b). The 1.5 is a pay weight; the hours are shown once.'),
             self::column('OTRSRV', 'OTRSRV', 'Reserve credits on a Day Off.', 'live', 'seconds', 'leaf_credit', 'day_off', 'DOFF', true, 'Zero on a day with evidence and no reserve on a stated day off. Reserve on a stated day off (§5.L.2) needs actual Duty hours and stays not calculated.'),
             self::column('1N7', '1N7', 'Credits due on the fourth qualifying one-in-seven occurrence.', 'live', 'seconds', 'leaf_credit', 'other', null, true, '4 PCH for each company-assigned one-in-seven you recorded beyond three in the contract Month (§5.D.6). Counted toward the guarantee.'),
+            self::column('VAC', 'VAC', 'Vacation and Personal Day credit. This app\'s own column: the Rainmaker vacation code is not verified.', 'ours', 'seconds', 'leaf_credit', 'other', null, true, '4 PCH for each Day you stated was vacation (§5.I, §8.B) or a Personal Day (§8.L.3). Counted toward the guarantee.'),
             self::column('PDDOM', 'PDDOM', 'Domestic Per Diem Days. Days, not hours or money.', 'guide', 'days', 'cash', 'per_diem', null, false, self::PER_DIEM),
             self::column('PDINTL', 'PDINTL', 'International Per Diem Days. Days, not hours or money.', 'live', 'days', 'cash', 'per_diem', null, false, self::PER_DIEM),
             self::column('DYMBG', 'DYMBG', 'Daily prorate of the monthly bid period guarantee. Explains the guarantee; not an extra earning.', 'live', 'seconds', 'allocation_only', 'allocation', null, true, 'The contract Month\'s guarantee (greater of MBPG and the Bid Line Guarantee) divided by its days. Explains the guarantee; the total is the share for these dates.'),
@@ -64,7 +65,7 @@ final class PayAuditColumnRegistry
         return [
             ['code' => 'INSTR', 'label' => 'REG component in company instructions', 'evidence' => 'guide', 'note' => 'Rule and unit not verified.'],
             ['code' => 'SICK', 'label' => 'Sick', 'evidence' => 'guide', 'note' => 'Absence credit and bank usage are separate; not calculated yet.'],
-            ['code' => 'Vacation', 'label' => 'Vacation-related code', 'evidence' => 'guide', 'note' => 'Rainmaker code not verified.'],
+            ['code' => 'Vacation', 'label' => 'Vacation-related code', 'evidence' => 'guide', 'note' => 'Rainmaker code not verified. This app shows vacation in its own VAC column.'],
             ['code' => 'OTDHD', 'label' => 'Day-off deadhead family', 'evidence' => 'guide', 'note' => 'Definition and rate mapping not verified.'],
             ['code' => 'OTMIN', 'label' => 'Minimum day credits for work on a Day Off', 'evidence' => 'guide', 'note' => 'Top-up versus alternative not verified.'],
             ['code' => 'OTTRNG', 'label' => 'Day-off training component', 'evidence' => 'guide', 'note' => 'Mapping and overlap with training credit not verified.'],
@@ -92,7 +93,7 @@ final class PayAuditColumnRegistry
                 self::item('AWDBPG', 'Awarded Bid Period Guarantee', 'Published award baseline.', 'live'),
                 self::item('ADJBPG', 'Adjusted Bid Period Guarantee', 'Guarantee after each explained reduction or adjustment.', 'live'),
             ]],
-            ['key' => 'credit', 'label' => 'Credit Summary', 'deferred' => false, 'note' => 'Per contract Month. Credits toward the guarantee are the Month\'s REG and 1N7 credits; day-off credits are paid in addition.', 'items' => [
+            ['key' => 'credit', 'label' => 'Credit Summary', 'deferred' => false, 'note' => 'Per contract Month. Credits toward the guarantee are the Month\'s REG, 1N7 and VAC credits; day-off credits are paid in addition.', 'items' => [
                 self::item('CRTMBG', 'Credits towards bid period guarantee', 'Sum of eligible contributors only.', 'live'),
                 self::item('MBGBAL', 'Balance of guarantee less credits towards it', 'Guarantee top-up, not another full guarantee.', 'live'),
                 self::item('TLDON', 'Bid Period Total of Day On credits', 'Selected base with guarantee interaction explained.', 'live'),

@@ -61,7 +61,7 @@ class PayAuditReportBuilder
     /** First-release pay categories this version does not calculate yet. */
     private const NOT_CALCULATED = [
         'surface_deadhead' => 'Deadhead by surface',
-        'non_flight' => 'Training, CBT, sick and vacation',
+        'non_flight' => 'Training, CBT and sick leave',
         'protections' => 'Hostile area, late travel home, transition and carry protections',
         'per_diem' => 'Per diem',
         'banks' => 'Banks',
@@ -91,6 +91,7 @@ class PayAuditReportBuilder
         $inputs = $user->payAuditInputs()->active()->where('context', $selection->context)->orderBy('id')->get();
         $dayStatuses = PayCreditBuilder::dayStatuses($inputs)->map(fn (PayAuditInput $input): string => $input->value)->all();
         $reserveStatuses = PayCreditBuilder::reserveStatuses($inputs)->map(fn (PayAuditInput $input): string => $input->value)->all();
+        $vacationStatuses = PayCreditBuilder::vacationStatuses($inputs)->map(fn (PayAuditInput $input): string => $input->value)->all();
         ['activities' => $activities, 'scheduled' => $scheduled, 'reserve' => $reserve, 'components' => $components] = $evidence = $this->evidence($user, $selection, $nearby, $inputs);
         $sources = [$evidence];
         $bidMonths = [];
@@ -100,13 +101,13 @@ class PayAuditReportBuilder
         foreach ($periods as $period) {
             $monthSelection = new PayAuditSelection($selection->context, PayAuditSelectionMode::ExactDates, $period->start, $period->end, $selection->cutoff);
             $sources[] = $month = $this->evidence($user, $monthSelection, $nearby, $inputs);
-            $totals = $this->table->build($monthSelection, $month['activities'], $month['scheduled'], $month['components'], $month['reserve'], [], $dayStatuses, $reserveStatuses)['totals'];
-            $bidMonths[] = $this->guarantees->month($period, $this->awards->forMonth($user, $period->label), $totals['REG'], $totals['1N7'], $totals['DOFF']);
+            $totals = $this->table->build($monthSelection, $month['activities'], $month['scheduled'], $month['components'], $month['reserve'], [], $dayStatuses, $reserveStatuses, $vacationStatuses)['totals'];
+            $bidMonths[] = $this->guarantees->month($period, $this->awards->forMonth($user, $period->label), $totals['REG'], $totals['1N7'], $totals['VAC'], $totals['DOFF']);
         }
 
         $rangeStart = min($from->toDateString(), $periods[0]->start->toDateString());
         $rangeEnd = max($to->toDateString(), end($periods)->end->toDateString());
-        $dayInputIds = $inputs->filter(fn (PayAuditInput $input): bool => in_array($input->type, [PayAuditInputType::DayStatus, PayAuditInputType::OneInSeven, PayAuditInputType::ReserveStatus], true)
+        $dayInputIds = $inputs->filter(fn (PayAuditInput $input): bool => in_array($input->type, [PayAuditInputType::DayStatus, PayAuditInputType::OneInSeven, PayAuditInputType::ReserveStatus, PayAuditInputType::VacationStatus], true)
             && $input->subject_date !== null && $input->subject_date->toDateString() >= $rangeStart && $input->subject_date->toDateString() <= $rangeEnd)
             ->pluck('id')->all();
 
@@ -163,7 +164,7 @@ class PayAuditReportBuilder
             'scheduled' => $scheduled,
             'components' => $components,
             'bid_months' => $bidMonths,
-            'table' => $this->table->build($selection, $activities, $scheduled, $components, $reserve, $bidMonths, $dayStatuses, $reserveStatuses),
+            'table' => $this->table->build($selection, $activities, $scheduled, $components, $reserve, $bidMonths, $dayStatuses, $reserveStatuses, $vacationStatuses),
             'inputs' => $inputs->whereIn('id', $usedInputIds)->map(fn (PayAuditInput $input): array => [
                 'id' => $input->id,
                 'type' => $input->type->value,
@@ -310,7 +311,9 @@ class PayAuditReportBuilder
 
         $coverage[] = ['key' => 'reserve', 'label' => 'Reserve credit', 'state' => 'conditional', 'note' => 'Each Day you stated you performed R-1, R-2 or R-3 is credited the greater of 4 PCH or that Day\'s flight and deadhead credit (§5.G); RSRV shows the top-up. R-4 earns no reserve credit (§25.D.6). Reserve in your saved schedule counts only once you state what you performed.'];
 
-        $coverage[] = ['key' => 'guarantees', 'label' => 'Guarantees', 'state' => 'conditional', 'note' => 'Compared per whole contract Month (§5.D.1, §17.B), from MBPG and your bid award\'s line value. Proration for unavailability, Composite and CQ Training Lines, and credits not recorded here (vacation, training) are not included.'];
+        $coverage[] = ['key' => 'vacation', 'label' => 'Vacation and Personal Days', 'state' => 'conditional', 'note' => 'Each Day you stated was vacation (§5.I, §8.B) or a Personal Day (§8.L.3) is VAC, 4 PCH counted toward Monthly Pay. A vacation Day that also has duty, or falls on a stated day off (§8.C.2), is not credited. The vacation bank is not tracked.'];
+
+        $coverage[] = ['key' => 'guarantees', 'label' => 'Guarantees', 'state' => 'conditional', 'note' => 'Compared per whole contract Month (§5.D.1, §17.B), from MBPG and your bid award\'s line value. Proration for unavailability, Composite and CQ Training Lines, and credits not recorded here (training, sick leave) are not included.'];
 
         $coverage[] = ['key' => 'premiums', 'label' => 'Day-off flying and one-in-seven', 'state' => 'conditional', 'note' => 'Open Time flown on a day you stated was a Scheduled Duty Free Day Off is OTBLK, paid × 1.5 in addition to Monthly Pay (§5.L.1.b). Each company-assigned one-in-seven you recorded beyond three in a contract Month is 4 PCH (§5.D.6). Non-flight duty on a day off (§5.L.2) needs actual Duty hours and is not calculated.'];
 

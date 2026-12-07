@@ -75,7 +75,7 @@ class PayAuditTableTest extends TestCase
     {
         $table = $this->build(User::factory()->create(), ['mode' => 'payroll_month', 'month' => '2026-11'])['table'];
 
-        $this->assertSame(['SKDBLK', 'ACTBLK', 'REG', 'BLKCR', 'DHD', 'RSRV', 'DOFF', 'OTBLK', 'OTRSRV', '1N7', 'PDDOM', 'PDINTL', 'DYMBG'], array_column($table['columns'], 'code'));
+        $this->assertSame(['SKDBLK', 'ACTBLK', 'REG', 'BLKCR', 'DHD', 'RSRV', 'DOFF', 'OTBLK', 'OTRSRV', '1N7', 'VAC', 'PDDOM', 'PDINTL', 'DYMBG'], array_column($table['columns'], 'code'));
         $this->assertSame(['BLKCR' => 'REG', 'DHD' => 'REG', 'RSRV' => 'REG', 'OTBLK' => 'DOFF', 'OTRSRV' => 'DOFF'], array_filter(array_column($table['columns'], 'parent', 'code')));
         $this->assertCount(30, $table['days']);
         $this->assertSame(['bid', 'credit', 'day_off', 'other', 'bid_period_pay'], array_column($table['summary_groups'], 'key'));

@@ -15,18 +15,18 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Records a pilot's statement about one past UTC Day: whether it was a Scheduled Duty Free Day
- * Off (§5.D.2, §5.L), a company-assigned, unpaid one-in-seven (§5.D.6), or which reserve the
- * pilot performed (§5.G, §25). The statement
+ * Off (§5.D.2, §5.L), a company-assigned, unpaid one-in-seven (§5.D.6), which reserve the
+ * pilot performed (§5.G, §25), or whether it was a vacation or Personal Day (§5.I, §8). The statement
  * supersedes the active one for that Day and type, and is rejected when another tab changed it
  * first. Neither the logbook nor the schedule is written.
  */
 class RecordPayAuditDay
 {
     /** The Day statements this action records. */
-    public const TYPES = [PayAuditInputType::DayStatus, PayAuditInputType::OneInSeven, PayAuditInputType::ReserveStatus];
+    public const TYPES = [PayAuditInputType::DayStatus, PayAuditInputType::OneInSeven, PayAuditInputType::ReserveStatus, PayAuditInputType::VacationStatus];
 
     /** What each statement is called in the stale-form message. */
-    private const NAMES = ['day_status' => 'day-off', 'one_in_seven' => 'one-in-seven', 'reserve_status' => 'reserve'];
+    private const NAMES = ['day_status' => 'day-off', 'one_in_seven' => 'one-in-seven', 'reserve_status' => 'reserve', 'vacation_status' => 'vacation'];
 
     /**
      * @param  array{value?: mixed, source?: mixed, reason?: mixed}  $input

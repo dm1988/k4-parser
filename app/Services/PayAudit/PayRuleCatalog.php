@@ -31,7 +31,7 @@ namespace App\Services\PayAudit;
  */
 final class PayRuleCatalog
 {
-    public const VERSION = 'cba-2021-rules-4';
+    public const VERSION = 'cba-2021-rules-5';
 
     public const SOURCE = [
         'agreement' => 'Kalitta Air pilots CBA, 2021 edition, Part I',
@@ -47,6 +47,8 @@ final class PayRuleCatalog
     public const SURFACE_DEADHEAD = 'CBA21-5H2-SURFACE-DEADHEAD';
 
     public const RESERVE = 'CBA21-5G-RESERVE';
+
+    public const VACATION = 'CBA21-5I-VACATION';
 
     public const MBPG = 'CBA21-5C-MBPG';
 
@@ -95,7 +97,7 @@ final class PayRuleCatalog
                 'The greatest of MBPG, PCH accrued in the Month and the Bid Line Guarantee. Alternative floors are compared, never added together.',
                 'The contract Month. January is the 1st–30th, February is January 31st–March 1st and March is the 2nd–31st (§2 "Month").',
                 'Every credit toward the guarantee on every day of the Month, and the guarantee.',
-                'Accrued PCH is the Month\'s REG and 1N7 credits; vacation, training and other credits are not recorded yet. DYMBG spreads the guarantee over the Month\'s days as an explanation only.'),
+                'Accrued PCH is the Month\'s REG, 1N7 and VAC credits; training and other credits are not recorded yet. DYMBG spreads the guarantee over the Month\'s days as an explanation only.'),
             self::rule(self::LINE_GUARANTEE, 'Bid Line Guarantee', 'conditional', true, '§5.F, §17.E', '26, 119', '38, 131', ['AWDBPG'],
                 'The published value of the awarded Bid Line. Reserve Lines have none.',
                 'The contract Month of the award.',
@@ -116,11 +118,11 @@ final class PayRuleCatalog
                 'The Scheduled Duty Free Day Off.',
                 'Your day-off statement, the assignment and its actual Duty hours.',
                 'Actual Duty hours are not recorded, so reserve and deadhead on a stated day off stay not calculated. Alternative minimums are never added together.'),
-            self::rule('CBA21-5I-VACATION', 'Vacation', 'needs_evidence', false, '§5.I', '27', '39', [],
-                '4 PCH for each Day of Vacation.',
-                'Each Day of Vacation.',
-                'Vacation days from the company record.',
-                'Vacation days are not recorded yet. The bank debit is separate.'),
+            self::rule(self::VACATION, 'Vacation and Personal Days', 'verified', true, '§5.I, §8.B–C, §8.L.3, §8.M.1', '27, 47–48, 54', '39, 59–60, 66', ['VAC'],
+                '4 PCH (four hours of Flight Pay) for each Day of vacation, and 4 PCH for each Personal Day, counted toward Monthly Pay as accrued PCH (§5.D.1.b).',
+                'Each vacation Day, 0000Z to 2359Z (§8.M.1).',
+                'Your statement that the Day was a vacation Day or a Personal Day, with its source.',
+                'No duty is required on vacation (§8.C.1), so a Day that also has duty is not credited until you resolve it. A vacation Day on a Scheduled Duty Free Day Off is not deducted from the bank (§8.C.2) and is not calculated. The vacation bank debit and pay in lieu of vacation (§8.K) are separate. §8.B keeps pay at no less than MBPG in a Bid Period with vacation, if you were available for your other scheduled Duty Days.'),
             self::rule('CBA21-5J-SICK', 'Sick leave', 'needs_contract', false, '§5.J', '27', '39', [],
                 'Sick bank debited under §7.C.3.',
                 'Not set.',
