@@ -49,7 +49,7 @@ use Illuminate\Support\Collection;
  */
 class PayCreditBuilder
 {
-    public const VERSION = 'credits-7+'.PayRuleCatalog::VERSION;
+    public const VERSION = 'credits-8+'.PayRuleCatalog::VERSION;
 
     public const DAY_OFF_CONDITION = 'Assumes this was not a Scheduled Duty Free Day Off; day-off flying is paid under §5.L.1 instead.';
 
@@ -304,8 +304,8 @@ class PayCreditBuilder
      * per contract Month from the pilot's statements, which may be fewer than were scheduled, so
      * the credit is conditional on that. At 16 or more, §5.N.3 gives Monthly Guarantee instead of
      * the daily credit; which guarantee that is has not been settled, so those Days are not
-     * calculated. Training on a stated day off is paid as Duty on a day off (OTDUTY), where §5.N.5
-     * and §5.L.2 are not stacked until their interaction is interpreted. A Day that also has flying, deadhead, reserve or
+     * calculated. Training on a stated day off is paid once as Duty on a day off (OTDUTY), with
+     * §5.N.5's 4 PCH as the assignment's PCH under §5.L.2. A Day that also has flying, deadhead, reserve or
      * vacation waits for the pilot to resolve it instead of paying both.
      *
      * @param  Collection<int, PayAuditInput>  $inputs
@@ -538,9 +538,13 @@ class PayCreditBuilder
      * alternatives are never added together. Duty runs from report to release (§18.B), from the pilot's
      * statement. Reserve alone is OTRSRV; any other non-flight Duty is OTDUTY.
      *
-     * Reserve with no call-out pays its 4 PCH. Training on a day off also meets §5.N.5, flying the
-     * same Day is paid under §5.L.1, and R-4 earns no reserve credit (§25.D.6); how each combines
-     * with §5.L.2 is not settled, so those Days are not calculated.
+     * Performed R-1 to R-3 with no further assignment pays its 4 PCH, the supported minimum: the
+     * clause does not require pay for every reserve hour, so reported standby above 4 hours is named
+     * but not credited. A deadhead or training on the Day is a further assignment, so its Duty hours
+     * count. Training on a day off is paid once: §5.N.5's 4 PCH is read as the assignment's PCH in
+     * the greater-of, a provisional reading carried as a condition. Flying the same Day is paid under
+     * §5.L.1 and R-4 earns no reserve credit (§25.D.6); how each combines with §5.L.2 is not settled,
+     * so those Days are not calculated.
      *
      * @param  Collection<int, PayAuditInput>  $inputs
      * @param  Collection<string, PayAuditInput>  $days
@@ -597,7 +601,6 @@ class PayCreditBuilder
             $rule = 'Non-flight Duty on your Scheduled Duty Free Day Off is paid the greatest of 4 PCH, the assignment\'s PCH or the actual hours of Duty, in addition to Monthly Guarantee (§5.L.2).';
 
             $unsupported = match (true) {
-                $hasTraining => 'Training on your stated Scheduled Duty Free Day Off is paid 4 PCH in addition to MBPG (§5.N.5), and §5.L.2 also applies. They are not added together until their interaction is interpreted, so it is not calculated.',
                 $flying->has($date) => 'This day off also has flying, paid × 1.5 under §5.L.1 (OTBLK). Whether its non-flight Duty is also paid under §5.L.2 is not settled, so it is not calculated.',
                 $reserveType === 'r4' => 'R-4 earns no reserve pay credit (§25.D.6). Whether R-4 on a day off is Duty paid under §5.L.2 is not settled, so it is not calculated.',
                 default => null,
@@ -612,7 +615,7 @@ class PayCreditBuilder
             $missing = match (true) {
                 $plannedOnly => 'Reserve is in your saved schedule for this day off. State whether you performed it and which type: '.$rule,
                 $statement === null && $deadheads !== [] => 'Record when you reported and were released for this day off\'s deadhead. '.$rule,
-                $statement?->value === 'not_reported' && $deadheads !== [] => 'You stated you did not report for Duty on this day off, but it has deadhead. Check which is right.',
+                $statement?->value === 'not_reported' && ($deadheads !== [] || $hasTraining) => 'You stated you did not report for Duty on this day off, but it has '.($hasTraining ? 'Training' : 'deadhead').'. Check which is right.',
                 $statement?->value === 'reported' && $reported->contains(fn (PayAuditInput $other): bool => $other->id !== $statement->id && $this->overlaps($statement, $other)) => 'Your Duty on this day off overlaps the Duty you recorded on another Day. Correct one of them so no hour is paid twice.',
                 default => null,
             };
@@ -623,10 +626,16 @@ class PayCreditBuilder
                 continue;
             }
 
+            $trainingReading = $hasTraining ? 'Reads §5.N.5\'s 4 PCH for Training on a day off as the assignment\'s PCH under §5.L.2, so one amount is paid. §5.N.5 says "in addition to MBPG" and §5.D.2 lists accrued PCH and §5.L credit separately, so payroll may apply them differently.' : null;
+
             if ($statement?->value !== 'reported' || $statement->duty_started_at === null || $statement->duty_ended_at === null) {
+                $conditions = array_filter([
+                    $statement === null ? ($hasTraining ? 'Assumes your Duty was no longer than 4 hours. Record your report and release if it was.' : 'Assumes you were not called out to another assignment. Record your report and release if you were.') : null,
+                    $trainingReading,
+                ]);
                 $duty[] = $this->component('day-off-duty-'.$date, PayRuleCatalog::NONFLIGHT_SDFDO, $code, $date, 'known', $label,
                     basis: 'day_off_duty_minimum', basisSeconds: self::DAY_OFF_DUTY_MINIMUM_SECONDS, weight: '1', credit: self::DAY_OFF_DUTY_MINIMUM_SECONDS,
-                    condition: $statement === null ? 'Assumes you were not called out, or that your Duty was no longer than 4 hours. Record your report and release if it was.' : null,
+                    condition: $conditions === [] ? null : implode(' ', $conditions),
                     explanation: $rule.' '.$label.': 4 PCH.'.$source,
                     towardGuarantee: false, evidence: $evidence);
 
@@ -638,14 +647,17 @@ class PayCreditBuilder
             $dutySeconds = (int) $startsAt->diffInSeconds($endsAt, true);
             $knownDeadheads = array_filter($deadheads, fn (array $component): bool => $component['state'] === 'known');
             $deadheadSeconds = ExactSeconds::sum(array_map(fn (array $component): int|string => $component['credit'] ?? 0, $knownDeadheads));
-            $greatest = collect([self::DAY_OFF_DUTY_MINIMUM_SECONDS, $dutySeconds, $deadheadSeconds])
+            $standbyOnly = $deadheads === [] && ! $hasTraining && $reserveType !== null;
+            $greatest = collect([self::DAY_OFF_DUTY_MINIMUM_SECONDS, $standbyOnly ? 0 : $dutySeconds, $deadheadSeconds])
                 ->reduce(fn (int|string $carry, int|string $seconds): int|string => ExactSeconds::rational($seconds)->isGreaterThan(ExactSeconds::rational($carry)) ? $seconds : $carry, 0);
             $dayStart = CarbonImmutable::parse($date, 'UTC')->startOfDay();
             $conditions = array_filter([
-                $startsAt->lt($dayStart) || $endsAt->gt($dayStart->addDay()) ? 'Your Duty runs past 0000Z; all of it is counted on '.$date.'. How §5.L.2 treats Duty that spans two Days is not settled.' : null,
+                ! $standbyOnly && ($startsAt->lt($dayStart) || $endsAt->gt($dayStart->addDay())) ? 'Your Duty runs past 0000Z; all of it is counted on '.$date.'. How §5.L.2 treats Duty that spans two Days is not settled.' : null,
                 count($knownDeadheads) < count($deadheads) ? 'Assumes each deadhead\'s own credit (§5.H) is no more than your Duty hours.' : null,
-                $reserveType !== null && $dutySeconds > self::DAY_OFF_DUTY_MINIMUM_SECONDS ? 'Counts all the Duty you reported. §5.L.2 does not require pay for every hour of a reserve assignment, so whether reserve hours without a call-out count is not settled.' : null,
-                $deadheads === [] && $reserveType === null ? 'Assumes this Duty was a company assignment other than flying, such as a meeting or a check.' : null,
+                $standbyOnly && $dutySeconds > self::DAY_OFF_DUTY_MINIMUM_SECONDS ? 'Credits the 4 PCH supported for reserve with no further assignment. The '.$this->clock($dutySeconds - self::DAY_OFF_DUTY_MINIMUM_SECONDS).' of reported Duty above it is not credited, because §5.L.2 does not require pay for every hour of a reserve assignment.'
+                    .($reserveType === 'r1' ? ' R-1\'s Duty Time begins when you report to the designated location (§25.A), the strongest case for counting all of it.' : '') : null,
+                $deadheads === [] && $reserveType === null && ! $hasTraining ? 'Assumes this Duty was a company assignment other than flying, such as a meeting or a check.' : null,
+                $trainingReading,
             ]);
 
             $duty[] = $this->component('day-off-duty-'.$date, PayRuleCatalog::NONFLIGHT_SDFDO, $code, $date, 'known', $label,

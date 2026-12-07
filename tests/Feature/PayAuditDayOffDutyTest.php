@@ -37,14 +37,16 @@ class PayAuditDayOffDutyTest extends TestCase
             ->create(['label' => '2026-11', 'starts_on' => '2026-11-01', 'ends_on' => '2026-11-30']);
     }
 
-    public function test_non_flight_duty_on_a_day_off_pays_the_greater_of_four_pch_or_the_reported_hours_above_monthly_guarantee(): void
+    public function test_non_flight_duty_on_a_day_off_pays_the_greater_of_four_pch_or_the_reported_hours_and_standby_alone_pays_four(): void
     {
         $user = User::factory()->create();
 
-        foreach (['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05'] as $date) {
+        foreach (['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06'] as $date) {
             $this->state($user, $date, PayAuditInputType::DayStatus, 'day_off');
         }
 
+        $this->state($user, '2026-11-06', PayAuditInputType::TrainingStatus, 'training');
+        $this->duty($user, '2026-11-06', '2026-11-06T08:00', '2026-11-06T14:00');
         $this->state($user, '2026-11-02', PayAuditInputType::ReserveStatus, 'r1');
         $this->state($user, '2026-11-03', PayAuditInputType::ReserveStatus, 'r3');
         $this->state($user, '2026-11-03', PayAuditInputType::DayOffDuty, 'not_reported');
@@ -70,10 +72,11 @@ class PayAuditDayOffDutyTest extends TestCase
 
         $report = $this->build($user, self::WEEK);
 
-        $this->assertSame(['known', 45000], array_slice($this->cell($report, '2026-11-02', 'OTRSRV'), 0, 2));
-        $this->assertStringContainsString('does not require pay for every hour of a reserve assignment', (string) $this->cell($report, '2026-11-02', 'OTRSRV')[2]);
+        $this->assertSame(['known', 14400], array_slice($this->cell($report, '2026-11-02', 'OTRSRV'), 0, 2));
+        $this->assertStringContainsString('The 8:30 of reported Duty above it is not credited', (string) $this->cell($report, '2026-11-02', 'OTRSRV')[2]);
+        $this->assertStringContainsString('§25.A', (string) $this->cell($report, '2026-11-02', 'OTRSRV')[2]);
         $this->assertSame(['known', 0, null], $this->cell($report, '2026-11-02', 'RSRV'));
-        $this->assertSame(['known', 45000], array_slice($this->cell($report, '2026-11-02', 'DOFF'), 0, 2));
+        $this->assertSame(['known', 14400], array_slice($this->cell($report, '2026-11-02', 'DOFF'), 0, 2));
         $this->assertSame(['known', 14400, null], $this->cell($report, '2026-11-03', 'OTRSRV'));
         $this->assertSame(['known', 0, null], $this->cell($report, '2026-11-04', 'DHD'));
         $this->assertSame(['known', 27000], array_slice($this->cell($report, '2026-11-04', 'OTDUTY'), 0, 2));
@@ -81,12 +84,15 @@ class PayAuditDayOffDutyTest extends TestCase
         $this->assertStringContainsString('Assumes each deadhead', (string) $this->cell($report, '2026-11-04', 'OTDUTY')[2]);
         $this->assertSame(['known', 14400], array_slice($this->cell($report, '2026-11-05', 'OTDUTY'), 0, 2));
         $this->assertStringContainsString('company assignment other than flying', (string) $this->cell($report, '2026-11-05', 'OTDUTY')[2]);
+        $this->assertSame(['known', 21600], array_slice($this->cell($report, '2026-11-06', 'OTDUTY'), 0, 2));
+        $this->assertStringContainsString('Reads §5.N.5', (string) $this->cell($report, '2026-11-06', 'OTDUTY')[2]);
+        $this->assertSame(['known', 0, null], $this->cell($report, '2026-11-06', 'TRNG'));
 
         $duty = collect($report['components'])->where('rule_id', PayRuleCatalog::NONFLIGHT_SDFDO)->whereIn('code', ['OTRSRV', 'OTDUTY']);
         $this->assertSame([false], $duty->pluck('toward_guarantee')->unique()->values()->all());
 
         $month = $this->build($user, self::MONTH)['bid_months'][0]['items'];
-        $this->assertSame(45000 + 14400 + 27000 + 14400, $month['TLDOFF']['known_subtotal']);
+        $this->assertSame(14400 + 14400 + 27000 + 14400 + 21600, $month['TLDOFF']['known_subtotal']);
         $this->assertSame(0, $month['CRTMBG']['known_subtotal']);
     }
 
@@ -107,6 +113,9 @@ class PayAuditDayOffDutyTest extends TestCase
         $this->flown($user, '2026-11-05');
         $this->state($user, '2026-11-06', PayAuditInputType::DayStatus, 'day_off');
         $this->state($user, '2026-11-06', PayAuditInputType::ReserveStatus, 'r4');
+        $this->state($user, '2026-11-07', PayAuditInputType::DayStatus, 'day_off');
+        $this->state($user, '2026-11-07', PayAuditInputType::TrainingStatus, 'training');
+        $this->state($user, '2026-11-07', PayAuditInputType::DayOffDuty, 'not_reported');
 
         $report = $this->build($user, self::WEEK);
 
@@ -119,6 +128,7 @@ class PayAuditDayOffDutyTest extends TestCase
         $this->assertStringContainsString('also has flying', $this->reason($report, '2026-11-05', 'OTRSRV'));
         $this->assertSame('unsupported', $this->cell($report, '2026-11-06', 'OTRSRV')[0]);
         $this->assertStringContainsString('§25.D.6', $this->reason($report, '2026-11-06', 'OTRSRV'));
+        $this->assertStringContainsString('did not report for Duty on this day off, but it has Training', $this->reason($report, '2026-11-07', 'OTDUTY'));
     }
 
     public function test_a_duty_statement_needs_a_report_and_release_on_its_day_and_rejects_a_stale_form(): void

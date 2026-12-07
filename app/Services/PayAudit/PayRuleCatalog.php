@@ -31,7 +31,7 @@ namespace App\Services\PayAudit;
  */
 final class PayRuleCatalog
 {
-    public const VERSION = 'cba-2021-rules-9';
+    public const VERSION = 'cba-2021-rules-10';
 
     public const SOURCE = [
         'agreement' => 'Kalitta Air pilots CBA, 2021 edition, Part I',
@@ -119,11 +119,11 @@ final class PayRuleCatalog
                 'The departure Day, when you stated that Day was a Scheduled Duty Free Day Off.',
                 'Your statement that the Day was a Scheduled Duty Free Day Off, with its source. Flight Duty on a day off can only be an Open Time award (§5.L.1.a).',
                 'A blank day on a bid line or roster is not day-off evidence: day trades and line changes move days off.'),
-            self::rule(self::NONFLIGHT_SDFDO, 'Non-flight duty on a day off', 'conditional', true, '§5.L.2, §18.B, §5.N.5', '28, 131–132', '40, 143–144', ['OTRSRV', 'OTDUTY'],
-                'The greatest of 4 PCH, the assignment\'s PCH (4 for reserve, the deadhead\'s §5.H credit) or the actual hours of Duty from report to release (§18.B), paid in addition to Monthly Guarantee. One amount for the Day: the alternatives are never added together.',
+            self::rule(self::NONFLIGHT_SDFDO, 'Non-flight duty on a day off', 'conditional', true, '§5.L.2, §18.B, §25.A–C, §5.N.5', '28–29, 131–132, 183–185', '40–41, 143–144, 195–197', ['OTRSRV', 'OTDUTY'],
+                'The greatest of 4 PCH, the assignment\'s PCH (4 for reserve or Training, the deadhead\'s §5.H credit) or the actual hours of Duty from report to release (§18.B), paid in addition to Monthly Guarantee. One amount for the Day: the alternatives are never added together.',
                 'The Scheduled Duty Free Day Off. Duty that runs past 0000Z is counted on the Day you recorded it.',
                 'Your day-off statement, the reserve, deadhead or training on the Day, and your record of when you reported and were released (UTC).',
-                'Reserve with no record of report and release assumes no call-out and pays 4 PCH. Deadhead needs the record. Whether reserve hours without a call-out count as Duty is not settled, so counting them is a condition. Training (§5.N.5), flying the same Day (§5.L.1) and R-4 on a day off are not calculated. Deadhead on a day off adds nothing to DHD.'),
+                'Performed R-1 to R-3 with no further assignment pays 4 PCH, the supported minimum: the clause does not require pay for every reserve hour, so reported standby above it is named, not credited. A deadhead or Training the same Day is a further assignment, and its Duty hours count. Training is paid once, reading §5.N.5\'s 4 PCH as the assignment\'s PCH; that reading is provisional and a condition. Deadhead needs the record. Flying the same Day (§5.L.1) and R-4 on a day off are not calculated. Deadhead on a day off adds nothing to DHD.'),
             self::rule(self::VACATION, 'Vacation and Personal Days', 'verified', true, '§5.I, §8.B–C, §8.L.3, §8.M.1', '27, 47–48, 54', '39, 59–60, 66', ['VAC'],
                 '4 PCH (four hours of Flight Pay) for each Day of vacation, and 4 PCH for each Personal Day, counted toward Monthly Pay as accrued PCH (§5.D.1.b).',
                 'Each vacation Day, 0000Z to 2359Z (§8.M.1).',

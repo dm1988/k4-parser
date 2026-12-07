@@ -86,7 +86,7 @@ class PayAuditTrainingTest extends TestCase
         $this->assertSame(['needs_evidence', 0], [$report['bid_months'][0]['items']['CRTMBG']['state'], $report['bid_months'][0]['items']['CRTMBG']['known_subtotal']]);
     }
 
-    public function test_training_on_a_stated_day_off_or_on_a_day_with_other_duty_is_not_credited(): void
+    public function test_training_on_a_stated_day_off_is_day_off_duty_and_on_a_day_with_other_duty_is_not_credited(): void
     {
         $user = User::factory()->create();
         $this->flown($user, '2026-11-02');
@@ -105,8 +105,8 @@ class PayAuditTrainingTest extends TestCase
         $this->assertSame('needs_evidence', $this->cell($report, '2026-11-03', 'TRNG')[0]);
         $this->assertSame('needs_evidence', $this->cell($report, '2026-11-03', 'VAC')[0]);
         $this->assertSame(['known', 0, null], $this->cell($report, '2026-11-04', 'TRNG'));
-        $this->assertSame(['unsupported', null, null], $this->cell($report, '2026-11-04', 'OTDUTY'));
-        $this->assertStringContainsString('§5.N.5', $this->reason($report, '2026-11-04', 'OTDUTY'));
+        $this->assertSame(['known', 14400], array_slice($this->cell($report, '2026-11-04', 'OTDUTY'), 0, 2));
+        $this->assertStringContainsString('Reads §5.N.5', (string) $this->cell($report, '2026-11-04', 'OTDUTY')[2]);
         $this->assertFalse(collect($report['components'])->firstWhere('date', '2026-11-04')['toward_guarantee']);
         $this->assertSame(['known', 14400, 'Assumes fewer than 16 Days of Training were scheduled in 2026-11; you recorded 4.'], $this->cell($report, '2026-11-05', 'TRNG'));
     }
