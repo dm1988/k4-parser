@@ -68,7 +68,7 @@ use Carbon\CarbonImmutable;
  */
 class PayAuditTableBuilder
 {
-    public const VERSION = 'daily-table-4+'.PayAuditColumnRegistry::VERSION;
+    public const VERSION = 'daily-table-5+'.PayAuditColumnRegistry::VERSION;
 
     /** Summary groups whose values belong to a contract Month (§17.B Bid Period). */
     private const PER_MONTH_GROUPS = ['bid', 'credit', 'day_off'];
@@ -83,9 +83,10 @@ class PayAuditTableBuilder
      * @param  list<ReserveActivity>  $reserve
      * @param  list<BidMonth>  $bidMonths  The contract Months the dates touch, with their guarantee comparison.
      * @param  array<string, string>  $dayStatuses  The pilot's day-off statements by Day: day_off or work_day.
+     * @param  array<string, string>  $reserveStatuses  The pilot's reserve statements by Day: r1 to r4, or none.
      * @return Table
      */
-    public function build(PayAuditSelection $selection, array $activities, array $scheduled, array $components = [], array $reserve = [], array $bidMonths = [], array $dayStatuses = []): array
+    public function build(PayAuditSelection $selection, array $activities, array $scheduled, array $components = [], array $reserve = [], array $bidMonths = [], array $dayStatuses = [], array $reserveStatuses = []): array
     {
         $months = collect($bidMonths)->keyBy('label');
         $columns = PayAuditColumnRegistry::columns();
@@ -106,6 +107,7 @@ class PayAuditTableBuilder
                 array_values($componentsByDay->get($key, collect())->all()),
                 $reserveDays->has($key),
                 $dayStatuses[$key] ?? null,
+                $reserveStatuses[$key] ?? null,
                 $months->get(CrewPayPeriod::labelForDate($key))['daily'] ?? null,
                 $columns,
             );
@@ -153,11 +155,12 @@ class PayAuditTableBuilder
      * @param  list<ScheduledLeg>  $scheduled
      * @param  list<Component>  $components
      * @param  ?string  $dayStatus  The pilot's statement: day_off (a Scheduled Duty Free Day Off) or work_day.
+     * @param  ?string  $reserveStatus  The pilot's statement: the reserve type performed (r1 to r4), or none.
      * @param  ?Cell  $dailyGuarantee  The day's share of its contract Month's guarantee.
      * @param  list<Column>  $columns
      * @return Day
      */
-    private function day(string $date, bool $completed, CarbonImmutable $cutoff, array $activities, array $scheduled, array $components, bool $hasReserve, ?string $dayStatus, ?array $dailyGuarantee, array $columns): array
+    private function day(string $date, bool $completed, CarbonImmutable $cutoff, array $activities, array $scheduled, array $components, bool $hasReserve, ?string $dayStatus, ?string $reserveStatus, ?array $dailyGuarantee, array $columns): array
     {
         $byDetail = collect($components)->groupBy('detail_key');
         $details = [
@@ -167,14 +170,16 @@ class PayAuditTableBuilder
         usort($details, fn (array $a, array $b): int => [$a['std'] ?? $a['atd'] ?? '', $a['key']] <=> [$b['std'] ?? $b['atd'] ?? '', $b['key']]);
         $sources = collect($details)->flatMap(fn (array $detail): array => $detail['source'] === 'mixed' ? ['logbook', 'schedule'] : [$detail['source']])->unique()->sort()->values()->all();
         $dayOff = $dayStatus === 'day_off';
-        $hasEvidence = $activities !== [] || $scheduled !== [] || $hasReserve || $dayOff;
+        $hasEvidence = $activities !== [] || $scheduled !== [] || $hasReserve || $dayOff || $reserveStatus !== null;
+        $performedReserve = isset(PayCreditBuilder::RESERVE_TYPES[(string) $reserveStatus]);
+        $reserveOnDay = $performedReserve || ($hasReserve && $reserveStatus === null);
         $flownUnstated = $dayStatus === null && collect($components)->contains(fn (array $component): bool => $component['code'] === 'BLKCR');
         $leaves = [
             'BLKCR' => $this->credit('BLKCR', $completed, $cutoff, $hasEvidence, $components),
             'DHD' => $this->credit('DHD', $completed, $cutoff, $hasEvidence, $components),
-            'RSRV' => $this->reserve($completed, $cutoff, $hasEvidence, $hasReserve, $dayOff),
+            'RSRV' => $this->reserve($completed, $cutoff, $hasEvidence, $hasReserve, $reserveStatus, $dayOff, $components),
             'OTBLK' => $this->credit('OTBLK', $completed, $cutoff, $hasEvidence, $components, $flownUnstated ? 'Assumes this was not a Scheduled Duty Free Day Off.' : null),
-            'OTRSRV' => $this->dayOffReserve($completed, $cutoff, $hasEvidence, $hasReserve, $dayOff),
+            'OTRSRV' => $this->dayOffReserve($completed, $cutoff, $hasEvidence, $reserveOnDay, $dayOff),
             '1N7' => $this->credit('1N7', $completed, $cutoff, $hasEvidence || collect($components)->contains('code', '1N7'), $components, 'Assumes no unrecorded company-assigned one-in-seven beyond three this Month.'),
         ];
         $cells = [];
@@ -270,7 +275,7 @@ class PayAuditTableBuilder
      * A leaf credit column for one Day, from that Day's components for the column. Zero is known
      * only when the Day has evidence and no component; a Day without any evidence is unknown.
      *
-     * @param  'BLKCR'|'DHD'|'OTBLK'|'1N7'  $code
+     * @param  'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'  $code
      * @param  list<Component>  $components
      * @param  ?string  $zeroCondition  What a zero assumes when the Day has no component for the column.
      * @return Cell
@@ -305,18 +310,24 @@ class PayAuditTableBuilder
     }
 
     /**
-     * Reserve credit is not calculated yet (§5.G needs performed-reserve evidence). A Day with a
-     * reserve in the saved schedule stays incomplete; a Day with other evidence and no reserve has
-     * no reserve credit.
+     * Reserve credit (§5.G) from the Day's RSRV component, which exists only when the pilot stated
+     * the reserve they performed. A planned reserve is not evidence that it was performed, so a Day
+     * with reserve in the saved schedule and no statement stays incomplete. A Day with other
+     * evidence and no reserve has no reserve credit.
      *
+     * @param  list<Component>  $components
      * @return Cell
      */
-    private function reserve(bool $completed, CarbonImmutable $cutoff, bool $hasEvidence, bool $hasReserve, bool $dayOff): array
+    private function reserve(bool $completed, CarbonImmutable $cutoff, bool $hasEvidence, bool $hasReserve, ?string $reserveStatus, bool $dayOff, array $components): array
     {
+        $performed = isset(PayCreditBuilder::RESERVE_TYPES[(string) $reserveStatus]);
+
         return match (true) {
             ! $completed => $this->cell('RSRV', 'unknown', null, null, 0, 'After the actuals cutoff ('.$cutoff->toDateString().').'),
-            $hasReserve && $dayOff => $this->cell('RSRV', 'known', 0, 0, 0, 'Reserve on your stated Scheduled Duty Free Day Off is OTRSRV (§5.L.2), not regular credit.'),
-            $hasReserve => $this->cell('RSRV', 'unsupported', null, 0, 1, 'Reserve is in your saved schedule for this day. Reserve credit (§5.G) is not calculated yet: performed reserve is not recorded.'),
+            $dayOff && ($performed || ($hasReserve && $reserveStatus === null)) => $this->cell('RSRV', 'known', 0, 0, 0, 'Reserve on your stated Scheduled Duty Free Day Off is OTRSRV (§5.L.2), not regular credit.'),
+            $performed => $this->credit('RSRV', $completed, $cutoff, $hasEvidence, $components),
+            $reserveStatus === 'none' => $this->cell('RSRV', 'known', 0, 0, 0, null),
+            $hasReserve => $this->cell('RSRV', 'needs_evidence', null, 0, 1, 'Reserve is in your saved schedule for this day. State whether you performed it and which type: §5.G credits R-1, R-2 and R-3, and R-4 earns no reserve credit (§25.D.6).'),
             ! $hasEvidence => $this->cell('RSRV', 'unknown', null, null, 0, 'No confirmed logbook entry, saved schedule or day-off statement for this day.'),
             default => $this->cell('RSRV', 'known', 0, 0, 0, null, condition: 'No reserve in your saved schedule for this day.'),
         };
@@ -327,6 +338,7 @@ class PayAuditTableBuilder
      * greatest of four PCH, its own PCH or the actual hours of Duty, above Monthly Guarantee. Actual
      * Duty hours are not recorded, so it stays not calculated. Any other Day with evidence has none.
      *
+     * @param  bool  $hasReserve  Reserve the pilot stated they performed, or planned reserve with no statement.
      * @return Cell
      */
     private function dayOffReserve(bool $completed, CarbonImmutable $cutoff, bool $hasEvidence, bool $hasReserve, bool $dayOff): array

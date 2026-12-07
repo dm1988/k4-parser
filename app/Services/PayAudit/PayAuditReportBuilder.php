@@ -61,7 +61,7 @@ class PayAuditReportBuilder
     /** First-release pay categories this version does not calculate yet. */
     private const NOT_CALCULATED = [
         'surface_deadhead' => 'Deadhead by surface',
-        'non_flight' => 'Reserve, training, CBT, sick and vacation',
+        'non_flight' => 'Training, CBT, sick and vacation',
         'protections' => 'Hostile area, late travel home, transition and carry protections',
         'per_diem' => 'Per diem',
         'banks' => 'Banks',
@@ -90,6 +90,7 @@ class PayAuditReportBuilder
         $documents = $this->catalog->documents($selection->context, $from, $to);
         $inputs = $user->payAuditInputs()->active()->where('context', $selection->context)->orderBy('id')->get();
         $dayStatuses = PayCreditBuilder::dayStatuses($inputs)->map(fn (PayAuditInput $input): string => $input->value)->all();
+        $reserveStatuses = PayCreditBuilder::reserveStatuses($inputs)->map(fn (PayAuditInput $input): string => $input->value)->all();
         ['activities' => $activities, 'scheduled' => $scheduled, 'reserve' => $reserve, 'components' => $components] = $evidence = $this->evidence($user, $selection, $nearby, $inputs);
         $sources = [$evidence];
         $bidMonths = [];
@@ -99,13 +100,13 @@ class PayAuditReportBuilder
         foreach ($periods as $period) {
             $monthSelection = new PayAuditSelection($selection->context, PayAuditSelectionMode::ExactDates, $period->start, $period->end, $selection->cutoff);
             $sources[] = $month = $this->evidence($user, $monthSelection, $nearby, $inputs);
-            $totals = $this->table->build($monthSelection, $month['activities'], $month['scheduled'], $month['components'], $month['reserve'], [], $dayStatuses)['totals'];
+            $totals = $this->table->build($monthSelection, $month['activities'], $month['scheduled'], $month['components'], $month['reserve'], [], $dayStatuses, $reserveStatuses)['totals'];
             $bidMonths[] = $this->guarantees->month($period, $this->awards->forMonth($user, $period->label), $totals['REG'], $totals['1N7'], $totals['DOFF']);
         }
 
         $rangeStart = min($from->toDateString(), $periods[0]->start->toDateString());
         $rangeEnd = max($to->toDateString(), end($periods)->end->toDateString());
-        $dayInputIds = $inputs->filter(fn (PayAuditInput $input): bool => in_array($input->type, [PayAuditInputType::DayStatus, PayAuditInputType::OneInSeven], true)
+        $dayInputIds = $inputs->filter(fn (PayAuditInput $input): bool => in_array($input->type, [PayAuditInputType::DayStatus, PayAuditInputType::OneInSeven, PayAuditInputType::ReserveStatus], true)
             && $input->subject_date !== null && $input->subject_date->toDateString() >= $rangeStart && $input->subject_date->toDateString() <= $rangeEnd)
             ->pluck('id')->all();
 
@@ -162,7 +163,7 @@ class PayAuditReportBuilder
             'scheduled' => $scheduled,
             'components' => $components,
             'bid_months' => $bidMonths,
-            'table' => $this->table->build($selection, $activities, $scheduled, $components, $reserve, $bidMonths, $dayStatuses),
+            'table' => $this->table->build($selection, $activities, $scheduled, $components, $reserve, $bidMonths, $dayStatuses, $reserveStatuses),
             'inputs' => $inputs->whereIn('id', $usedInputIds)->map(fn (PayAuditInput $input): array => [
                 'id' => $input->id,
                 'type' => $input->type->value,
@@ -306,6 +307,8 @@ class PayAuditReportBuilder
         }
 
         $coverage[] = ['key' => 'credits', 'label' => 'Flight and air deadhead credit', 'state' => 'conditional', 'note' => 'Calculated under §5.E and §5.H.1 in the BLKCR, DHD and REG columns. Flight credit is conditional on the day not being a Scheduled Duty Free Day Off until you state which it was.'];
+
+        $coverage[] = ['key' => 'reserve', 'label' => 'Reserve credit', 'state' => 'conditional', 'note' => 'Each Day you stated you performed R-1, R-2 or R-3 is credited the greater of 4 PCH or that Day\'s flight and deadhead credit (§5.G); RSRV shows the top-up. R-4 earns no reserve credit (§25.D.6). Reserve in your saved schedule counts only once you state what you performed.'];
 
         $coverage[] = ['key' => 'guarantees', 'label' => 'Guarantees', 'state' => 'conditional', 'note' => 'Compared per whole contract Month (§5.D.1, §17.B), from MBPG and your bid award\'s line value. Proration for unavailability, Composite and CQ Training Lines, and credits not recorded here (vacation, training) are not included.'];
 

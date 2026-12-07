@@ -23,6 +23,9 @@ enum PayAuditInputType: string
     /** Whether a UTC Day was a company-assigned, unpaid one-in-seven (CBA §5.D.6, §18.G.3). */
     case OneInSeven = 'one_in_seven';
 
+    /** Which reserve, if any, the pilot performed on a UTC Day (CBA §5.G, §25). */
+    case ReserveStatus = 'reserve_status';
+
     /** @return list<string> */
     public function values(): array
     {
@@ -32,6 +35,7 @@ enum PayAuditInputType: string
             self::DeadheadCarrier => ['passenger', 'non_passenger'],
             self::DayStatus => ['day_off', 'work_day'],
             self::OneInSeven => ['assigned', 'not_assigned'],
+            self::ReserveStatus => ['r1', 'r2', 'r3', 'r4', 'none'],
         };
     }
 }

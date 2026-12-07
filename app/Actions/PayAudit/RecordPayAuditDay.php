@@ -15,14 +15,18 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Records a pilot's statement about one past UTC Day: whether it was a Scheduled Duty Free Day
- * Off (§5.D.2, §5.L) or a company-assigned, unpaid one-in-seven (§5.D.6). The statement
+ * Off (§5.D.2, §5.L), a company-assigned, unpaid one-in-seven (§5.D.6), or which reserve the
+ * pilot performed (§5.G, §25). The statement
  * supersedes the active one for that Day and type, and is rejected when another tab changed it
  * first. Neither the logbook nor the schedule is written.
  */
 class RecordPayAuditDay
 {
     /** The Day statements this action records. */
-    public const TYPES = [PayAuditInputType::DayStatus, PayAuditInputType::OneInSeven];
+    public const TYPES = [PayAuditInputType::DayStatus, PayAuditInputType::OneInSeven, PayAuditInputType::ReserveStatus];
+
+    /** What each statement is called in the stale-form message. */
+    private const NAMES = ['day_status' => 'day-off', 'one_in_seven' => 'one-in-seven', 'reserve_status' => 'reserve'];
 
     /**
      * @param  array{value?: mixed, source?: mixed, reason?: mixed}  $input
@@ -47,9 +51,7 @@ class RecordPayAuditDay
         ])->validate();
 
         $key = PayAuditInput::activeDateKey($user, $context, $date, $type);
-        $stale = $type === PayAuditInputType::DayStatus
-            ? 'This Day\'s day-off statement changed in another tab. Reload to see it.'
-            : 'This Day\'s one-in-seven statement changed in another tab. Reload to see it.';
+        $stale = 'This Day\'s '.self::NAMES[$type->value].' statement changed in another tab. Reload to see it.';
 
         try {
             return DB::transaction(function () use ($user, $date, $type, $validated, $expectedActiveId, $context, $key, $stale): PayAuditInput {

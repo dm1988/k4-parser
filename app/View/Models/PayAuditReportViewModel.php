@@ -35,6 +35,11 @@ final readonly class PayAuditReportViewModel
         'day_status:work_day' => 'Not a day off',
         'one_in_seven:assigned' => 'Company-assigned one-in-seven',
         'one_in_seven:not_assigned' => 'Not a company-assigned one-in-seven',
+        'reserve_status:r1' => 'Performed R-1 (Standby)',
+        'reserve_status:r2' => 'Performed R-2 (Short Call Reserve)',
+        'reserve_status:r3' => 'Performed R-3 (Long Call Reserve)',
+        'reserve_status:r4' => 'Performed R-4 (Residence)',
+        'reserve_status:none' => 'No reserve performed',
     ];
 
     private const INCLUSION_LABELS = [
@@ -55,7 +60,7 @@ final readonly class PayAuditReportViewModel
      * @param  list<Row>  $actionRows  Flights that need the pilot's confirmation before they count.
      * @param  list<Row>  $confirmedRows  Flights the pilot already confirmed or excluded, which they can change.
      * @param  list<DeadheadRow>  $deadheadRows  Air deadhead segments and the carrier category each needs or has.
-     * @param  list<DayRow>  $dayRows  The pilot's day-off and one-in-seven statements for these dates.
+     * @param  list<DayRow>  $dayRows  The pilot's day-off, one-in-seven and reserve statements for these dates.
      * @param  list<RuleRow>  $rules  The rules saved with the audit, enabled ones first.
      * @param  ?array{agreement: string, file: string, sha256: string, effective: string}  $ruleSource
      */
@@ -206,7 +211,7 @@ final readonly class PayAuditReportViewModel
                 ];
             }, array_filter($components, fn (array $component): bool => $component['rule_id'] === PayRuleCatalog::AIR_DEADHEAD && $component['leg_public_id'] !== null))),
             dayRows: collect($report['inputs'])
-                ->filter(fn (array $input): bool => in_array($input['type'], ['day_status', 'one_in_seven'], true) && ($input['date'] ?? null) !== null && $input['date'] >= $selection['starts_on'] && $input['date'] <= $selection['ends_on'])
+                ->filter(fn (array $input): bool => in_array($input['type'], ['day_status', 'one_in_seven', 'reserve_status'], true) && ($input['date'] ?? null) !== null && $input['date'] >= $selection['starts_on'] && $input['date'] <= $selection['ends_on'])
                 ->sortBy(fn (array $input): string => $input['date'].$input['type'])
                 ->map(fn (array $input): array => [
                     'key' => $input['type'].'-'.$input['date'],

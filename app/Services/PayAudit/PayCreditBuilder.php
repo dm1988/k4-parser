@@ -5,6 +5,7 @@ namespace App\Services\PayAudit;
 use App\Enums\PayAuditInputType;
 use App\Models\PayAuditInput;
 use App\Services\CrewBids\CrewPayPeriod;
+use Brick\Math\BigRational;
 use Illuminate\Support\Collection;
 
 /**
@@ -27,7 +28,7 @@ use Illuminate\Support\Collection;
  *     label: string,
  *     leg_public_id: ?string,
  *     rule_id: string,
- *     code: 'BLKCR'|'DHD'|'OTBLK'|'1N7',
+ *     code: 'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7',
  *     date: string,
  *     state: 'known'|'needs_evidence'|'unsupported',
  *     basis: ?string,
@@ -47,7 +48,7 @@ use Illuminate\Support\Collection;
  */
 class PayCreditBuilder
 {
-    public const VERSION = 'credits-2+'.PayRuleCatalog::VERSION;
+    public const VERSION = 'credits-3+'.PayRuleCatalog::VERSION;
 
     public const DAY_OFF_CONDITION = 'Assumes this was not a Scheduled Duty Free Day Off; day-off flying is paid under §5.L.1 instead.';
 
@@ -55,6 +56,15 @@ class PayCreditBuilder
     private const ONE_IN_SEVEN_SECONDS = 4 * 3600;
 
     private const UNPAID_ONE_IN_SEVENS = 3;
+
+    /** §5.G: the daily minimum for a Day of performed R-1, R-2 or R-3. */
+    private const RESERVE_MINIMUM_SECONDS = 4 * 3600;
+
+    /** The reserve types a pilot can state, as §25 names them. */
+    public const RESERVE_TYPES = ['r1' => 'R-1 (Standby)', 'r2' => 'R-2 (Short Call Reserve)', 'r3' => 'R-3 (Long Call Reserve)', 'r4' => 'R-4 (Long Call Reserve, Residence)'];
+
+    /** The reserve types §5.G credits; R-4 earns no reserve pay credit (§25.D.6). */
+    public const CREDITED_RESERVE = ['r1', 'r2', 'r3'];
 
     /**
      * @param  list<Activity>  $activities
@@ -120,6 +130,7 @@ class PayCreditBuilder
         $to = $selection->endsOn->toDateString();
         $components = [
             ...$components,
+            ...$this->reserve($inputs, $days, $components, $from, $to),
             ...array_values(array_filter($this->oneInSevens($inputs), fn (array $component): bool => $component['date'] >= $from && $component['date'] <= $to)),
         ];
 
@@ -138,6 +149,80 @@ class PayCreditBuilder
     {
         return $inputs->filter(fn (PayAuditInput $input): bool => $input->type === PayAuditInputType::DayStatus && $input->subject_date !== null)
             ->keyBy(fn (PayAuditInput $input): string => (string) $input->subject_date?->toDateString());
+    }
+
+    /**
+     * The pilot's active reserve statements, keyed by Day.
+     *
+     * @param  Collection<int, PayAuditInput>  $inputs
+     * @return Collection<string, PayAuditInput>
+     */
+    public static function reserveStatuses(Collection $inputs): Collection
+    {
+        return $inputs->filter(fn (PayAuditInput $input): bool => $input->type === PayAuditInputType::ReserveStatus && $input->subject_date !== null)
+            ->keyBy(fn (PayAuditInput $input): string => (string) $input->subject_date?->toDateString());
+    }
+
+    /**
+     * §5.G: a Day of performed R-1, R-2 or R-3, for any length of time, is credited the greater of
+     * four PCH or the actual PCH performed that Day. RSRV is the top-up above the Day's flight and
+     * deadhead credit, so REG reaches the greater of the two and the minimum is never added on
+     * top. R-4 earns no reserve credit (§25.D.6). Reserve on a stated day off is paid under §5.L.2
+     * instead, so it has no RSRV component.
+     *
+     * @param  Collection<int, PayAuditInput>  $inputs
+     * @param  Collection<string, PayAuditInput>  $days
+     * @param  list<Component>  $components  The Day's flight and deadhead components.
+     * @return list<Component>
+     */
+    private function reserve(Collection $inputs, Collection $days, array $components, string $from, string $to): array
+    {
+        $byDay = collect($components)->whereIn('code', ['BLKCR', 'DHD'])->groupBy('date');
+        $reserve = [];
+
+        foreach (self::reserveStatuses($inputs) as $date => $input) {
+            $type = $input->value;
+
+            if ($date < $from || $date > $to || ! isset(self::RESERVE_TYPES[$type]) || $days->get($date)?->value === 'day_off') {
+                continue;
+            }
+
+            $name = self::RESERVE_TYPES[$type];
+            $condition = $days->has($date) ? null : 'Assumes this was not a Scheduled Duty Free Day Off; reserve on a day off is paid under §5.L.2 instead.';
+            $evidence = ['input_id' => $input->id];
+
+            if (! in_array($type, self::CREDITED_RESERVE, true)) {
+                $reserve[] = $this->component('reserve-'.$date, PayRuleCatalog::RESERVE, 'RSRV', $date, 'known', $name,
+                    basis: 'reserve_minimum', weight: '1', credit: 0, condition: $condition,
+                    explanation: $name.' performed: R-4 earns no reserve pay credit (§25.D.6). From your statement: '.$input->source.'.',
+                    evidence: $evidence);
+
+                continue;
+            }
+
+            $other = $byDay->get($date, collect());
+
+            if ($other->contains(fn (array $component): bool => $component['state'] !== 'known')) {
+                $reserve[] = $this->component('reserve-'.$date, PayRuleCatalog::RESERVE, 'RSRV', $date, 'needs_evidence', $name,
+                    explanation: $name.' performed: the greater of 4 PCH or the Day\'s actual PCH (§5.G). The top-up depends on this Day\'s flight and deadhead credit, which is incomplete.',
+                    evidence: $evidence);
+
+                continue;
+            }
+
+            $otherSeconds = ExactSeconds::sum($other->map(fn (array $component): int|string => $component['credit'] ?? 0)->all());
+            $remaining = BigRational::of(self::RESERVE_MINIMUM_SECONDS)->minus(ExactSeconds::rational($otherSeconds));
+            $topUp = $remaining->isPositive() ? ExactSeconds::store($remaining) : 0;
+
+            $reserve[] = $this->component('reserve-'.$date, PayRuleCatalog::RESERVE, 'RSRV', $date, 'known', $name,
+                basis: 'reserve_minimum', basisSeconds: self::RESERVE_MINIMUM_SECONDS, weight: '1', credit: $topUp, condition: $condition,
+                explanation: $name.' performed: the greater of 4 PCH or the Day\'s actual PCH (§5.G). '.($topUp === 0
+                    ? 'The Day\'s flight and deadhead credit, '.$this->clock(ExactSeconds::displaySeconds($otherSeconds)).', is at least 4 PCH, so reserve adds nothing.'
+                    : 'The Day\'s flight and deadhead credit is '.$this->clock(ExactSeconds::displaySeconds($otherSeconds)).', so reserve adds '.$this->clock(ExactSeconds::displaySeconds($topUp)).'.').' From your statement: '.$input->source.'.',
+                evidence: $evidence);
+        }
+
+        return $reserve;
     }
 
     /**
@@ -269,7 +354,7 @@ class PayCreditBuilder
     }
 
     /**
-     * @param  'BLKCR'|'DHD'|'OTBLK'|'1N7'  $code
+     * @param  'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'  $code
      * @param  'known'|'needs_evidence'|'unsupported'  $state
      * @param  non-empty-string  $weight
      * @param  Seconds|null  $credit

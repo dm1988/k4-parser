@@ -26,7 +26,7 @@ namespace App\Services\PayAudit;
  */
 final class PayAuditColumnRegistry
 {
-    public const VERSION = 'columns-4';
+    public const VERSION = 'columns-5';
 
     private const PER_DIEM = 'Not calculated yet. Needs per diem rates and travel intervals (checkpoint 4).';
 
@@ -43,7 +43,7 @@ final class PayAuditColumnRegistry
             self::column('REG', 'REG', 'Regular Pay Credits. Parent of BLKCR, DHD and RSRV; never added to its children.', 'live', 'seconds', 'composed_parent', 'regular', null, true, 'BLKCR + DHD + RSRV for the day; known only when all three are.'),
             self::column('BLKCR', 'BLKCR', 'Actual Flight Block credit under the applicable rules.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', true, 'Actual block × 1 on the departure day (§5.E). Conditional on the day not being a Scheduled Duty Free Day Off until you state which it was.'),
             self::column('DHD', 'DHD', 'Deadhead, Commute and Relocation credit.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', true, 'Air deadhead × 50% of scheduled (passenger carrier) or actual (non-passenger) block (§5.H.1). Surface deadhead and deadhead on a stated day off (§5.L.2) are not calculated.'),
-            self::column('RSRV', 'RSRV', 'Reserve Status credit. Can be a top-up within a daily minimum.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', true, 'Zero on a day with evidence and no reserve. A reserve day stays incomplete until performed reserve is recorded (§5.G).'),
+            self::column('RSRV', 'RSRV', 'Reserve Status credit. Can be a top-up within a daily minimum.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', true, 'Top-up to 4 PCH on each Day you stated R-1, R-2 or R-3 (§5.G). Zero for R-4 (§25.D.6) or a day with evidence and no reserve. Planned reserve stays incomplete until you state what you performed.'),
             self::column('DOFF', 'DOFF', 'Day Off credits. Parent of OTBLK and OTRSRV; never added to its children.', 'live', 'seconds', 'composed_parent', 'day_off', null, true, 'OTBLK + OTRSRV for the day. Paid in addition to Monthly Pay (§5.D.2), never counted toward the guarantee.'),
             self::column('OTBLK', 'OTBLK', 'Actual Block credit on a Day Off.', 'guide', 'seconds', 'leaf_credit', 'day_off', 'DOFF', true, 'Actual block on a day you stated was a Scheduled Duty Free Day Off, paid × 1.5 (§5.L.1.b). The 1.5 is a pay weight; the hours are shown once.'),
             self::column('OTRSRV', 'OTRSRV', 'Reserve credits on a Day Off.', 'live', 'seconds', 'leaf_credit', 'day_off', 'DOFF', true, 'Zero on a day with evidence and no reserve on a stated day off. Reserve on a stated day off (§5.L.2) needs actual Duty hours and stays not calculated.'),

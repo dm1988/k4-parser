@@ -31,7 +31,7 @@ namespace App\Services\PayAudit;
  */
 final class PayRuleCatalog
 {
-    public const VERSION = 'cba-2021-rules-3';
+    public const VERSION = 'cba-2021-rules-4';
 
     public const SOURCE = [
         'agreement' => 'Kalitta Air pilots CBA, 2021 edition, Part I',
@@ -70,7 +70,7 @@ final class PayRuleCatalog
                 'One PCH per hour of Actual Block Time (Block to Block, §2), in exact seconds.',
                 'The segment\'s departure Day, 0000Z to 2359Z (§2 "Day").',
                 'An included confirmed logbook flight with OUT and IN, or a reported total you confirmed as actual block.',
-                'Flying on a Scheduled Duty Free Day Off is paid under §5.L.1 instead. Day-off status is not recorded yet, so a BLKCR value assumes the day was not a day off.'),
+                'Flying on a Scheduled Duty Free Day Off is paid under §5.L.1 instead. Without your day-off statement, a BLKCR value assumes the day was not a day off.'),
             self::rule(self::AIR_DEADHEAD, 'Deadhead by air', 'verified', true, '§5.H.1', '26–27', '38–39', ['DHD'],
                 '50% of scheduled block on a passenger carrier, or 50% of actual block on a non-passenger carrier, segment by segment.',
                 'The segment\'s departure Day: actual OUT when logged, otherwise scheduled departure. §5.H does not name the day; this is the app\'s convention.',
@@ -81,11 +81,11 @@ final class PayRuleCatalog
                 'Not set.',
                 'Locality, actual drive time and the §19.G.4 exceptions.',
                 '§19.G.4 has not been reviewed, and drive times are not recorded.'),
-            self::rule(self::RESERVE, 'Reserve (R1, R2, R3)', 'needs_evidence', false, '§5.G', '26', '38', ['RSRV'],
-                'The greater of 4 PCH or the actual PCH performed for each Day of performed reserve.',
-                'Each Day of performed reserve.',
-                'Evidence that R1, R2 or R3 was performed that Day, and the Day\'s other credits.',
-                'A planned reserve day is not evidence that reserve was performed. Performed reserve is not recorded yet. R4 needs its own rule.'),
+            self::rule(self::RESERVE, 'Reserve (R-1, R-2, R-3)', 'verified', true, '§5.G, §25.D.6', '26, 188', '38, 200', ['RSRV'],
+                'For each Day you performed R-1, R-2 or R-3, for any length of time: the greater of 4 PCH or the actual PCH performed that Day. RSRV is the top-up above the Day\'s flight and deadhead credit, so the minimum is never added on top. R-4 earns no reserve pay credit (§25.D.6).',
+                'Each UTC Day of performed reserve (§2 "Day").',
+                'Your statement that you performed reserve that Day and which type, with its source, and the Day\'s flight and deadhead credit.',
+                'A planned reserve in your saved schedule is not evidence that it was performed. Reserve on a stated day off is paid under §5.L.2 instead.'),
             self::rule(self::MBPG, 'Minimum Bid Period Guarantee', 'conditional', true, '§5.C', '25', '37', ['MBPG'],
                 '64 PCH, or 70 PCH for a Composite Line, pro-rated for unavailability.',
                 'The contract Month, which is the Bid Period (§2 "Month", §17.B).',
@@ -95,7 +95,7 @@ final class PayRuleCatalog
                 'The greatest of MBPG, PCH accrued in the Month and the Bid Line Guarantee. Alternative floors are compared, never added together.',
                 'The contract Month. January is the 1st–30th, February is January 31st–March 1st and March is the 2nd–31st (§2 "Month").',
                 'Every credit toward the guarantee on every day of the Month, and the guarantee.',
-                'Accrued PCH is the Month\'s REG credits; vacation, training, one-in-seven and other credits are not recorded yet. DYMBG spreads the guarantee over the Month\'s days as an explanation only.'),
+                'Accrued PCH is the Month\'s REG and 1N7 credits; vacation, training and other credits are not recorded yet. DYMBG spreads the guarantee over the Month\'s days as an explanation only.'),
             self::rule(self::LINE_GUARANTEE, 'Bid Line Guarantee', 'conditional', true, '§5.F, §17.E', '26, 119', '38, 131', ['AWDBPG'],
                 'The published value of the awarded Bid Line. Reserve Lines have none.',
                 'The contract Month of the award.',

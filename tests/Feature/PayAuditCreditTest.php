@@ -52,7 +52,7 @@ class PayAuditCreditTest extends TestCase
         $this->assertSame('unknown', $day('2026-11-03')['cells']['BLKCR']['state']);
         $this->assertSame([7800, 7800], [$report['table']['totals']['BLKCR']['known_subtotal'], $report['table']['totals']['REG']['known_subtotal']]);
         $this->assertSame([[PayRuleCatalog::FLIGHT, 'BLKCR', '2026-11-02', '1', 7800]], array_map(fn (array $component): array => [$component['rule_id'], $component['code'], $component['date'], $component['weight'], $component['credit']], $report['components']));
-        $this->assertSame([PayRuleCatalog::FLIGHT, PayRuleCatalog::AIR_DEADHEAD, PayRuleCatalog::MBPG, PayRuleCatalog::MONTHLY_PAY, PayRuleCatalog::LINE_GUARANTEE, PayRuleCatalog::ONE_IN_SEVEN, PayRuleCatalog::OPEN_TIME_SDFDO], array_column(array_filter($report['rules']['rules'], fn (array $rule): bool => $rule['enabled']), 'id'));
+        $this->assertSame([PayRuleCatalog::FLIGHT, PayRuleCatalog::AIR_DEADHEAD, PayRuleCatalog::RESERVE, PayRuleCatalog::MBPG, PayRuleCatalog::MONTHLY_PAY, PayRuleCatalog::LINE_GUARANTEE, PayRuleCatalog::ONE_IN_SEVEN, PayRuleCatalog::OPEN_TIME_SDFDO], array_column(array_filter($report['rules']['rules'], fn (array $rule): bool => $rule['enabled']), 'id'));
 
         Livewire::actingAs($user)->withQueryParams(self::WEEK)->test(PayAudit::class)
             ->assertSeeText('§5.E · printed p. 26 / PDF p. 38')
@@ -135,11 +135,11 @@ class PayAuditCreditTest extends TestCase
         $report = $this->build($user);
 
         $this->assertSame(['known', 3600, 0], $this->cell($report, '2026-11-04', 'BLKCR'));
-        $this->assertSame(['unsupported', null, 1], $this->cell($report, '2026-11-04', 'RSRV'));
-        $this->assertSame(['unsupported', null, 1, 3600], [...$this->cell($report, '2026-11-04', 'REG'), collect($report['table']['days'])->firstWhere('date', '2026-11-04')['cells']['REG']['known_subtotal']]);
+        $this->assertSame(['needs_evidence', null, 1], $this->cell($report, '2026-11-04', 'RSRV'));
+        $this->assertSame(['needs_evidence', null, 1, 3600], [...$this->cell($report, '2026-11-04', 'REG'), collect($report['table']['days'])->firstWhere('date', '2026-11-04')['cells']['REG']['known_subtotal']]);
         $this->assertSame(['unsupported', null, 1], $this->cell($report, '2026-11-05', 'DHD'));
         $this->assertSame(['needs_evidence', null, 3600], [$report['table']['totals']['REG']['state'], $report['table']['totals']['REG']['value'], $report['table']['totals']['REG']['known_subtotal']]);
-        $this->assertStringContainsString('2 items not calculated yet', (string) $report['table']['totals']['REG']['reason']);
+        $this->assertStringContainsString('1 input missing; 1 item not calculated yet', (string) $report['table']['totals']['REG']['reason']);
     }
 
     public function test_a_saved_run_keeps_its_credits_and_names_a_later_carrier_confirmation_and_rule_change(): void
