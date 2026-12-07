@@ -29,6 +29,9 @@ enum PayAuditInputType: string
     /** Whether a UTC Day was a vacation Day or a Personal Day (CBA §5.I, §8.B, §8.L). */
     case VacationStatus = 'vacation_status';
 
+    /** Whether the pilot was in Training on a UTC Day (CBA §5.N). */
+    case TrainingStatus = 'training_status';
+
     /** @return list<string> */
     public function values(): array
     {
@@ -40,6 +43,7 @@ enum PayAuditInputType: string
             self::OneInSeven => ['assigned', 'not_assigned'],
             self::ReserveStatus => ['r1', 'r2', 'r3', 'r4', 'none'],
             self::VacationStatus => ['vacation', 'personal_day', 'none'],
+            self::TrainingStatus => ['training', 'none'],
         };
     }
 }

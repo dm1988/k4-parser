@@ -28,7 +28,7 @@ use Illuminate\Support\Collection;
  *     label: string,
  *     leg_public_id: ?string,
  *     rule_id: string,
- *     code: 'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'|'VAC',
+ *     code: 'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'|'VAC'|'TRNG',
  *     date: string,
  *     state: 'known'|'needs_evidence'|'unsupported',
  *     basis: ?string,
@@ -48,7 +48,7 @@ use Illuminate\Support\Collection;
  */
 class PayCreditBuilder
 {
-    public const VERSION = 'credits-4+'.PayRuleCatalog::VERSION;
+    public const VERSION = 'credits-5+'.PayRuleCatalog::VERSION;
 
     public const DAY_OFF_CONDITION = 'Assumes this was not a Scheduled Duty Free Day Off; day-off flying is paid under §5.L.1 instead.';
 
@@ -68,6 +68,12 @@ class PayCreditBuilder
 
     /** §5.I, §8.B and §8.L.3: four PCH for each Day of vacation or Personal Day. */
     private const VACATION_SECONDS = 4 * 3600;
+
+    /** §5.N.2: four PCH for each Day in Training, when fewer than 16 Days are scheduled in the Bid Month. */
+    private const TRAINING_SECONDS = 4 * 3600;
+
+    /** §5.N.3: at this many Days of Training in a Bid Month, Monthly Guarantee replaces the daily credit. */
+    private const TRAINING_MONTH_DAYS = 16;
 
     /** What each vacation statement is called. */
     public const VACATION_TYPES = ['vacation' => 'Vacation', 'personal_day' => 'Personal Day'];
@@ -135,6 +141,7 @@ class PayCreditBuilder
         $from = $selection->startsOn->toDateString();
         $to = $selection->endsOn->toDateString();
         $components = [...$components, ...$this->reserve($inputs, $days, $components, $from, $to)];
+        $components = [...$components, ...$this->training($inputs, $days, $components, $from, $to)];
         $components = [
             ...$components,
             ...$this->vacation($inputs, $days, $components, $from, $to),
@@ -171,6 +178,81 @@ class PayCreditBuilder
     }
 
     /**
+     * The pilot's active training statements, keyed by Day.
+     *
+     * @param  Collection<int, PayAuditInput>  $inputs
+     * @return Collection<string, PayAuditInput>
+     */
+    public static function trainingStatuses(Collection $inputs): Collection
+    {
+        return $inputs->filter(fn (PayAuditInput $input): bool => $input->type === PayAuditInputType::TrainingStatus && $input->subject_date !== null)
+            ->keyBy(fn (PayAuditInput $input): string => (string) $input->subject_date?->toDateString());
+    }
+
+    /**
+     * §5.N.2: four PCH for each Day in Training when fewer than 16 Days of Training are scheduled
+     * in the Bid Month, counted toward Monthly Pay as accrued PCH (§5.D.1.b). The Days are counted
+     * per contract Month from the pilot's statements, which may be fewer than were scheduled, so
+     * the credit is conditional on that. At 16 or more, §5.N.3 gives Monthly Guarantee instead of
+     * the daily credit; which guarantee that is has not been settled, so those Days are not
+     * calculated. Training on a stated day off meets both §5.N.5 and §5.L.2, which are not stacked
+     * until their interaction is interpreted. A Day that also has flying, deadhead, reserve or
+     * vacation waits for the pilot to resolve it instead of paying both.
+     *
+     * @param  Collection<int, PayAuditInput>  $inputs
+     * @param  Collection<string, PayAuditInput>  $days
+     * @param  list<Component>  $components  The Day's flight, deadhead and reserve components.
+     * @return list<Component>
+     */
+    private function training(Collection $inputs, Collection $days, array $components, string $from, string $to): array
+    {
+        $duty = collect($components)->whereIn('code', ['BLKCR', 'DHD', 'RSRV', 'OTBLK'])->groupBy('date');
+        $vacation = self::vacationStatuses($inputs)->filter(fn (PayAuditInput $input): bool => isset(self::VACATION_TYPES[$input->value]));
+        $byMonth = self::trainingStatuses($inputs)
+            ->filter(fn (PayAuditInput $input): bool => $input->value === 'training')
+            ->groupBy(fn (PayAuditInput $input): string => CrewPayPeriod::labelForDate((string) $input->subject_date?->toDateString()));
+        $training = [];
+
+        foreach ($byMonth as $label => $recorded) {
+            $count = $recorded->count();
+
+            foreach ($recorded as $input) {
+                $date = (string) $input->subject_date?->toDateString();
+
+                if ($date < $from || $date > $to) {
+                    continue;
+                }
+
+                $evidence = ['input_id' => $input->id];
+                $dayOff = $days->get($date)?->value === 'day_off';
+                $conditions = array_filter([
+                    'Assumes fewer than 16 Days of Training were scheduled in '.$label.'; you recorded '.$count.'.',
+                    $days->has($date) ? null : 'Assumes this was not a Scheduled Duty Free Day Off; training on a day off is paid under §5.N.5 and §5.L.2 instead.',
+                ]);
+
+                $training[] = match (true) {
+                    $dayOff => $this->component('training-'.$date, PayRuleCatalog::TRAINING, 'TRNG', $date, 'unsupported', 'Training',
+                        explanation: 'Training on your stated Scheduled Duty Free Day Off is paid 4 PCH in addition to MBPG (§5.N.5), and §5.L.2 pays non-flight duty on a day off the greatest of 4 PCH or the actual hours of Duty above Monthly Guarantee. They are not added together until their interaction is interpreted, so it is not calculated.',
+                        towardGuarantee: false, evidence: $evidence),
+                    $count >= self::TRAINING_MONTH_DAYS => $this->component('training-'.$date, PayRuleCatalog::TRAINING, 'TRNG', $date, 'unsupported', 'Training',
+                        explanation: 'You recorded '.$count.' Days of Training in '.$label.'. At 16 or more you receive Monthly Guarantee instead of 4 PCH a Day (§5.N.3); which guarantee applies is not settled, so it is not calculated.',
+                        evidence: $evidence),
+                    $duty->has($date) || $vacation->has($date) => $this->component('training-'.$date, PayRuleCatalog::TRAINING, 'TRNG', $date, 'needs_evidence', 'Training',
+                        explanation: 'You stated this Day was Training, and it also has '.($vacation->has($date) ? 'vacation' : 'flying, deadhead or reserve').'. Check which is right before its 4 PCH counts.',
+                        evidence: $evidence),
+                    default => $this->component('training-'.$date, PayRuleCatalog::TRAINING, 'TRNG', $date, 'known', 'Training',
+                        basis: 'training_day', basisSeconds: self::TRAINING_SECONDS, weight: '1', credit: self::TRAINING_SECONDS,
+                        condition: implode(' ', $conditions),
+                        explanation: 'Training: 4 PCH (§5.N.2), counted toward Monthly Pay. You recorded '.$count.' Days of Training in '.$label.'. From your statement: '.$input->source.'.',
+                        evidence: $evidence),
+                };
+            }
+        }
+
+        return $training;
+    }
+
+    /**
      * The pilot's active vacation statements, keyed by Day.
      *
      * @param  Collection<int, PayAuditInput>  $inputs
@@ -192,13 +274,13 @@ class PayCreditBuilder
      *
      * @param  Collection<int, PayAuditInput>  $inputs
      * @param  Collection<string, PayAuditInput>  $days
-     * @param  list<Component>  $components  The Day's flight, deadhead and reserve components.
+     * @param  list<Component>  $components  The Day's flight, deadhead, reserve and training components.
      * @return list<Component>
      */
     private function vacation(Collection $inputs, Collection $days, array $components, string $from, string $to): array
     {
         $duty = collect($components)
-            ->filter(fn (array $component): bool => in_array($component['code'], ['BLKCR', 'DHD', 'RSRV', 'OTBLK'], true))
+            ->filter(fn (array $component): bool => in_array($component['code'], ['BLKCR', 'DHD', 'RSRV', 'OTBLK', 'TRNG'], true))
             ->groupBy('date');
         $vacation = [];
 
@@ -420,7 +502,7 @@ class PayCreditBuilder
     }
 
     /**
-     * @param  'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'|'VAC'  $code
+     * @param  'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'|'VAC'|'TRNG'  $code
      * @param  'known'|'needs_evidence'|'unsupported'  $state
      * @param  non-empty-string  $weight
      * @param  Seconds|null  $credit

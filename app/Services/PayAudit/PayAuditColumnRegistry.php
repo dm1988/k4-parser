@@ -26,7 +26,7 @@ namespace App\Services\PayAudit;
  */
 final class PayAuditColumnRegistry
 {
-    public const VERSION = 'columns-6';
+    public const VERSION = 'columns-7';
 
     private const PER_DIEM = 'Not calculated yet. Needs per diem rates and travel intervals (checkpoint 4).';
 
@@ -48,6 +48,7 @@ final class PayAuditColumnRegistry
             self::column('OTBLK', 'OTBLK', 'Actual Block credit on a Day Off.', 'guide', 'seconds', 'leaf_credit', 'day_off', 'DOFF', true, 'Actual block on a day you stated was a Scheduled Duty Free Day Off, paid × 1.5 (§5.L.1.b). The 1.5 is a pay weight; the hours are shown once.'),
             self::column('OTRSRV', 'OTRSRV', 'Reserve credits on a Day Off.', 'live', 'seconds', 'leaf_credit', 'day_off', 'DOFF', true, 'Zero on a day with evidence and no reserve on a stated day off. Reserve on a stated day off (§5.L.2) needs actual Duty hours and stays not calculated.'),
             self::column('1N7', '1N7', 'Credits due on the fourth qualifying one-in-seven occurrence.', 'live', 'seconds', 'leaf_credit', 'other', null, true, '4 PCH for each company-assigned one-in-seven you recorded beyond three in the contract Month (§5.D.6). Counted toward the guarantee.'),
+            self::column('TRNG', 'TRNG', 'Training credit. This app\'s own column: the Rainmaker training code is not verified.', 'ours', 'seconds', 'leaf_credit', 'other', null, true, '4 PCH for each Day you stated you were in Training, when fewer than 16 Days of Training are scheduled in the contract Month (§5.N.2). Counted toward the guarantee.'),
             self::column('VAC', 'VAC', 'Vacation and Personal Day credit. This app\'s own column: the Rainmaker vacation code is not verified.', 'ours', 'seconds', 'leaf_credit', 'other', null, true, '4 PCH for each Day you stated was vacation (§5.I, §8.B) or a Personal Day (§8.L.3). Counted toward the guarantee.'),
             self::column('PDDOM', 'PDDOM', 'Domestic Per Diem Days. Days, not hours or money.', 'guide', 'days', 'cash', 'per_diem', null, false, self::PER_DIEM),
             self::column('PDINTL', 'PDINTL', 'International Per Diem Days. Days, not hours or money.', 'live', 'days', 'cash', 'per_diem', null, false, self::PER_DIEM),
@@ -93,7 +94,7 @@ final class PayAuditColumnRegistry
                 self::item('AWDBPG', 'Awarded Bid Period Guarantee', 'Published award baseline.', 'live'),
                 self::item('ADJBPG', 'Adjusted Bid Period Guarantee', 'Guarantee after each explained reduction or adjustment.', 'live'),
             ]],
-            ['key' => 'credit', 'label' => 'Credit Summary', 'deferred' => false, 'note' => 'Per contract Month. Credits toward the guarantee are the Month\'s REG, 1N7 and VAC credits; day-off credits are paid in addition.', 'items' => [
+            ['key' => 'credit', 'label' => 'Credit Summary', 'deferred' => false, 'note' => 'Per contract Month. Credits toward the guarantee are the Month\'s REG, 1N7, TRNG and VAC credits; day-off credits are paid in addition.', 'items' => [
                 self::item('CRTMBG', 'Credits towards bid period guarantee', 'Sum of eligible contributors only.', 'live'),
                 self::item('MBGBAL', 'Balance of guarantee less credits towards it', 'Guarantee top-up, not another full guarantee.', 'live'),
                 self::item('TLDON', 'Bid Period Total of Day On credits', 'Selected base with guarantee interaction explained.', 'live'),
