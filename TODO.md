@@ -38,6 +38,8 @@ Two idle hours is short for a trusted device when returning requires a password.
 
 If the prompt recurs after selecting **Remember me**, reproduce it with two browser profiles on the canonical K4 HTTPS hostname. Sign in to both and leave one idle beyond the effective session lifetime, with no sign-out or password reset. Record the time, hostname and whether the browser kept and sent the remember cookie. Capture only cookie names, scope and expiration metadata. If the cookie is absent, check site data retention and cookie scope. If K4 receives the cookie and still prompts, check application key consistency across web instances and deployments, recent password or remember-token changes, and the effective session driver, lifetime and shared store.
 
+The investigation used the source and dependencies pinned on `main`. Production settings and the reported devices remain unverified.
+
 Commit message `docs: record K4 cross-device login findings`
 
 ## Completed: Patch the npm WebSocket advisory
