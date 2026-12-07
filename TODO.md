@@ -177,10 +177,12 @@ Screenshot review follow-up (2026-11-21): Reviewed `IMG_0533.jpg` and corrected 
 Screenshot follow-up commit message: `style: simplify fuel inputs and align calculator controls`
 
 ## Unified upload
-Currently: 2 tabs have 2 different upload points, user has to choose
-Goal: Have one unified upload path. Service will determine if a schedule or flight plan has been uploaded.
 
-Cached results: Keep extract schedule and flight plan brief tabs for now. There's not really a better way to render cached results for now.
+The saved Schedule sends pilots through the standalone extractor and its results page before showing the schedule change review. A cached result can make a new import start on the previous roster. Flight Plan Brief processes the first PDF automatically, but **Extract another flight plan** clears the active brief before the replacement is chosen or parsed.
+
+Start with the Schedule entry point. Let the pilot choose a roster there and proceed directly to the existing change review. A single PDF can start automatically. A screenshot batch needs one explicit review action so the pilot can check the selection. Keep the final **Save to schedule** decision, review warnings, and explicit selection of removals.
+
+For Flight Plan Brief, let **Upload new release** open the picker from the active brief and replace it only after successful extraction. Keep **Save to timeline** explicit. A shared upload button can follow once both entry points are simpler. Use PDF content to identify the document when possible, ask for the type when uncertain, and reuse the selected file. Keep the standalone extractor and brief pages available for their results.
 
 ## Current focus: Schedule: Max file (screenshot) upload to config
 Have setting in .env file as opposed to hard coded.
