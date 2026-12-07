@@ -39,10 +39,9 @@ class RecordPayAuditInput
         $validated = Validator::make($input, [
             'value' => ['required', Rule::in($type->values())],
             'source' => ['required', 'string', 'max:200'],
-            'reason' => ['required', 'string', 'max:500'],
+            'reason' => ['nullable', 'string', 'max:500'],
         ], [
             'source.required' => 'Name the source, such as your roster or the company schedule.',
-            'reason.required' => 'Give a reason.',
         ])->validate();
 
         if ($type === PayAuditInputType::BlockBasis && ($revision->total_seconds === null || ($revision->out_at !== null && $revision->in_at !== null))) {
@@ -69,7 +68,7 @@ class RecordPayAuditInput
                     'type' => $type,
                     'value' => $validated['value'],
                     'source' => trim((string) $validated['source']),
-                    'reason' => trim((string) $validated['reason']),
+                    'reason' => trim((string) ($validated['reason'] ?? '')),
                     'active_key' => $key,
                     'supersedes_id' => $active?->id,
                 ]);

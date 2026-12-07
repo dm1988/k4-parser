@@ -81,7 +81,7 @@
             @if ($report->actionRows !== [])
                 <div>
                     <p class="text-sm font-semibold text-[#1B365D] dark:text-slate-100">Needs your review · {{ count($report->actionRows) }}</p>
-                    <p class="text-xs text-[#4A5568] dark:text-slate-400">Flights the logbook cannot place on its own. Each confirmation needs a source and a reason.</p>
+                    <p class="text-xs text-[#4A5568] dark:text-slate-400">For flights the logbook cannot place, choose an answer and name its source.</p>
                 </div>
                 <ul class="flex flex-col gap-2">
                     @foreach ($report->actionRows as $row)
@@ -137,7 +137,7 @@
     @endif
 
     @if ($report->table)
-        <x-pay-audit.table :table="$report->table" />
+        <x-pay-audit.table :table="$report->table" :live="$live" />
         <x-pay-audit.summary :table="$report->table" />
         <x-pay-audit.rules :report="$report" />
     @else

@@ -59,9 +59,13 @@ class PayAuditDayOffDutyTest extends TestCase
             ->set('reviewStartsAt', '2026-11-02T06:00')
             ->set('reviewEndsAt', '2026-11-02T18:30')
             ->set('reviewSource', 'Crew scheduling message')
-            ->set('reviewReason', 'Called out from standby')
             ->call('submitReview')
             ->assertHasNoErrors()
+            ->call('startDayReview', 'day_off_duty', '2026-11-02')
+            ->assertSet('reviewValue', 'reported')
+            ->assertSet('reviewSource', 'Crew scheduling message')
+            ->assertSet('reviewStartsAt', '2026-11-02T06:00')
+            ->assertSet('reviewEndsAt', '2026-11-02T18:30')
             ->assertSeeText('Duty on a day off · reported 06:00Z, released 18:30Z');
 
         $report = $this->build($user, self::WEEK);

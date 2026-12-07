@@ -20,20 +20,20 @@
         <p class="text-xs text-[#4A5568] dark:text-slate-400">Day-off premiums, reserve, training, CBT and vacation credit, sick leave and one-in-sevens need your statement for each UTC Day. For Duty on a day off, record when you reported and were released, in UTC. A blank day or planned reserve on a roster or bid line is not enough: trades, line changes and reassignments move them.</p>
     </div>
 
-    <div class="flex flex-wrap items-end gap-2" x-data="{ question: 'day_status' }">
+    <div class="flex flex-wrap items-end gap-2" x-data>
         <div>
             <x-input-label for="pay-audit-day-date" value="Day (UTC)" />
             <x-text-input id="pay-audit-day-date" type="date" wire:model="dayDate" min="{{ $report->selection['starts_on'] }}" max="{{ min($report->selection['ends_on'], $report->selection['cutoff']) }}" class="mt-1 block" />
         </div>
         <div>
             <x-input-label for="pay-audit-day-question" value="Statement" />
-            <select id="pay-audit-day-question" x-model="question" class="mt-1 block rounded-md border-gray-300 bg-white text-gray-900 shadow-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100">
+            <select id="pay-audit-day-question" wire:model="dayQuestion" class="mt-1 block rounded-md border-gray-300 bg-white text-gray-900 shadow-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100">
                 @foreach ($questions as $type => $label)
                     <option value="{{ $type }}">{{ $label }}</option>
                 @endforeach
             </select>
         </div>
-        <button type="button" x-on:click="$wire.startDayReview(question)" class="inline-flex min-h-10 items-center rounded-lg border border-[#1B365D]/25 px-3 text-xs font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:text-slate-100">Record</button>
+        <button type="button" x-on:click="$wire.startDayReview($wire.dayQuestion)" class="inline-flex min-h-10 items-center rounded-lg border border-[#1B365D]/25 px-3 text-xs font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:text-slate-100">Record</button>
     </div>
     <x-input-error :messages="$errors->get('dayDate')" />
 
@@ -59,18 +59,7 @@
                     </div>
                 </div>
             @endif
-            <div class="grid gap-2 sm:grid-cols-2">
-                <div>
-                    <x-input-label for="day-source" value="Source" />
-                    <x-text-input id="day-source" wire:model="reviewSource" maxlength="200" placeholder="Scheduling Portal, crew scheduling message" class="mt-1 block w-full" />
-                    <x-input-error :messages="$errors->get('reviewSource')" class="mt-1" />
-                </div>
-                <div>
-                    <x-input-label for="day-reason" value="Reason" />
-                    <x-text-input id="day-reason" wire:model="reviewReason" maxlength="500" class="mt-1 block w-full" />
-                    <x-input-error :messages="$errors->get('reviewReason')" class="mt-1" />
-                </div>
-            </div>
+            <x-pay-audit.review-evidence id="day" :sources="['Scheduling Portal', 'Awarded line', 'Crew scheduling message']" />
             <x-input-error :messages="$errors->get('review')" />
             <x-input-error :messages="$errors->get('reviewValue')" />
             <x-input-error :messages="$errors->get('date')" />

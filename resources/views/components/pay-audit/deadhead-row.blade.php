@@ -24,18 +24,7 @@
                 <label class="inline-flex items-center gap-2"><input type="radio" wire:model="reviewValue" value="passenger" class="text-[#1B365D] focus:ring-[#C5A059]">Passenger carrier · 50% of scheduled block</label>
                 <label class="inline-flex items-center gap-2"><input type="radio" wire:model="reviewValue" value="non_passenger" class="text-[#1B365D] focus:ring-[#C5A059]">Non-passenger carrier · 50% of actual block</label>
             </fieldset>
-            <div class="grid gap-2 sm:grid-cols-2">
-                <div>
-                    <x-input-label for="deadhead-source-{{ $row['legPublicId'] }}" value="Source" />
-                    <x-text-input id="deadhead-source-{{ $row['legPublicId'] }}" wire:model="reviewSource" maxlength="200" placeholder="Ticket, travel itinerary" class="mt-1 block w-full" />
-                    <x-input-error :messages="$errors->get('reviewSource')" class="mt-1" />
-                </div>
-                <div>
-                    <x-input-label for="deadhead-reason-{{ $row['legPublicId'] }}" value="Reason" />
-                    <x-text-input id="deadhead-reason-{{ $row['legPublicId'] }}" wire:model="reviewReason" maxlength="500" class="mt-1 block w-full" />
-                    <x-input-error :messages="$errors->get('reviewReason')" class="mt-1" />
-                </div>
-            </div>
+            <x-pay-audit.review-evidence id="deadhead-{{ $row['legPublicId'] }}" :sources="['Airline ticket', 'Travel itinerary']" />
             <x-input-error :messages="$errors->get('review')" />
             <x-input-error :messages="$errors->get('reviewValue')" />
             <div class="flex flex-wrap gap-2">

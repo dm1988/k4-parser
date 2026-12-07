@@ -1,4 +1,4 @@
-@props(['table'])
+@props(['table', 'live' => false])
 
 @php
     $parents = collect($table->columns)->where('isParent', true)->pluck('code')->all();
@@ -82,6 +82,14 @@
                                 <span x-text="expanded ? '▾' : '▸'" aria-hidden="true" class="text-[#4A5568] print:hidden">▸</span>
                                 <time datetime="{{ $day['date'] }}"><span class="sr-only">{{ $day['fullDate'] }}</span><span aria-hidden="true">{{ $day['weekday'] }} {{ $day['dayNumber'] }}</span></time>
                             </button>
+                            @if ($live && $day['completed'])
+                                <button type="button" x-on:click="await $wire.startDayReview('day_status', @js($day['date'])); document.getElementById('pay-audit-day-question')?.focus()"
+                                    wire:loading.attr="disabled" wire:target="startDayReview" data-day-statement-date="{{ $day['date'] }}"
+                                    aria-label="Record day statement for {{ $day['fullDate'] }}" title="Record day statement"
+                                    class="inline-flex min-h-8 min-w-8 items-center justify-center rounded text-[#1B365D] hover:bg-[#1B365D]/5 focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:opacity-60 dark:text-slate-200 dark:hover:bg-slate-800 print:hidden">
+                                    <x-heroicon-o-pencil-square class="h-4 w-4" aria-hidden="true" />
+                                </button>
+                            @endif
                         </th>
                         <td class="border-b border-[#1B365D]/10 px-2 py-1.5 dark:border-slate-800" title="{{ $day['sourceTitle'] }}">
                             @if ($day['source'])

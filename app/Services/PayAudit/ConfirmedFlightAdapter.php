@@ -180,7 +180,7 @@ class ConfirmedFlightAdapter
             $revision->kind === LogbookEntryKind::Positioning && $linkedToLeg => ['separate_rule', 'Linked to your saved schedule. A deadhead leg is credited under §5.H.1, not as operating block.'],
             $revision->kind === LogbookEntryKind::Positioning => ['separate_rule', 'Not linked to a deadhead leg in your saved schedule, so it is not counted as deadhead. Link it from the logbook if the company directed this travel.'],
             $revision->kind === LogbookEntryKind::Ground => ['separate_rule', 'Ground duty is paid under its own rules, not calculated yet.'],
-            $input?->value === 'exclude' => ['excluded', 'You excluded this flight: '.$input->reason],
+            $input?->value === 'exclude' => ['excluded', filled($input->reason) ? 'You excluded this flight: '.$input->reason : 'You excluded this flight. Source: '.$input->source],
             $linkedToLeg => ['included', 'Linked to a flight on your saved schedule.'],
             $input?->value === 'include' => ['included', 'You confirmed this as Kalitta flying. Source: '.$input->source],
             default => ['needs_review', 'Nothing shows this flight was for Kalitta. Link it to your schedule from the logbook, or confirm it here.'],

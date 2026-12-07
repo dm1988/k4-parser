@@ -146,9 +146,9 @@ class PayAuditTest extends TestCase
         Livewire::actingAs($user)->withQueryParams($query)->test(PayAudit::class)
             ->call('startReview', $entry->public_id, 'inclusion')
             ->call('submitReview')
-            ->assertHasErrors(['reviewSource' => 'Name the source, such as your roster or the company schedule.', 'reviewReason' => 'Give a reason.'])
+            ->assertHasErrors(['reviewSource' => 'Name the source, such as your roster or the company schedule.'])
+            ->assertHasNoErrors('reviewReason')
             ->set('reviewSource', 'Company roster')
-            ->set('reviewReason', 'Flown for Kalitta')
             ->call('submitReview')
             ->assertHasNoErrors()
             ->assertSet('reviewEntry', null)
@@ -159,6 +159,62 @@ class PayAuditTest extends TestCase
 
         $input = PayAuditInput::query()->sole();
         $this->assertSame(['include', $entry->current_revision_id, 'Company roster'], [$input->value, $input->logbook_entry_revision_id, $input->source]);
+    }
+
+    public function test_an_excluded_flight_without_a_note_keeps_its_source_and_reopens_with_the_saved_answer(): void
+    {
+        $user = User::factory()->create();
+        $entry = $this->flight($user, '2026-11-06', '10:00', '13:00');
+
+        Livewire::actingAs($user)->withQueryParams(['mode' => 'payroll_month', 'month' => '2026-11'])->test(PayAudit::class)
+            ->call('startReview', $entry->public_id, 'inclusion')
+            ->set('reviewValue', 'exclude')
+            ->assertSee('Other employer')
+            ->set('reviewSource', 'Company roster')
+            ->call('submitReview')
+            ->assertHasNoErrors()
+            ->assertSee('You excluded this flight. Source: Company roster')
+            ->call('startReview', $entry->public_id, 'inclusion')
+            ->assertSet('reviewValue', 'exclude')
+            ->assertSet('reviewSource', 'Company roster');
+    }
+
+    public function test_a_daily_table_statement_prefills_the_date_and_reuses_the_saved_answer(): void
+    {
+        Livewire::actingAs(User::factory()->create())->withQueryParams(['mode' => 'payroll_month', 'month' => '2026-12'])->test(PayAudit::class)
+            ->assertSeeHtml('data-day-statement-date="2026-12-03"')
+            ->assertDontSeeHtml('data-day-statement-date="2026-12-05"')
+            ->call('startDayReview', 'day_status', '2026-12-03')
+            ->assertSet('dayDate', '2026-12-03')
+            ->set('reviewValue', 'day_off')
+            ->set('reviewSource', 'Scheduling Portal')
+            ->call('submitReview')
+            ->assertHasNoErrors()
+            ->call('startDayReview', 'day_status', '2026-12-03')
+            ->assertSet('reviewValue', 'day_off')
+            ->assertSet('reviewSource', 'Scheduling Portal');
+    }
+
+    public function test_a_deadhead_confirmation_reuses_its_answer_and_source_for_the_same_leg_revision(): void
+    {
+        $user = User::factory()->create();
+        $leg = PilotFlightLeg::factory()->for($user)->deadhead()->create();
+
+        $component = Livewire::actingAs($user)->withQueryParams(['mode' => 'payroll_month', 'month' => '2026-12'])->test(PayAudit::class)
+            ->call('startDeadheadReview', $leg->public_id)
+            ->set('reviewValue', 'passenger')
+            ->set('reviewSource', 'Travel itinerary')
+            ->call('submitReview')
+            ->assertHasNoErrors()
+            ->call('startDeadheadReview', $leg->public_id)
+            ->assertSet('reviewValue', 'passenger')
+            ->assertSet('reviewSource', 'Travel itinerary');
+
+        $leg->increment('revision');
+
+        $component->call('startDeadheadReview', $leg->public_id)
+            ->assertSet('reviewValue', '')
+            ->assertSet('reviewSource', '');
     }
 
     public function test_a_reported_total_counts_only_for_the_revision_the_pilot_confirmed(): void

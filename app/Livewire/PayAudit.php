@@ -11,6 +11,7 @@ use App\Enums\CompensationContext;
 use App\Enums\PayAuditInputType;
 use App\Enums\PayAuditSelectionMode;
 use App\Models\CompensationPeriodRevision;
+use App\Models\PayAuditInput;
 use App\Models\User;
 use App\Services\PayAudit\PayAuditReportBuilder;
 use App\Services\PayAudit\PayPeriodCatalog;
@@ -72,8 +73,10 @@ class PayAudit extends Component
     /** When the pilot was released from duty on a day off, in UTC. */
     public string $reviewEndsAt = '';
 
-    /** The Day the pilot picks before stating whether it was a day off or a one-in-seven. */
+    /** The date and statement selected by the pilot. */
     public string $dayDate = '';
+
+    public string $dayQuestion = 'day_status';
 
     public function mount(PayPeriodCatalog $catalog): void
     {
@@ -135,17 +138,18 @@ class PayAudit extends Component
         $user = $this->authorizedUser();
         $inputType = PayAuditInputType::tryFrom($type);
         $entry = $user->logbookEntries()->where('public_id', $entryPublicId)->first();
-        abort_if($inputType === null || $entry === null, 404);
+        abort_unless(in_array($inputType, [PayAuditInputType::Inclusion, PayAuditInputType::BlockBasis], true) && $entry !== null, 404);
 
+        $this->cancelReview();
         $this->resetErrorBag();
-        $this->reviewLeg = null;
-        $this->reviewDate = null;
         $this->reviewEntry = $entry->public_id;
         $this->reviewType = $inputType->value;
-        $this->reviewExpectedId = RecordPayAuditInput::activeId($user, $entry, $inputType);
+        $active = $this->activeReview(PayAuditInput::activeKey($user, CompensationContext::Kalitta, $entry, $inputType));
         $this->reviewValue = $inputType === PayAuditInputType::BlockBasis ? 'reported_total' : 'include';
-        $this->reviewSource = '';
-        $this->reviewReason = '';
+
+        if ($inputType === PayAuditInputType::Inclusion || $active?->logbook_entry_revision_id === $entry->current_revision_id) {
+            $this->prefillReview($active);
+        }
     }
 
     /**
@@ -154,14 +158,18 @@ class PayAudit extends Component
     public function startDeadheadReview(string $legPublicId): void
     {
         $user = $this->authorizedUser();
-        $leg = $user->pilotFlightLegs()->where('public_id', $legPublicId)->first();
+        $leg = $user->pilotFlightLegs()->active()->where('public_id', $legPublicId)->first();
         abort_if($leg === null, 404);
 
         $this->cancelReview();
         $this->resetErrorBag();
         $this->reviewLeg = $leg->public_id;
         $this->reviewType = PayAuditInputType::DeadheadCarrier->value;
-        $this->reviewExpectedId = RecordDeadheadCarrier::activeId($user, $leg);
+        $active = $this->activeReview(PayAuditInput::activeLegKey($user, CompensationContext::Kalitta, $leg, PayAuditInputType::DeadheadCarrier));
+
+        if ($active?->pilot_flight_leg_revision === $leg->revision) {
+            $this->prefillReview($active);
+        }
     }
 
     /**
@@ -183,9 +191,30 @@ class PayAudit extends Component
 
         $this->cancelReview();
         $this->resetErrorBag();
+        $this->dayDate = $date;
+        $this->dayQuestion = $inputType->value;
         $this->reviewDate = $date;
         $this->reviewType = $inputType->value;
-        $this->reviewExpectedId = RecordPayAuditDay::activeId($user, $date, $inputType);
+        $this->prefillReview($this->activeReview(PayAuditInput::activeDateKey($user, CompensationContext::Kalitta, $date, $inputType)));
+    }
+
+    private function activeReview(string $key): ?PayAuditInput
+    {
+        $input = PayAuditInput::query()->where('active_key', $key)->first();
+        $this->reviewExpectedId = $input?->id;
+
+        return $input;
+    }
+
+    private function prefillReview(?PayAuditInput $input): void
+    {
+        if ($input !== null) {
+            $this->reviewValue = $input->value;
+            $this->reviewSource = (string) $input->source;
+            $this->reviewReason = (string) $input->reason;
+            $this->reviewStartsAt = $input->duty_started_at?->utc()->format('Y-m-d\TH:i') ?? '';
+            $this->reviewEndsAt = $input->duty_ended_at?->utc()->format('Y-m-d\TH:i') ?? '';
+        }
     }
 
     public function submitReview(RecordPayAuditInput $record, RecordDeadheadCarrier $recordCarrier, RecordPayAuditDay $recordDay): void

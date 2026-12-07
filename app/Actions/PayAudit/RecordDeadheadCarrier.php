@@ -40,11 +40,10 @@ class RecordDeadheadCarrier
         $validated = Validator::make($input, [
             'value' => ['required', Rule::in(PayAuditInputType::DeadheadCarrier->values())],
             'source' => ['required', 'string', 'max:200'],
-            'reason' => ['required', 'string', 'max:500'],
+            'reason' => ['nullable', 'string', 'max:500'],
         ], [
             'value.required' => 'Choose passenger or non-passenger carrier.',
             'source.required' => 'Name the source, such as your ticket or the company travel itinerary.',
-            'reason.required' => 'Give a reason.',
         ])->validate();
 
         $key = PayAuditInput::activeLegKey($user, $context, $leg, PayAuditInputType::DeadheadCarrier);
@@ -67,7 +66,7 @@ class RecordDeadheadCarrier
                     'type' => PayAuditInputType::DeadheadCarrier,
                     'value' => $validated['value'],
                     'source' => trim((string) $validated['source']),
-                    'reason' => trim((string) $validated['reason']),
+                    'reason' => trim((string) ($validated['reason'] ?? '')),
                     'active_key' => $key,
                     'supersedes_id' => $active?->id,
                 ]);

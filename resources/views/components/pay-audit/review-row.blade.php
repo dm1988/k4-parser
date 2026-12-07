@@ -43,18 +43,7 @@
             @else
                 <p class="text-sm">Confirm that this entry's reported total is its actual OUT–IN block.</p>
             @endif
-            <div class="grid gap-2 sm:grid-cols-2">
-                <div>
-                    <x-input-label for="review-source-{{ $row['key'] }}" value="Source" />
-                    <x-text-input id="review-source-{{ $row['key'] }}" wire:model="reviewSource" maxlength="200" placeholder="Roster, ACARS, company schedule" class="mt-1 block w-full" />
-                    <x-input-error :messages="$errors->get('reviewSource')" class="mt-1" />
-                </div>
-                <div>
-                    <x-input-label for="review-reason-{{ $row['key'] }}" value="Reason" />
-                    <x-text-input id="review-reason-{{ $row['key'] }}" wire:model="reviewReason" maxlength="500" class="mt-1 block w-full" />
-                    <x-input-error :messages="$errors->get('reviewReason')" class="mt-1" />
-                </div>
-            </div>
+            <x-pay-audit.review-evidence id="review-{{ $row['key'] }}" :sources="['Company roster', 'ACARS', 'Scheduling Portal']" :can-exclude="$reviewType === 'inclusion'" />
             <x-input-error :messages="$errors->get('review')" />
             <x-input-error :messages="$errors->get('reviewValue')" />
             <div class="flex flex-wrap gap-2">
