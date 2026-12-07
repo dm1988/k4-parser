@@ -27,6 +27,8 @@ use App\Services\Schedule\Extractor\ScheduleFormatParser;
 use App\Services\Schedule\ScheduleInputResolver;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Mockery\MockInterface;
 use Tests\TestCase;
@@ -119,6 +121,93 @@ class PilotScheduleWorkflowTest extends TestCase
         $this->assertStringContainsString('UID:'.$legs[0]->calendar_uid.'@crew-compass', $ics);
         $this->assertStringContainsString('K4 256 YHM–ANC (DH)', $ics);
         $this->get(route('schedule.calendar.event', ['eventId' => $legs[1]->public_id]))->assertOk()->assertSee('K4 256');
+    }
+
+    public function test_schedule_opens_a_fresh_upload_even_when_the_extractor_has_cached_results(): void
+    {
+        $user = User::factory()->create();
+        $this->extractRoster($user, [
+            $this->flightEvent('K4 255', 'ANC', 'YHM', '2026-12-03T15:00:00+00:00', '2026-12-03T21:30:00+00:00'),
+        ]);
+
+        $this->get(route('schedule.index'))
+            ->assertOk()
+            ->assertSee('id="schedule-import-files"', escape: false)
+            ->assertDontSee('Extract another roster');
+        $this->get(route('dashboard'))->assertOk()->assertSee('Review and save to schedule');
+    }
+
+    public function test_choosing_a_pdf_on_schedule_opens_review_before_any_assignments_are_saved(): void
+    {
+        $user = User::factory()->create();
+        $this->mock(ScheduleInputResolver::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('resolve')->once()->andReturn([
+                'source' => 'pdf', 'document_type' => 'published_roster', 'file' => null,
+                'mime' => 'application/pdf', 'raw_text' => 'Published roster', 'meta' => null,
+            ]);
+        });
+        $this->mockRosterFlight();
+
+        $upload = Livewire::actingAs($user)->test(ScheduleExtractor::class, ['reviewSchedule' => true])
+            ->set('files', [UploadedFile::fake()->create('roster.pdf', 100, 'application/pdf')])
+            ->assertHasNoErrors();
+        $parseKey = $upload->get('parseKey');
+
+        $upload->assertRedirect(route('schedule.imports.roster', ['parseKey' => $parseKey]));
+        $this->assertDatabaseCount('schedule_imports', 0);
+        $this->assertDatabaseCount('pilot_flight_legs', 0);
+        $this->get(route('schedule.imports.roster', ['parseKey' => $parseKey]))
+            ->assertOk()->assertSee('Review schedule changes')->assertSee('K4 255');
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey])
+            ->call('apply')->assertHasNoErrors()
+            ->assertRedirect(route('schedule.index', ['month' => '2026-12']));
+        $this->assertSame('255', $user->pilotFlightLegs()->sole()->flight_number);
+    }
+
+    public function test_schedule_stages_screenshots_across_picks_and_keeps_file_failures_in_review(): void
+    {
+        $user = User::factory()->create();
+        $this->mock(ScheduleInputResolver::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('resolve')->once()->ordered()->andReturn([
+                'source' => 'image', 'document_type' => null, 'file' => null,
+                'mime' => 'image/png', 'raw_text' => 'Roster page one', 'meta' => null,
+            ]);
+            $mock->shouldReceive('resolve')->once()->ordered()->andThrow(ValidationException::withMessages(['file' => 'This screenshot could not be read.']));
+        });
+        $this->mockRosterFlight();
+
+        $upload = Livewire::actingAs($user)->test(ScheduleExtractor::class, ['reviewSchedule' => true])
+            ->set('files', [UploadedFile::fake()->image('page-one.png')])
+            ->assertNoRedirect()
+            ->set('files', [UploadedFile::fake()->image('page-two.png')])
+            ->assertNoRedirect()
+            ->assertSee('page-one.png')
+            ->assertSee('page-two.png')
+            ->assertSee('Review 2 files')
+            ->call('extractRoster')->assertHasNoErrors();
+        $parseKey = $upload->get('parseKey');
+
+        $upload->assertRedirect(route('schedule.imports.roster', ['parseKey' => $parseKey]));
+        $this->get(route('schedule.imports.roster', ['parseKey' => $parseKey]))
+            ->assertOk()
+            ->assertSee('page-two.png')
+            ->assertSee('This screenshot could not be read.')
+            ->assertDontSee('This upload is my complete schedule');
+        $this->assertDatabaseCount('schedule_imports', 0);
+    }
+
+    public function test_unreadable_schedule_pdf_shows_an_error_without_opening_review(): void
+    {
+        $this->mock(ScheduleInputResolver::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('resolve')->once()->andThrow(ValidationException::withMessages(['file' => 'No readable text was found in the PDF.']));
+        });
+
+        Livewire::actingAs(User::factory()->create())->test(ScheduleExtractor::class, ['reviewSchedule' => true])
+            ->set('files', [UploadedFile::fake()->create('unreadable.pdf', 100, 'application/pdf')])
+            ->assertNoRedirect()
+            ->assertHasErrors('files')
+            ->assertSee('No readable text was found in the PDF.')
+            ->assertSee('Choose more files');
     }
 
     public function test_reimport_and_simultaneous_submission_produce_one_occurrence(): void
@@ -336,6 +425,15 @@ class PilotScheduleWorkflowTest extends TestCase
     private function awardUid(BidPackage $package, string $identity): string
     {
         return hash('sha256', $package->period.':'.$package->fleet.':F1:'.$identity);
+    }
+
+    private function mockRosterFlight(): void
+    {
+        $this->mock(ScheduleFormatParser::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('parse')->once()->andReturn(['trip' => [], 'calendar_events' => [
+                $this->flightEvent('K4 255', 'ANC', 'YHM', '2026-12-03T15:00:00+00:00', '2026-12-03T21:30:00+00:00'),
+            ]]);
+        });
     }
 
     /**

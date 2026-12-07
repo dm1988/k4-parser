@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\ObservationDecision;
 use App\Livewire\PilotSchedule;
+use App\Livewire\ScheduleExtractor;
 use App\Livewire\ScheduleImportReview;
 use App\Models\BidPackage;
 use App\Models\PilotFlightLeg;
@@ -53,6 +54,18 @@ class PilotScheduleAccessTest extends TestCase
         $this->actingAs(User::query()->findOrFail($leg->user_id))->get(route('schedule.calendar'))->assertNotFound();
 
         $this->assertModelExists($leg);
+    }
+
+    public function test_schedule_without_extractor_access_hides_and_denies_direct_upload(): void
+    {
+        config(['features.schedule_extractor.enabled' => false]);
+        $pilot = User::factory()->create();
+
+        $this->actingAs($pilot)->get(route('schedule.index'))
+            ->assertOk()
+            ->assertDontSee('id="schedule-import-files"', escape: false);
+        Livewire::actingAs($pilot)->test(ScheduleExtractor::class, ['reviewSchedule' => true])
+            ->assertForbidden();
     }
 
     public function test_calendar_and_event_downloads_contain_only_the_owners_records(): void

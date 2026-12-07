@@ -181,11 +181,17 @@ Screenshot follow-up commit message: `style: simplify fuel inputs and align calc
 
 ## Unified upload
 
-The saved Schedule sends pilots through the standalone extractor and its results page before showing the schedule change review. A cached result can make a new import start on the previous roster. Flight Plan Brief processes the first PDF automatically, but **Extract another flight plan** clears the active brief before the replacement is chosen or parsed.
+The original Schedule upload sent pilots through the standalone extractor and its results page before showing the schedule change review. A cached result could make an import start on the previous roster, and the results page gave **Extract another roster** more visual emphasis than **Review and save to schedule**. Flight Plan Brief processes the first PDF automatically, but **Extract another flight plan** clears the active brief before the replacement is chosen or parsed.
 
-Start with the Schedule entry point. Let the pilot choose a roster there and proceed directly to the existing change review. A single PDF can start automatically. A screenshot batch needs one explicit review action so the pilot can check the selection. Keep the final **Save to schedule** decision, review warnings, and explicit selection of removals.
+Schedule direct review (2026-12-06). **Import schedule** opens the file picker on Schedule. A single roster PDF opens the existing change review automatically after extraction. Screenshots stay selected across picks until the pilot chooses **Review N files**. The review names any files that failed and still requires **Save to schedule**. Removals require an explicit selection. The standalone extractor still opens its extraction results and calendar exports.
+
+For the review layout, put affected dates and change counts beside the save action before the detailed lists. Keep ambiguous matches and failed uploads visible at that decision point.
 
 For Flight Plan Brief, let **Upload new release** open the picker from the active brief and replace it only after successful extraction. Keep **Save to timeline** explicit. A shared upload button can follow once both entry points are simpler. Use PDF content to identify the document when possible, ask for the type when uncertain, and reuse the selected file. Keep the standalone extractor and brief pages available for their results.
+
+Schedule validation. The focused suites passed 64 tests with 558 assertions, including the standalone extractor. All five new cases passed again after the final permission check change. Pint, the targeted Larastan recheck, the production asset build, and whitespace checks passed. Browser testing remains open.
+
+Schedule commit message `feat: open roster uploads directly in schedule review`
 
 ## Current focus: Schedule: Max file (screenshot) upload to config
 Have setting in .env file as opposed to hard coded.

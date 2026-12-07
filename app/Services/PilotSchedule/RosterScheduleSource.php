@@ -26,7 +26,7 @@ class RosterScheduleSource
     public const PARSER_VERSION = 'jca-roster-v1';
 
     /**
-     * @param  array{events: list<mixed>, failed_file_count: int, source: string, received_at: string}  $evidence
+     * @param  array{events: list<mixed>, failed_file_count: int, failed_files?: list<array{filename: string, error: string}>, source: string, received_at: string}  $evidence
      */
     public function fromEvidence(array $evidence, bool $declaredComplete): ScheduleImportSource
     {
@@ -56,6 +56,10 @@ class RosterScheduleSource
 
         if ($evidence['failed_file_count'] > 0) {
             $warnings['failed'] = 'Some uploaded files could not be read. Assignments outside the readable files are left as they are.';
+
+            foreach ($evidence['failed_files'] ?? [] as $failedFile) {
+                $warnings[] = $failedFile['filename'].': '.$failedFile['error'];
+            }
         }
 
         return new ScheduleImportSource(

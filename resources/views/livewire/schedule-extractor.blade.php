@@ -1,4 +1,4 @@
-<div class="mx-auto max-w-6xl">
+<div @class(['mx-auto max-w-6xl' => ! $reviewSchedule])>
     @if (! $available)
         <section class="mx-auto max-w-4xl">
             <section class="rounded-lg border border-amber-200 bg-amber-50 p-5 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
@@ -7,6 +7,8 @@
                 <p class="mt-3 text-sm leading-6">This feature is disabled or restricted for your account.</p>
             </section>
         </section>
+    @elseif ($reviewSchedule)
+        <x-extract.roster-import-form :files="$files" :bug-report-address="$bugReportAddress" />
     @elseif ($view === 'upload')
         <section wire:key="schedule-extractor-upload" class="mx-auto flex max-w-3xl flex-col gap-6">
             <header class="flex flex-col items-center px-1 text-center">
@@ -45,7 +47,7 @@
         </section>
     @endif
 
-    @if ($failedFiles !== [])
+    @if (! $reviewSchedule && $failedFiles !== [])
         <x-modal name="schedule-extraction-errors" max-width="md" focusable>
             <section
                 wire:key="schedule-extraction-errors-{{ $parseKey }}"

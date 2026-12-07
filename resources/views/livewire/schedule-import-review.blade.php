@@ -9,6 +9,10 @@
         <a href="{{ route('schedule.index') }}" class="rounded text-sm font-semibold text-[#1B365D] underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200">Schedule</a>
     </header>
 
+    @foreach ($source?->warnings ?? [] as $warning)
+        <p role="status" class="wrap-anywhere rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200">{{ $warning }}</p>
+    @endforeach
+
     @if ($error)
         <section role="alert" class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200">
             <p>{{ $error }}</p>
@@ -18,7 +22,7 @@
         </section>
     @elseif ($expired)
         <section role="alert" class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200">
-            <p>This extraction has expired or belongs to another session. <a href="{{ route('dashboard') }}" class="font-semibold underline underline-offset-4">Import the schedule again</a> to save it.</p>
+            <p>This extraction has expired or belongs to another session. <a href="{{ route('schedule.index') }}#schedule-import-form" class="font-semibold underline underline-offset-4">Import the schedule again</a> to save it.</p>
         </section>
     @elseif ($existing)
         <section role="status" class="rounded-xl border border-[#1B365D]/15 bg-white p-4 text-sm text-[#0B0E14] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
@@ -26,10 +30,6 @@
             <a href="{{ route('schedule.index', array_filter(['month' => $existing->coverage_starts_on?->format('Y-m')])) }}" class="mt-2 inline-flex min-h-10 items-center font-semibold text-[#1B365D] underline underline-offset-4 dark:text-slate-100">Open schedule</a>
         </section>
     @else
-        @foreach ($source->warnings as $warning)
-            <p role="status" class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200">{{ $warning }}</p>
-        @endforeach
-
         <dl class="grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Summary">
             @foreach ([['New', $counts['create']], ['Changed', $counts['update']], ['No change', $counts['unchanged']], ['Needs review', $counts['review']], ['Removals offered', $counts['removals']]] as [$label, $count])
                 <div class="rounded-lg bg-white p-3 dark:bg-slate-900">

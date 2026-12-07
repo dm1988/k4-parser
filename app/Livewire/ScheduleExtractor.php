@@ -32,6 +32,9 @@ class ScheduleExtractor extends Component
     #[Locked]
     public string $view = self::VIEW_UPLOAD;
 
+    #[Locked]
+    public bool $reviewSchedule = false;
+
     /** @var list<TemporaryUploadedFile> */
     public array $files = [];
 
@@ -67,8 +70,16 @@ class ScheduleExtractor extends Component
         $this->shouldPromptForCoffee = $shouldPromptForCoffee;
     }
 
-    public function mount(): void
+    public function mount(bool $reviewSchedule = false): void
     {
+        $this->reviewSchedule = $reviewSchedule;
+
+        if ($this->reviewSchedule) {
+            $this->authorizedUser();
+
+            return;
+        }
+
         $result = $this->engineResultCache->latest();
         $viewModel = ExtractPageViewModel::fromResult($result);
 
@@ -86,7 +97,7 @@ class ScheduleExtractor extends Component
         $text = is_string($validated['text'] ?? null) && filled($validated['text'])
             ? $validated['text']
             : null;
-        $eventTypes = array_values(array_filter(
+        $eventTypes = $this->reviewSchedule ? [] : array_values(array_filter(
             is_array($validated['eventTypes'] ?? null) ? $validated['eventTypes'] : [],
             static fn (mixed $eventType): bool => is_string($eventType),
         ));
@@ -117,22 +128,33 @@ class ScheduleExtractor extends Component
         $result = $payload['result'];
 
         if (($result->parsed['calendar_events'] ?? []) === []) {
-            $this->addError('files', 'No calendar events were found in that schedule. Try another file or adjust the event filters.');
+            $this->addError('files', $this->reviewSchedule
+                ? 'No calendar events were found in that schedule. Try another file.'
+                : 'No calendar events were found in that schedule. Try another file or adjust the event filters.');
             $this->view = self::VIEW_UPLOAD;
 
             return;
         }
 
+        $parseKey = (string) $result->parseKey;
         $this->parseKey = $result->parseKey;
         $this->failedFiles = $payload['failed_files'] ?? [];
-        $this->engineResultCache->putEvidence((string) $result->parseKey, [
+        $this->engineResultCache->putEvidence($parseKey, [
             'events' => array_values($payload['parsed']['calendar_events'] ?? []),
             'failed_file_count' => count($this->failedFiles),
+            'failed_files' => $this->failedFiles,
             'source' => $sourceType === 'pasted_text' ? 'text' : $sourceType,
         ]);
         $this->reset('files');
-        $this->view = self::VIEW_RESULTS;
         $this->resetValidation();
+
+        if ($this->reviewSchedule) {
+            $this->redirectRoute('schedule.imports.roster', ['parseKey' => $parseKey], navigate: true);
+
+            return;
+        }
+
+        $this->view = self::VIEW_RESULTS;
 
         if ($this->failedFiles !== []) {
             $this->dispatch('open-modal', name: 'schedule-extraction-errors');
@@ -144,6 +166,12 @@ class ScheduleExtractor extends Component
     public function updatedFiles(): void
     {
         $this->resetValidation(['files', 'files.*']);
+
+        $file = $this->files[0] ?? null;
+
+        if ($this->reviewSchedule && count($this->files) === 1 && $file instanceof TemporaryUploadedFile && $file->getMimeType() === 'application/pdf') {
+            $this->extractRoster();
+        }
     }
 
     public function updatedText(): void
@@ -161,9 +189,13 @@ class ScheduleExtractor extends Component
 
     public function render(): View
     {
+        $user = auth()->user();
+        $canUsePilotSchedule = $user?->canUsePilotSchedule() ?? false;
+
         return view('livewire.schedule-extractor', [
-            'available' => auth()->user()?->canUseScheduleExtractor() ?? false,
-            'canSaveToSchedule' => $this->parseKey !== null && (auth()->user()?->canUsePilotSchedule() ?? false)
+            'available' => ($user?->canUseScheduleExtractor() ?? false)
+                && (! $this->reviewSchedule || $canUsePilotSchedule),
+            'canSaveToSchedule' => $this->parseKey !== null && $canUsePilotSchedule
                 && $this->engineResultCache->evidence($this->parseKey) !== null,
             'filterOptions' => ScheduleEventType::filterable(),
             'bugReportAddress' => (string) config('mail.admin_address', ''),
@@ -273,6 +305,10 @@ class ScheduleExtractor extends Component
         abort_unless($user instanceof User, 401);
 
         Gate::authorize('use-schedule-extractor');
+
+        if ($this->reviewSchedule) {
+            Gate::authorize('use-pilot-schedule');
+        }
 
         return $user;
     }

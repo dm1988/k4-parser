@@ -5,11 +5,6 @@
             <p class="mt-1 text-sm text-[#4A5568] dark:text-slate-300">Your saved assignments. Planned times are UTC.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            @if ($canImportRoster)
-                <a href="{{ route('dashboard') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#1B365D]/25 bg-white px-3 text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
-                    <x-heroicon-o-arrow-up-tray class="h-4 w-4" aria-hidden="true" />Import schedule
-                </a>
-            @endif
             @if ($canUseBids)
                 <a href="{{ route('crew-bids.index') }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#1B365D]/25 bg-white px-3 text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
                     <x-heroicon-o-queue-list class="h-4 w-4" aria-hidden="true" />Add from Bidding
@@ -25,6 +20,10 @@
 
     @if (session('status'))
         <p role="status" class="rounded-lg border border-[#1B365D]/15 bg-white p-3 text-sm text-[#0B0E14] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{{ session('status') }}</p>
+    @endif
+
+    @if ($canImportRoster)
+        <livewire:schedule-extractor :review-schedule="true" />
     @endif
 
     @if ($pending !== [])
