@@ -57,13 +57,13 @@ return [
     | providers to represent the model / table. These providers may then
     | be assigned to any extra authentication guards you have defined.
     |
-    | Supported: "database", "eloquent"
+    | Supported: "database", "eloquent", "device_remember" (one "remember me" token per browser)
     |
     */
 
     'providers' => [
         'users' => [
-            'driver' => 'eloquent',
+            'driver' => 'device_remember',
             'model' => env('AUTH_MODEL', User::class),
         ],
 

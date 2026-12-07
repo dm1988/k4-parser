@@ -28,6 +28,14 @@ Optionally add references and constraints.
 - Every interactive control needs keyboard access, visible focus, an accessible name, and a useful loading/empty/error state.
 
 # Tasks
+## Completed: Remember each device separately
+
+Outcome (2026-12-07). **Remember me** now gives each browser its own token, so signing out on one device no longer makes other devices ask for a password once their session expires. Each token is a row in `remember_tokens`, stored as a SHA-256 hash with its expiry (400 days, Laravel's remember-cookie lifetime) and when it was last used. The `device_remember` user provider restores a user only from an unexpired token of theirs. Signing out deletes that browser's token, found from the request or from the remember cookie it sent. A password change or reset deletes every token for the user, and a daily `model:prune` removes expired ones. The session guard, its cookie and the 120-minute idle timeout are unchanged. The shared `users.remember_token` column is no longer read, so remember cookies issued before this change stop working and each device asks for a password once. [Provider](app/Services/Auth/DeviceRememberUserProvider.php) · [Token model](app/Models/RememberToken.php) · [Sign-out and password hooks](app/Providers/AppServiceProvider.php)
+
+Validation: `RememberedDeviceTokenTest` covers two browsers remembered separately, signing out of one by restored session and by live session with its cookie, a password change, an expired token, another user's token, signing in without **Remember me**, and pruning. The auth, user model, admin navigation and vault tests pass. Pint and Larastan are clean; the migration rolls back and re-runs.
+
+Commit message `feat: remember each device with its own token`
+
 ## Completed: Investigate K4 sign-in persistence across devices
 
 Outcome (2026-12-06). Each browser profile has its own web session. Signing in on a second device leaves the first device's session active. The login form leaves **Remember me** unchecked, and the default database session expires after 120 minutes of inactivity. On each trusted device, select **Remember me** the next time you sign in. Returning to the same K4 hostname in the same browser profile lets K4 use its remember cookie to restore an expired session. [Login form](resources/views/auth/login.blade.php) · [Login request](app/Http/Requests/Auth/LoginRequest.php) · [Session configuration](config/session.php)

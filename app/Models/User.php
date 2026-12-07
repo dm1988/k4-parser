@@ -28,6 +28,12 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
 
     use Notifiable;
 
+    /** This browser's "remember me" token in plain text, held only for the current request. */
+    private ?string $deviceRememberToken = null;
+
+    /** The stored row for this browser's "remember me" token, when this request knows it. */
+    private ?RememberToken $deviceRememberRecord = null;
+
     protected $attributes = [
         'airline_iata_code' => null,
         'airline_icao_code' => null,
@@ -152,6 +158,40 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
     public function flightDelays(): HasMany
     {
         return $this->hasMany(FlightDelay::class);
+    }
+
+    /** @return HasMany<RememberToken, $this> */
+    public function rememberTokens(): HasMany
+    {
+        return $this->hasMany(RememberToken::class);
+    }
+
+    /**
+     * The "remember me" token of the browser making this request. Each browser has its own, kept in
+     * `remember_tokens`, so the shared `remember_token` column is not used.
+     */
+    public function getRememberToken(): ?string
+    {
+        return $this->deviceRememberToken;
+    }
+
+    public function setRememberToken(mixed $value): void
+    {
+        $this->deviceRememberToken = is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /**
+     * Ties this request to one browser's stored "remember me" token.
+     */
+    public function useDeviceRememberToken(#[\SensitiveParameter] string $token, RememberToken $record): void
+    {
+        $this->deviceRememberToken = $token;
+        $this->deviceRememberRecord = $record;
+    }
+
+    public function deviceRememberRecord(): ?RememberToken
+    {
+        return $this->deviceRememberRecord;
     }
 
     public function canUseCrewBids(): bool

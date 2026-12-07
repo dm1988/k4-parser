@@ -3,20 +3,27 @@
 namespace App\Providers;
 
 use App\Models\CrewBidCredentialVault;
+use App\Models\RememberToken;
 use App\Models\User;
+use App\Services\Auth\DeviceRememberUserProvider;
 use App\Services\CrewBids\CrewBidOperationGuard;
 use App\Services\CrewBids\CrewBidSecretStore;
 use App\Services\CrewBids\CrewBidVaultService;
 use App\Services\Schedule\FlightTrackerUrlGenerator;
+use Illuminate\Auth\Events\CurrentDeviceLogout;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\Validated;
+use Illuminate\Auth\Recaller;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\DevCommands;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -45,6 +52,7 @@ class AppServiceProvider extends ServiceProvider
         DevCommands::artisan('queue:listen crew-bid-refreshes --queue=crew-bid-refreshes --tries=1 --timeout=240', 'bids');
 
         Model::shouldBeStrict(! $this->app->isProduction());
+        Auth::provider('device_remember', fn (Application $app, array $config): DeviceRememberUserProvider => new DeviceRememberUserProvider($app['hash'], $config['model']));
         RateLimiter::for('crew-bid-vault', fn (Request $request): array => [
             Limit::perMinute(5)->by('user:'.$request->user()?->id),
             Limit::perMinute(20)->by('ip:'.$request->ip()),
@@ -67,6 +75,9 @@ class AppServiceProvider extends ServiceProvider
             if (($user->wasChanged('password') && ! app(CrewBidVaultService::class)->preservesPasswordVault($user)) || $this->employeeIdentityChanged($user)) {
                 CrewBidCredentialVault::query()->where('user_id', $user->id)->delete();
             }
+            if ($user->wasChanged('password')) {
+                RememberToken::query()->where('user_id', $user->id)->delete();
+            }
             if ($user->wasChanged('password') && app(CrewBidVaultService::class)->loginRehashOwner === $user->id) {
                 app(CrewBidVaultService::class)->loginRehashOwner = null;
             }
@@ -84,6 +95,11 @@ class AppServiceProvider extends ServiceProvider
                 app(CrewBidVaultService::class)->lock(request()->session(), $event->user->id);
             }
         });
+        Event::listen([Logout::class, CurrentDeviceLogout::class], function (Logout|CurrentDeviceLogout $event): void {
+            if ($event->user instanceof User) {
+                $this->revokeSigningOutDevice($event->user, $event->guard);
+            }
+        });
         Event::listen(PasswordReset::class, function (PasswordReset $event): void {
             CrewBidCredentialVault::query()->where('user_id', $event->user->getAuthIdentifier())->delete();
         });
@@ -93,6 +109,27 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('use-flight-release', fn (User $user): bool => $user->canUseFlightRelease());
         Gate::define('use-crew-bids', fn (User $user): bool => $user->canUseCrewBids());
         Gate::define('manage-crew-bids', fn (User $user): bool => $user->canUseCrewBids() && $user->isAdmin());
+    }
+
+    /**
+     * Signing out ends "remember me" for this browser only: its token row, known from this request
+     * or from the remember cookie it sent, is deleted, and every other browser keeps its own.
+     */
+    private function revokeSigningOutDevice(User $user, string $guardName): void
+    {
+        $user->deviceRememberRecord()?->delete();
+        $guard = Auth::guard($guardName);
+        $cookie = $guard instanceof SessionGuard ? request()->cookies->get($guard->getRecallerName()) : null;
+
+        if (! is_string($cookie)) {
+            return;
+        }
+
+        $recaller = new Recaller($cookie);
+
+        if ($recaller->valid() && (string) $recaller->id() === (string) $user->getAuthIdentifier()) {
+            $user->rememberTokens()->where('token_hash', RememberToken::hashToken($recaller->token()))->delete();
+        }
     }
 
     private function employeeIdentityChanged(User $user): bool
