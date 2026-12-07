@@ -14,8 +14,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Records an immutable confirmed revision of a logbook entry. This is the only path that
- * changes confirmed actuals and pilot logging facts. Amending a confirmed entry needs a
- * reason and keeps the earlier revisions; a stale form is rejected by the entry version.
+ * changes confirmed actuals and pilot logging facts. Amendments keep the earlier revisions;
+ * a stale form is rejected by the entry version.
  */
 class ConfirmLogbookEntry
 {
@@ -62,10 +62,6 @@ class ConfirmLogbookEntry
 
         $previous = $entry->currentRevision;
         $reason = is_string($reason) && trim($reason) !== '' ? trim($reason) : null;
-
-        if ($previous !== null && $reason === null) {
-            throw ValidationException::withMessages(['amendmentReason' => 'Give a reason for amending a confirmed entry.']);
-        }
 
         $tail = $attributes['tail_number'] ?? null;
         $revision = $entry->revisions()->create([

@@ -11,6 +11,7 @@ use App\Models\FlightReleaseRevision;
 use App\Models\LogbookEntry;
 use App\Models\PilotFlightLeg;
 use App\Models\User;
+use App\Services\Logbook\LogbookDuration;
 use App\Services\Logbook\LogbookEntryFields;
 use App\Validation\LogbookEntryValidationRules;
 use Carbon\CarbonImmutable;
@@ -113,6 +114,7 @@ class LogbookEntryEditor extends Component
     {
         $user = $this->authorizedUser();
         $form = $this->validatedForm();
+        $this->validate(['amendmentReason' => ['nullable', 'string', 'max:500']], [], ['amendmentReason' => 'amendment note']);
 
         try {
             $attributes = LogbookEntryFields::toAttributes($form);
@@ -129,6 +131,17 @@ class LogbookEntryEditor extends Component
 
         session()->flash('status', $revision->number === 1 ? 'Entry confirmed.' : 'Amendment confirmed as revision '.$revision->number.'. Earlier revisions are kept.');
         $this->redirect(route('logbook.entries.show', $revision->entry->public_id), navigate: true);
+    }
+
+    public function useCalculatedTimes(): void
+    {
+        $this->authorizedUser();
+
+        foreach (LogbookEntryFields::actualDurations(LogbookEntryFields::toAttributes($this->validatedForm())) as $field => $seconds) {
+            if ($this->form[$field] === '') {
+                $this->form[$field] = LogbookDuration::clock($seconds);
+            }
+        }
     }
 
     public function discardDraft(): void
@@ -184,13 +197,17 @@ class LogbookEntryEditor extends Component
         $user = $this->authorizedUser();
         $entry = $this->entry($user);
         $leg = $entry === null ? $this->leg($user) : $entry->leg;
+        $actuals = $this->previewActuals();
 
         return view('livewire.logbook-entry-editor', [
             'entry' => $entry,
             'scheduleLeg' => $leg,
             'release' => $leg === null ? null : $user->flightReleaseRevisions()->where('selected_for_leg_id', $leg->id)->first(),
             'revisions' => $entry?->revisions()->orderByDesc('number')->get() ?? collect(),
-            'discrepancies' => $this->discrepancies(),
+            'discrepancies' => LogbookEntryFields::discrepancies($actuals),
+            'canUseCalculatedTimes' => collect(LogbookEntryFields::actualDurations($actuals))
+                ->keys()->contains(fn (string $field): bool => ($this->form[$field] ?? '') === ''),
+            'amendmentChanges' => $this->amendmentChanges($entry),
             'linkableLegs' => $entry !== null && $entry->leg === null ? $this->linkableLegs($user, $entry) : collect(),
             'kinds' => LogbookEntryKind::cases(),
         ]);
@@ -210,17 +227,38 @@ class LogbookEntryEditor extends Component
     }
 
     /**
-     * @return list<string>
+     * @return array<string, mixed>
      */
-    private function discrepancies(): array
+    private function previewActuals(): array
     {
         try {
             validator(['form' => $this->form], LogbookEntryValidationRules::rules())->validate();
 
-            return LogbookEntryFields::discrepancies(LogbookEntryFields::toAttributes($this->form));
+            return LogbookEntryFields::toAttributes($this->form);
         } catch (ValidationException) {
             return [];
         }
+    }
+
+    /**
+     * @return array<string, array{before: string, after: string}>
+     */
+    private function amendmentChanges(?LogbookEntry $entry): array
+    {
+        if ($entry?->currentRevision === null) {
+            return [];
+        }
+
+        $changes = [];
+
+        foreach (LogbookEntryFields::fromRevision($entry->currentRevision) as $field => $before) {
+            $after = $this->form[$field] ?? '';
+            if (is_string($after) && ($after = trim($after)) !== $before) {
+                $changes[$field] = ['before' => $before, 'after' => $after];
+            }
+        }
+
+        return $changes;
     }
 
     private function prefillFromLeg(PilotFlightLeg $leg): void

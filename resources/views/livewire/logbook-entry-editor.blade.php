@@ -3,7 +3,9 @@
     $hint = fn (string $field): ?string => $prefilledFrom[$field] ?? null;
     $clockLabels = ['out' => 'OUT', 'off' => 'OFF', 'on' => 'ON', 'in' => 'IN'];
     $durationLabels = ['total' => 'Total', 'air' => 'Air time', 'pic' => 'PIC', 'sic' => 'SIC', 'night' => 'Night', 'cross_country' => 'Cross-country', 'actual_instrument' => 'Actual instrument', 'simulated_instrument' => 'Simulated instrument'];
-    $countLabels = ['day_takeoffs' => 'Day takeoffs', 'night_takeoffs' => 'Night takeoffs', 'day_landings' => 'Day landings', 'night_landings' => 'Night landings', 'holds' => 'Holds'];
+    $countLabels = ['day_takeoffs' => 'Day takeoffs', 'night_takeoffs' => 'Night takeoffs', 'day_landings' => 'Day landings', 'night_landings' => 'Night landings'];
+    $flightFields = ['flight_date' => ['Flight date (UTC)', 'date'], 'flight' => ['Flight number', 'text'], 'origin' => ['From', 'text'], 'destination' => ['To', 'text'], 'tail_number' => ['Tail number', 'text'], 'aircraft_type' => ['Aircraft type', 'text']];
+    $changeLabels = ['kind' => 'Entry type', ...array_map(fn (array $field) => $field[0], $flightFields), ...$clockLabels, ...$durationLabels, ...$countLabels, 'pilot_flying' => 'Pilot flying', 'holds' => 'Holds', 'approaches' => 'Approaches', 'remarks' => 'Remarks'];
 @endphp
 <div class="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6 sm:px-6" data-logbook-entry="{{ $entry?->public_id }}">
     <header class="flex flex-wrap items-end justify-between gap-3">
@@ -63,17 +65,17 @@
             <legend class="px-1 text-sm font-semibold text-[#1B365D] dark:text-slate-100">Flight</legend>
             <div>
                 <x-input-label for="entry-kind" value="Entry type" />
-                <select id="entry-kind" wire:model="form.kind" class="mt-1 block w-full rounded-md border-gray-300 bg-white text-gray-900 shadow-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100">
+                <select id="entry-kind" wire:model.live.change="form.kind" class="mt-1 block w-full rounded-md border-gray-300 bg-white text-gray-900 shadow-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100">
                     @foreach ($kinds as $kind)
                         <option value="{{ $kind->value }}">{{ $kind->label() }}</option>
                     @endforeach
                 </select>
                 <x-input-error :messages="$errors->get('form.kind')" class="mt-1" />
             </div>
-            @foreach (['flight_date' => ['Flight date (UTC)', 'date'], 'flight' => ['Flight number', 'text'], 'origin' => ['From', 'text'], 'destination' => ['To', 'text'], 'tail_number' => ['Tail number', 'text'], 'aircraft_type' => ['Aircraft type', 'text']] as $field => [$label, $type])
+            @foreach ($flightFields as $field => [$label, $type])
                 <div>
                     <x-input-label for="entry-{{ $field }}" :value="$label" />
-                    <x-text-input id="entry-{{ $field }}" type="{{ $type }}" wire:model="form.{{ $field }}" autocomplete="off" :class="$type === 'text' ? $inputClass.' uppercase' : $inputClass" aria-describedby="entry-{{ $field }}-hint" />
+                    <x-text-input id="entry-{{ $field }}" type="{{ $type }}" wire:model.live.blur="form.{{ $field }}" autocomplete="off" :class="$type === 'text' ? $inputClass.' uppercase' : $inputClass" aria-describedby="entry-{{ $field }}-hint" />
                     @if ($hint($field))<p id="entry-{{ $field }}-hint" class="mt-1 text-xs text-[#4A5568] dark:text-slate-400" data-prefilled="{{ $field }}">{{ $hint($field) }}</p>@endif
                     <x-input-error :messages="$errors->get('form.'.$field)" class="mt-1" />
                 </div>
@@ -85,7 +87,7 @@
             @foreach ($clockLabels as $field => $label)
                 <div>
                     <x-input-label for="entry-{{ $field }}" :value="$label" />
-                    <x-text-input id="entry-{{ $field }}" wire:model.blur="form.{{ $field }}" inputmode="numeric" placeholder="HH:MM" autocomplete="off" :class="$inputClass" />
+                    <x-text-input id="entry-{{ $field }}" wire:model.live.blur="form.{{ $field }}" inputmode="numeric" placeholder="HH:MM" autocomplete="off" :class="$inputClass" />
                     <x-input-error :messages="$errors->get('form.'.$field)" class="mt-1" />
                 </div>
             @endforeach
@@ -96,10 +98,15 @@
             @foreach ($durationLabels as $field => $label)
                 <div>
                     <x-input-label for="entry-{{ $field }}" :value="$label" />
-                    <x-text-input id="entry-{{ $field }}" wire:model.blur="form.{{ $field }}" inputmode="decimal" autocomplete="off" :class="$inputClass" />
+                    <x-text-input id="entry-{{ $field }}" wire:model.live.blur="form.{{ $field }}" inputmode="decimal" autocomplete="off" :class="$inputClass" />
                     <x-input-error :messages="$errors->get('form.'.$field)" class="mt-1" />
                 </div>
             @endforeach
+            @if ($canUseCalculatedTimes)
+                <button type="button" wire:click="useCalculatedTimes" wire:loading.attr="disabled" class="col-span-full w-fit rounded text-sm font-semibold text-[#1B365D] underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:opacity-60 dark:text-slate-200">
+                    Use calculated times
+                </button>
+            @endif
             @if ($discrepancies !== [])
                 <ul class="col-span-full flex flex-col gap-1 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-discrepancies role="status">
                     @foreach ($discrepancies as $discrepancy)
@@ -109,11 +116,11 @@
             @endif
         </fieldset>
 
-        <fieldset class="grid grid-cols-2 gap-3 rounded-xl border border-[#1B365D]/15 bg-white p-4 sm:grid-cols-3 lg:grid-cols-6 dark:border-slate-700 dark:bg-slate-900">
+        <fieldset class="grid grid-cols-2 gap-3 rounded-xl border border-[#1B365D]/15 bg-white p-4 sm:grid-cols-3 lg:grid-cols-5 dark:border-slate-700 dark:bg-slate-900">
             <legend class="px-1 text-sm font-semibold text-[#1B365D] dark:text-slate-100">Role and counts</legend>
             <div>
                 <x-input-label for="entry-pilot_flying" value="Pilot flying" />
-                <select id="entry-pilot_flying" wire:model="form.pilot_flying" class="mt-1 block w-full rounded-md border-gray-300 bg-white text-gray-900 shadow-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100">
+                <select id="entry-pilot_flying" wire:model.live.change="form.pilot_flying" class="mt-1 block w-full rounded-md border-gray-300 bg-white text-gray-900 shadow-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100">
                     <option value="">Not recorded</option>
                     <option value="pf">PF</option>
                     <option value="pm">PM</option>
@@ -122,28 +129,58 @@
             @foreach ($countLabels as $field => $label)
                 <div>
                     <x-input-label for="entry-{{ $field }}" :value="$label" />
-                    <x-text-input id="entry-{{ $field }}" type="number" min="0" max="99" wire:model="form.{{ $field }}" :class="$inputClass" />
+                    <x-text-input id="entry-{{ $field }}" type="number" min="0" max="99" wire:model.live.blur="form.{{ $field }}" :class="$inputClass" />
                     <x-input-error :messages="$errors->get('form.'.$field)" class="mt-1" />
                 </div>
             @endforeach
-            <div class="col-span-full">
-                <x-input-label for="entry-approaches" value="Approaches (comma separated)" />
-                <x-text-input id="entry-approaches" wire:model="form.approaches" autocomplete="off" :class="$inputClass" />
-                <x-input-error :messages="$errors->get('form.approaches')" class="mt-1" />
-            </div>
-            <div class="col-span-full">
-                <x-input-label for="entry-remarks" value="Remarks (private)" />
-                <textarea id="entry-remarks" wire:model="form.remarks" rows="3" class="mt-1 block w-full rounded-md border-gray-300 bg-white text-gray-900 shadow-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"></textarea>
-                <x-input-error :messages="$errors->get('form.remarks')" class="mt-1" />
-            </div>
         </fieldset>
+
+        <details wire:ignore.self class="rounded-xl border border-[#1B365D]/15 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+            <summary class="cursor-pointer rounded text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-100">More details</summary>
+            <div class="mt-3 grid gap-3 sm:grid-cols-3">
+                <div>
+                    <x-input-label for="entry-holds" value="Holds" />
+                    <x-text-input id="entry-holds" type="number" min="0" max="99" wire:model.live.blur="form.holds" :class="$inputClass" />
+                    <x-input-error :messages="$errors->get('form.holds')" class="mt-1" />
+                </div>
+                <div class="sm:col-span-2">
+                    <x-input-label for="entry-approaches" value="Approaches (comma separated)" />
+                    <x-text-input id="entry-approaches" wire:model.live.blur="form.approaches" autocomplete="off" :class="$inputClass" />
+                    <x-input-error :messages="$errors->get('form.approaches')" class="mt-1" />
+                </div>
+                <div class="col-span-full">
+                    <x-input-label for="entry-remarks" value="Remarks (private)" />
+                    <textarea id="entry-remarks" wire:model.live.blur="form.remarks" rows="3" class="mt-1 block w-full rounded-md border-gray-300 bg-white text-gray-900 shadow-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"></textarea>
+                    <x-input-error :messages="$errors->get('form.remarks')" class="mt-1" />
+                </div>
+            </div>
+        </details>
 
         @if ($entry?->isConfirmed())
             <div class="rounded-xl border border-[#C5A059]/60 bg-amber-50/60 p-4 dark:border-amber-700/60 dark:bg-amber-950/20">
-                <x-input-label for="entry-amendment-reason" value="Reason for amendment" />
-                <x-text-input id="entry-amendment-reason" wire:model="amendmentReason" maxlength="500" class="mt-1 block w-full" />
-                <p class="mt-1 text-xs text-[#4A5568] dark:text-slate-300">Confirming records a new revision and keeps the earlier ones. Until then, totals and exports use revision {{ $entry->currentRevision?->number }}.</p>
-                <x-input-error :messages="$errors->get('amendmentReason')" class="mt-1" />
+                <p class="text-xs text-[#4A5568] dark:text-slate-300">Totals and exports use revision {{ $entry->currentRevision?->number }} until you confirm.</p>
+                @if ($amendmentChanges !== [])
+                    <ul class="mt-2 space-y-1 text-sm text-[#0B0E14] dark:text-slate-200" aria-label="Changes to confirm">
+                        @foreach ($amendmentChanges as $field => $change)
+                            <li>
+                                <strong>{{ $changeLabels[$field] }}</strong>
+                                @if ($field === 'remarks')
+                                    updated
+                                @else
+                                    <span class="break-words font-mono">{{ $change['before'] === '' ? 'Blank' : $change['before'] }}</span>
+                                    <span aria-hidden="true">→</span><span class="sr-only">to</span>
+                                    <span class="break-words font-mono">{{ $change['after'] === '' ? 'Blank' : $change['after'] }}</span>
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+                <details wire:ignore.self class="mt-2">
+                    <summary class="w-fit cursor-pointer rounded text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-100">Add a note (optional)</summary>
+                    <x-input-label for="entry-amendment-reason" value="Private amendment note" class="mt-2" />
+                    <x-text-input id="entry-amendment-reason" wire:model="amendmentReason" maxlength="500" class="mt-1 block w-full" />
+                    <x-input-error :messages="$errors->get('amendmentReason')" class="mt-1" />
+                </details>
             </div>
         @endif
 

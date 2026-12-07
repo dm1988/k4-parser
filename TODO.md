@@ -185,6 +185,12 @@ Screenshot review follow-up (2026-11-21): Reviewed `IMG_0533.jpg` and corrected 
 
 Screenshot follow-up commit message: `style: simplify fuel inputs and align calculator controls`
 
+## Completed: Simplify logbook entry
+
+Confirmed amendments show the edited fields and accept an optional private note. Revision history, totals, and exports still follow the confirmed revision. **Use calculated times** fills blank durations from actual clock times, and **More details** holds the less-used logging fields.
+
+Validation passed for 20 focused Logbook tests with 189 assertions. Commit message `feat: simplify logbook entry and amendments`.
+
 ## Unified upload
 
 The original Schedule upload sent pilots through the standalone extractor and its results page before showing the schedule change review. A cached result could make an import start on the previous roster, and the results page gave **Extract another roster** more visual emphasis than **Review and save to schedule**. Flight Plan Brief processed the first PDF automatically, but **Extract another flight plan** cleared the active brief before the replacement was chosen or parsed.

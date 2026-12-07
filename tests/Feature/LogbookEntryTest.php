@@ -92,6 +92,26 @@ class LogbookEntryTest extends TestCase
         $this->assertSame(7200, $revision->blockSeconds());
     }
 
+    public function test_calculated_times_fill_blanks_from_actual_clocks_without_replacing_reported_values(): void
+    {
+        Livewire::actingAs(User::factory()->create())->test(LogbookEntryEditor::class)
+            ->set('form.flight_date', '2026-12-03')
+            ->assertDontSee('Use calculated times')
+            ->set('form.out', '22:40')
+            ->set('form.off', '22:55')
+            ->set('form.on', '05:10')
+            ->set('form.in', '05:22')
+            ->set('form.total', '7:00')
+            ->assertSee('Use calculated times')
+            ->call('useCalculatedTimes')
+            ->assertSet('form.total', '7:00')
+            ->assertSet('form.air', '6:15')
+            ->set('form.total', '')
+            ->call('useCalculatedTimes')
+            ->assertSet('form.total', '6:42')
+            ->assertDontSee('Use calculated times');
+    }
+
     public function test_invalid_times_and_implausible_spans_are_rejected(): void
     {
         Livewire::actingAs(User::factory()->create())->test(LogbookEntryEditor::class)
@@ -154,21 +174,35 @@ class LogbookEntryTest extends TestCase
         Livewire::actingAs($user)->test(Logbook::class)->assertSee('1:00')->assertSee('Amendment in progress');
         $this->assertStringContainsString(',1:00,1.00,', $this->actingAs($user)->get(route('logbook.export'))->streamedContent());
 
-        $amend = Livewire::actingAs($user)->test(LogbookEntryEditor::class, ['entry' => $entry->public_id])
+        Livewire::actingAs($user)->test(LogbookEntryEditor::class, ['entry' => $entry->public_id])
             ->assertSet('form.total', '2:00')
+            ->assertSeeInOrder(['Changes to confirm', 'Total', '1:00', '2:00'])
+            ->assertSee('Add a note (optional)')
             ->call('confirm')
-            ->assertHasErrors(['amendmentReason']);
-
-        $amend->set('amendmentReason', 'Corrected block from the tech log')->call('confirm')->assertHasNoErrors();
+            ->assertHasNoErrors();
 
         $entry->refresh();
         $this->assertSame(2, $entry->currentRevision->number);
         $this->assertSame(7200, $entry->currentRevision->total_seconds);
-        $this->assertSame('Corrected block from the tech log', $entry->currentRevision->amendment_reason);
+        $this->assertNull($entry->currentRevision->amendment_reason);
         $this->assertSame(3600, $entry->currentRevision->previousRevision->total_seconds);
         $this->assertSame(2, $entry->revisions()->count());
         $this->assertNull($entry->draft);
         $this->assertStringContainsString(',2:00,2.00,', $this->actingAs($user)->get(route('logbook.export'))->streamedContent());
+    }
+
+    public function test_a_private_amendment_note_is_preserved_when_provided(): void
+    {
+        $user = User::factory()->create();
+        $entry = LogbookEntry::factory()->for($user)->confirmed()->create();
+
+        Livewire::actingAs($user)->test(LogbookEntryEditor::class, ['entry' => $entry->public_id])
+            ->set('form.total', '2:00')
+            ->set('amendmentReason', '  Corrected block from the tech log.  ')
+            ->call('confirm')
+            ->assertHasNoErrors();
+
+        $this->assertSame('Corrected block from the tech log.', $entry->fresh()->currentRevision->amendment_reason);
     }
 
     public function test_a_form_from_another_tab_cannot_overwrite_newer_work(): void

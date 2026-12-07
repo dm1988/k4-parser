@@ -31,6 +31,11 @@ final class LogbookEntryFields
 
     public const COUNTS = ['day_takeoffs', 'night_takeoffs', 'day_landings', 'night_landings', 'holds'];
 
+    private const ACTUAL_DURATION_FIELDS = [
+        'total' => ['out_at', 'in_at', 'Total', 'OUT to IN'],
+        'air' => ['off_at', 'on_at', 'Air time', 'OFF to ON'],
+    ];
+
     /** The longest OUT-to-IN span accepted before the times are rejected as implausible. */
     private const MAX_BLOCK_SECONDS = 20 * 3600;
 
@@ -149,6 +154,23 @@ final class LogbookEntryFields
     }
 
     /**
+     * @param  array<string, mixed>  $attributes
+     * @return array<string, int>
+     */
+    public static function actualDurations(array $attributes): array
+    {
+        $durations = [];
+
+        foreach (self::ACTUAL_DURATION_FIELDS as $field => [$start, $end]) {
+            if (($attributes[$start] ?? null) !== null && ($attributes[$end] ?? null) !== null) {
+                $durations[$field] = (int) $attributes[$start]->diffInSeconds($attributes[$end]);
+            }
+        }
+
+        return $durations;
+    }
+
+    /**
      * Differences between reported durations and the durations the actual times imply. Both
      * values are kept; the pilot sees the difference before confirming.
      *
@@ -158,20 +180,12 @@ final class LogbookEntryFields
     public static function discrepancies(array $attributes): array
     {
         $messages = [];
-        $checks = [
-            ['total_seconds', 'out_at', 'in_at', 'Total', 'OUT to IN'],
-            ['air_seconds', 'off_at', 'on_at', 'Air time', 'OFF to ON'],
-        ];
+        foreach (self::actualDurations($attributes) as $field => $derived) {
+            $reported = $attributes[self::DURATIONS[$field]] ?? null;
 
-        foreach ($checks as [$reported, $start, $end, $label, $span]) {
-            if (($attributes[$reported] ?? null) === null || ($attributes[$start] ?? null) === null || ($attributes[$end] ?? null) === null) {
-                continue;
-            }
-
-            $derived = (int) $attributes[$start]->diffInSeconds($attributes[$end]);
-
-            if (abs($derived - $attributes[$reported]) >= 60) {
-                $messages[] = $label.' '.LogbookDuration::clock($attributes[$reported]).' differs from '.$span.' '.LogbookDuration::clock($derived).'. Both values are kept.';
+            if ($reported !== null && abs($derived - $reported) >= 60) {
+                [, , $label, $span] = self::ACTUAL_DURATION_FIELDS[$field];
+                $messages[] = $label.' '.LogbookDuration::clock($reported).' differs from '.$span.' '.LogbookDuration::clock($derived).'. Both values are kept.';
             }
         }
 
