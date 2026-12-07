@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Actions\PayAudit\RecordPayAuditDay;
 use App\Actions\PayAudit\ResolvePayAuditSelection;
 use App\Actions\PayAudit\SavePayAuditRun;
 use App\Enums\FlightParticipation;
+use App\Enums\PayAuditInputType;
 use App\Enums\ScheduleDisposition;
 use App\Livewire\PayAudit;
 use App\Models\CompensationPeriod;
@@ -107,6 +109,31 @@ class PayAuditTableTest extends TestCase
         $week->assertDontSeeHtml('data-pay-audit-totals="bottom"');
     }
 
+    public function test_the_table_hides_day_off_and_other_credit_columns_that_are_zero_or_blank_on_every_day(): void
+    {
+        $user = User::factory()->create();
+        $week = ['mode' => 'exact_dates', 'from' => '2026-11-01', 'to' => '2026-11-07'];
+        $this->loggedFlight($user, '2026-11-02', '10:00', '12:00', $this->leg($user, '2026-11-02', '10:00', '12:10'));
+
+        $page = Livewire::actingAs($user)->withQueryParams($week)->test(PayAudit::class)
+            ->assertSeeHtml('data-pay-audit-column="REG"')
+            ->assertSeeText('Hidden because every day is 0 or blank: DOFF, 1N7, TRNG, CBT, VAC.');
+
+        foreach (['DOFF', 'OTBLK', 'OTRSRV', 'OTDUTY', '1N7', 'TRNG', 'CBT', 'VAC'] as $code) {
+            $page->assertDontSeeHtml('data-pay-audit-column="'.$code.'"')->assertDontSeeHtml('data-pay-audit-cell="'.$code.'"');
+        }
+
+        $this->dayStatement($user, '2026-11-03', PayAuditInputType::VacationStatus, 'vacation');
+        $this->dayStatement($user, '2026-11-04', PayAuditInputType::DayStatus, 'day_off');
+        $this->leg($user, '2026-11-04', '08:00', '11:00', ['participation' => FlightParticipation::Deadhead]);
+
+        Livewire::actingAs($user)->withQueryParams($week)->test(PayAudit::class)
+            ->assertSeeHtml('data-pay-audit-column="VAC"')
+            ->assertSeeHtml('data-pay-audit-column="DOFF"')
+            ->assertSeeHtml('data-pay-audit-column="OTDUTY"')
+            ->assertSeeText('Hidden because every day is 0 or blank: 1N7, TRNG, CBT.');
+    }
+
     public function test_a_saved_run_keeps_its_table_and_names_a_changed_schedule_leg(): void
     {
         $user = User::factory()->create();
@@ -158,6 +185,11 @@ class PayAuditTableTest extends TestCase
     private function build(User $user, array $input): array
     {
         return app(PayAuditReportBuilder::class)->build($user, app(ResolvePayAuditSelection::class)->handle($input));
+    }
+
+    private function dayStatement(User $user, string $date, PayAuditInputType $type, string $value): void
+    {
+        app(RecordPayAuditDay::class)->handle($user, $date, $type, ['value' => $value, 'source' => 'Scheduling Portal', 'reason' => 'Recorded for the audit'], null);
     }
 
     /**

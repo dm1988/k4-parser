@@ -28,8 +28,13 @@ final readonly class PayAuditTableViewModel
 
     private const SOURCES = ['logbook' => 'Logbook', 'schedule' => 'Schedule'];
 
+    /** Columns left out of the daily table when every day is zero or blank. A hidden parent hides its children. */
+    private const HIDE_WHEN_EMPTY = ['DOFF', '1N7', 'TRNG', 'CBT', 'VAC'];
+
     /**
-     * @param  list<DisplayColumn>  $columns
+     * @param  list<DisplayColumn>  $columns  Every column, as the legend lists them.
+     * @param  list<DisplayColumn>  $tableColumns  The columns the daily table shows.
+     * @param  list<string>  $hiddenColumns  Codes left out of the daily table because every day is zero or blank.
      * @param  list<array<string, mixed>>  $days
      * @param  array<string, DisplayCell>  $totals
      * @param  list<array{label: string, cell: DisplayCell}>  $header  Credit Hours Due and one Line Guarantee per contract Month.
@@ -40,6 +45,8 @@ final readonly class PayAuditTableViewModel
      */
     private function __construct(
         public array $columns,
+        public array $tableColumns,
+        public array $hiddenColumns,
         public array $days,
         public array $totals,
         public array $header,
@@ -69,9 +76,13 @@ final readonly class PayAuditTableViewModel
         ], $table['columns']);
 
         $header = array_diff_key($table['header'], ['gross' => true]);
+        $hidden = array_values(array_filter(self::HIDE_WHEN_EMPTY, fn (string $code): bool => self::isEmpty($table, $code)));
+        $hiddenCodes = [...$hidden, ...array_column(array_filter($columns, fn (array $column): bool => in_array($column['parent'], $hidden, true)), 'code')];
 
         return new self(
             columns: $columns,
+            tableColumns: array_values(array_filter($columns, fn (array $column): bool => ! in_array($column['code'], $hiddenCodes, true))),
+            hiddenColumns: $hidden,
             days: array_map(fn (array $day): array => self::day($day), $table['days']),
             totals: array_map(fn (array $total): array => self::total($total), $table['totals']),
             header: array_map(fn (string $key, array $cell): array => [
@@ -106,6 +117,33 @@ final readonly class PayAuditTableViewModel
             unsupportedMappings: array_map(fn (array $mapping): array => [...$mapping, 'evidence' => self::EVIDENCE[$mapping['evidence']]], PayAuditColumnRegistry::unsupportedMappings()),
             repeatFooter: count($table['days']) > 14,
         );
+    }
+
+    /**
+     * Whether every day of a column is zero or blank. A day that needs evidence or is not calculated
+     * keeps the column, so an open item is never hidden.
+     *
+     * @param  Table  $table
+     */
+    private static function isEmpty(array $table, string $code): bool
+    {
+        foreach ($table['days'] as $day) {
+            $cell = $day['cells'][$code] ?? null;
+
+            if ($cell === null) {
+                continue;
+            }
+
+            if (in_array($cell['state'], ['needs_evidence', 'unsupported'], true)) {
+                return false;
+            }
+
+            if ($cell['value'] !== null && ! ExactSeconds::rational($cell['value'])->isZero()) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

@@ -1,8 +1,8 @@
 @props(['table', 'live' => false])
 
 @php
-    $parents = collect($table->columns)->where('isParent', true)->pluck('code')->all();
-    $colspan = 4 + count($table->columns);
+    $parents = collect($table->tableColumns)->where('isParent', true)->pluck('code')->all();
+    $colspan = 4 + count($table->tableColumns);
     $th = 'border-b border-[#1B365D]/15 px-2 py-2 text-start align-bottom font-semibold dark:border-slate-700';
     $stickyDay = 'sticky left-0 z-[1] bg-white dark:bg-slate-900';
 @endphp
@@ -17,7 +17,7 @@
     <div class="flex flex-wrap items-end justify-between gap-2">
         <div>
             <h2 id="pay-audit-table-heading" class="text-sm font-semibold text-[#1B365D] dark:text-slate-100">Daily table</h2>
-            <p class="text-xs text-[#4A5568] dark:text-slate-400">Every date in the selection, UTC. Grey columns are not calculated yet; <a href="#pay-audit-legend" class="underline underline-offset-2">see the legend</a>.</p>
+            <p class="text-xs text-[#4A5568] dark:text-slate-400">Every date in the selection, UTC. Grey columns are not calculated yet; <a href="#pay-audit-legend" class="underline underline-offset-2">see the legend</a>.@if ($table->hiddenColumns !== []) <span data-pay-audit-hidden-columns>Hidden because every day is 0 or blank: <span class="font-mono">{{ implode(', ', $table->hiddenColumns) }}</span>.</span>@endif</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 print:hidden">
             <div role="group" aria-label="Duration format" class="inline-flex rounded-lg border border-[#1B365D]/25 p-0.5 text-xs font-semibold dark:border-slate-600">
@@ -39,7 +39,7 @@
                     <th scope="col" class="{{ $th }}">Src</th>
                     <th scope="col" class="{{ $th }} min-w-48">Details</th>
                     <th scope="col" class="{{ $th }}">EQP</th>
-                    @foreach ($table->columns as $column)
+                    @foreach ($table->tableColumns as $column)
                         <th scope="col" @if ($column['parent']) x-show="open['{{ $column['parent'] }}']" x-cloak @endif data-pay-audit-column="{{ $column['code'] }}"
                             @class([$th, 'text-end', 'text-slate-400 dark:text-slate-500' => ! $column['supported'], 'border-l border-l-[#1B365D]/10' => $column['parent'] === null])>
                             <span class="inline-flex items-center gap-1">
@@ -56,7 +56,7 @@
                 </tr>
                 <tr data-pay-audit-totals="top">
                     <th scope="row" colspan="4" class="{{ $th }} {{ $stickyDay }} !bg-[#F8F9FA] text-[#4A5568] dark:!bg-slate-800 dark:text-slate-400">Totals</th>
-                    @foreach ($table->columns as $column)
+                    @foreach ($table->tableColumns as $column)
                         @php($total = $table->totals[$column['code']])
                         <td @if ($column['parent']) x-show="open['{{ $column['parent'] }}']" x-cloak @endif title="{{ $total['reason'] }}" data-pay-audit-total="{{ $column['code'] }}"
                             @class(['border-b border-[#1B365D]/15 px-2 py-1.5 text-end align-top font-semibold dark:border-slate-700', 'border-l border-l-[#1B365D]/10' => $column['parent'] === null])>
@@ -103,7 +103,7 @@
                             @endif
                         </td>
                         <td class="border-b border-[#1B365D]/10 px-2 py-1.5 dark:border-slate-800">{{ $day['equipment'] }}</td>
-                        @foreach ($table->columns as $column)
+                        @foreach ($table->tableColumns as $column)
                             @php($cell = $day['cells'][$column['code']])
                             <td @if ($column['parent']) x-show="open['{{ $column['parent'] }}']" x-cloak @endif title="{{ $cell['reason'] }}" data-pay-audit-cell="{{ $column['code'] }}" data-state="{{ $cell['state'] }}"
                                 @class(['border-b border-[#1B365D]/10 px-2 py-1.5 text-end dark:border-slate-800', 'bg-slate-50 dark:bg-slate-900/60' => ! $column['supported'], 'border-l border-l-[#1B365D]/10' => $column['parent'] === null])>
@@ -118,7 +118,7 @@
                                 @foreach ($day['review'] as $item)
                                     <p class="text-xs text-amber-900 dark:text-amber-200">{{ $item }}</p>
                                 @endforeach
-                                @foreach ($table->columns as $column)
+                                @foreach ($table->tableColumns as $column)
                                     @php($cell = $day['cells'][$column['code']])
                                     @if ($column['supported'] && ! $column['isParent'] && $cell['state'] !== 'known' && $cell['reason'])
                                         <p class="text-xs text-[#4A5568] dark:text-slate-300"><span class="font-mono font-semibold">{{ $column['label'] }}</span>: {{ $cell['reason'] }}</p>
@@ -204,7 +204,7 @@
                 <tfoot class="bg-[#F8F9FA] dark:bg-slate-800" data-pay-audit-totals="bottom">
                     <tr>
                         <th scope="row" colspan="4" class="{{ $th }} {{ $stickyDay }} !bg-[#F8F9FA] text-[#4A5568] dark:!bg-slate-800 dark:text-slate-400">Totals</th>
-                        @foreach ($table->columns as $column)
+                        @foreach ($table->tableColumns as $column)
                             @php($total = $table->totals[$column['code']])
                             <td @if ($column['parent']) x-show="open['{{ $column['parent'] }}']" x-cloak @endif title="{{ $total['reason'] }}" @class(['px-2 py-1.5 text-end align-top font-semibold', 'border-l border-l-[#1B365D]/10' => $column['parent'] === null])>
                                 @if ($total['state'] === 'unsupported')
@@ -217,7 +217,7 @@
                     </tr>
                     <tr aria-hidden="true">
                         <td colspan="4" class="{{ $stickyDay }} !bg-[#F8F9FA] px-2 py-1.5 font-semibold dark:!bg-slate-800">Day</td>
-                        @foreach ($table->columns as $column)
+                        @foreach ($table->tableColumns as $column)
                             <td @if ($column['parent']) x-show="open['{{ $column['parent'] }}']" x-cloak @endif class="px-2 py-1.5 text-end font-semibold">{{ $column['label'] }}</td>
                         @endforeach
                     </tr>
@@ -225,7 +225,7 @@
             @endif
         </table>
     </div>
-    @foreach ($table->columns as $column)
+    @foreach ($table->tableColumns as $column)
         @if ($column['supported'] && $table->totals[$column['code']]['reason'])
             <p class="text-xs text-[#4A5568] dark:text-slate-300" data-pay-audit-total-reason="{{ $column['code'] }}"><span class="font-mono font-semibold">{{ $column['label'] }}</span>: {{ $table->totals[$column['code']]['reason'] }}</p>
         @endif
