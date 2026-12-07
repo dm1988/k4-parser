@@ -28,7 +28,7 @@ use Illuminate\Support\Collection;
  *     label: string,
  *     leg_public_id: ?string,
  *     rule_id: string,
- *     code: 'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'|'VAC'|'TRNG',
+ *     code: 'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'|'VAC'|'TRNG'|'CBT',
  *     date: string,
  *     state: 'known'|'needs_evidence'|'unsupported',
  *     basis: ?string,
@@ -48,7 +48,7 @@ use Illuminate\Support\Collection;
  */
 class PayCreditBuilder
 {
-    public const VERSION = 'credits-5+'.PayRuleCatalog::VERSION;
+    public const VERSION = 'credits-6+'.PayRuleCatalog::VERSION;
 
     public const DAY_OFF_CONDITION = 'Assumes this was not a Scheduled Duty Free Day Off; day-off flying is paid under §5.L.1 instead.';
 
@@ -74,6 +74,9 @@ class PayCreditBuilder
 
     /** §5.N.3: at this many Days of Training in a Bid Month, Monthly Guarantee replaces the daily credit. */
     private const TRAINING_MONTH_DAYS = 16;
+
+    /** §5.N.4: credit for completing all CQ CBT examinations, and for a tested special or FAA-required CBT course. */
+    private const CBT_SECONDS = ['cq_complete' => 4 * 3600, 'special_test' => 3600];
 
     /** What each vacation statement is called. */
     public const VACATION_TYPES = ['vacation' => 'Vacation', 'personal_day' => 'Personal Day'];
@@ -145,6 +148,7 @@ class PayCreditBuilder
         $components = [
             ...$components,
             ...$this->vacation($inputs, $days, $components, $from, $to),
+            ...$this->computerBasedTraining($inputs, $days, $from, $to),
             ...array_values(array_filter($this->oneInSevens($inputs), fn (array $component): bool => $component['date'] >= $from && $component['date'] <= $to)),
         ];
 
@@ -174,6 +178,58 @@ class PayCreditBuilder
     public static function reserveStatuses(Collection $inputs): Collection
     {
         return $inputs->filter(fn (PayAuditInput $input): bool => $input->type === PayAuditInputType::ReserveStatus && $input->subject_date !== null)
+            ->keyBy(fn (PayAuditInput $input): string => (string) $input->subject_date?->toDateString());
+    }
+
+    /**
+     * §5.N.4.a: four PCH above MBPG after completing all of the Computer Based Training
+     * examinations of the Continuing Qualification program. "Above MBPG" is read as paid in addition
+     * to Monthly Pay, as for Open Time on a day off (§5.L.1.b), so it never counts toward the
+     * guarantee; that reading is a condition. §5.N.4.b: one PCH for a special or FAA-required course
+     * assigned as CBT that requires a test, with no "above" wording, so it counts toward Monthly Pay
+     * as accrued PCH (§5.D.1.b). Each is credited on the Day the pilot completed it.
+     *
+     * @param  Collection<int, PayAuditInput>  $inputs
+     * @param  Collection<string, PayAuditInput>  $days
+     * @return list<Component>
+     */
+    private function computerBasedTraining(Collection $inputs, Collection $days, string $from, string $to): array
+    {
+        $cbt = [];
+
+        foreach (self::cbtStatuses($inputs) as $date => $input) {
+            if ($date < $from || $date > $to || ! isset(self::CBT_SECONDS[$input->value])) {
+                continue;
+            }
+
+            $cq = $input->value === 'cq_complete';
+            $conditions = array_filter([
+                $cq ? '"Above MBPG" (§5.N.4.a) is read as paid in addition to Monthly Pay, as for Open Time on a day off (§5.L.1.b).' : null,
+                $days->get($date)?->value === 'day_off' ? 'Whether CBT on a Scheduled Duty Free Day Off is also Training on a day off (§5.N.5) is not settled.' : null,
+            ]);
+
+            $cbt[] = $this->component('cbt-'.$date, PayRuleCatalog::CBT, 'CBT', $date, 'known', $cq ? 'CQ Computer Based Training' : 'Tested CBT course',
+                basis: 'cbt_completion', basisSeconds: self::CBT_SECONDS[$input->value], weight: '1', credit: self::CBT_SECONDS[$input->value],
+                condition: $conditions === [] ? null : implode(' ', $conditions),
+                towardGuarantee: ! $cq,
+                explanation: ($cq
+                    ? 'Completed all CQ Computer Based Training examinations: 4 PCH above MBPG (§5.N.4.a), paid in addition to Monthly Pay.'
+                    : 'Completed a special or FAA-required CBT course with a test: 1 PCH (§5.N.4.b), counted toward Monthly Pay.').' From your statement: '.$input->source.'.',
+                evidence: ['input_id' => $input->id]);
+        }
+
+        return $cbt;
+    }
+
+    /**
+     * The pilot's active Computer Based Training statements, keyed by Day.
+     *
+     * @param  Collection<int, PayAuditInput>  $inputs
+     * @return Collection<string, PayAuditInput>
+     */
+    public static function cbtStatuses(Collection $inputs): Collection
+    {
+        return $inputs->filter(fn (PayAuditInput $input): bool => $input->type === PayAuditInputType::CbtStatus && $input->subject_date !== null)
             ->keyBy(fn (PayAuditInput $input): string => (string) $input->subject_date?->toDateString());
     }
 
@@ -534,7 +590,7 @@ class PayCreditBuilder
     }
 
     /**
-     * @param  'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'|'VAC'|'TRNG'  $code
+     * @param  'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'|'VAC'|'TRNG'|'CBT'  $code
      * @param  'known'|'needs_evidence'|'unsupported'  $state
      * @param  non-empty-string  $weight
      * @param  Seconds|null  $credit

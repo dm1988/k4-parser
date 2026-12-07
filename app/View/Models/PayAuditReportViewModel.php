@@ -47,6 +47,9 @@ final readonly class PayAuditReportViewModel
         'training_status:none' => 'Not a Training Day',
         'sick_status:sick' => 'Sick leave',
         'sick_status:none' => 'Not sick leave',
+        'cbt_status:cq_complete' => 'Completed all CQ CBT examinations',
+        'cbt_status:special_test' => 'Completed a tested CBT course',
+        'cbt_status:none' => 'No CBT completed',
     ];
 
     private const INCLUSION_LABELS = [
@@ -218,7 +221,7 @@ final readonly class PayAuditReportViewModel
                 ];
             }, array_filter($components, fn (array $component): bool => $component['rule_id'] === PayRuleCatalog::AIR_DEADHEAD && $component['leg_public_id'] !== null))),
             dayRows: collect($report['inputs'])
-                ->filter(fn (array $input): bool => in_array($input['type'], ['day_status', 'one_in_seven', 'reserve_status', 'vacation_status', 'training_status', 'sick_status'], true) && ($input['date'] ?? null) !== null && $input['date'] >= $selection['starts_on'] && $input['date'] <= $selection['ends_on'])
+                ->filter(fn (array $input): bool => in_array($input['type'], ['day_status', 'one_in_seven', 'reserve_status', 'vacation_status', 'training_status', 'sick_status', 'cbt_status'], true) && ($input['date'] ?? null) !== null && $input['date'] >= $selection['starts_on'] && $input['date'] <= $selection['ends_on'])
                 ->sortBy(fn (array $input): string => $input['date'].$input['type'])
                 ->map(fn (array $input): array => [
                     'key' => $input['type'].'-'.$input['date'],

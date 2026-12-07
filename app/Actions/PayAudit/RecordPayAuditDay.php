@@ -17,17 +17,18 @@ use Illuminate\Validation\ValidationException;
  * Records a pilot's statement about one past UTC Day: whether it was a Scheduled Duty Free Day
  * Off (§5.D.2, §5.L), a company-assigned, unpaid one-in-seven (§5.D.6), which reserve the
  * pilot performed (§5.G, §25), whether it was a vacation or Personal Day (§5.I, §8), whether
- * the pilot was in Training (§5.N), or whether the pilot was on sick leave (§7.C). The statement
+ * the pilot was in Training (§5.N), whether the pilot was on sick leave (§7.C), or which Computer
+ * Based Training the pilot completed (§5.N.4). The statement
  * supersedes the active one for that Day and type, and is rejected when another tab changed it
  * first. Neither the logbook nor the schedule is written.
  */
 class RecordPayAuditDay
 {
     /** The Day statements this action records. */
-    public const TYPES = [PayAuditInputType::DayStatus, PayAuditInputType::OneInSeven, PayAuditInputType::ReserveStatus, PayAuditInputType::VacationStatus, PayAuditInputType::TrainingStatus, PayAuditInputType::SickStatus];
+    public const TYPES = [PayAuditInputType::DayStatus, PayAuditInputType::OneInSeven, PayAuditInputType::ReserveStatus, PayAuditInputType::VacationStatus, PayAuditInputType::TrainingStatus, PayAuditInputType::SickStatus, PayAuditInputType::CbtStatus];
 
     /** What each statement is called in the stale-form message. */
-    private const NAMES = ['day_status' => 'day-off', 'one_in_seven' => 'one-in-seven', 'reserve_status' => 'reserve', 'vacation_status' => 'vacation', 'training_status' => 'training', 'sick_status' => 'sick leave'];
+    private const NAMES = ['day_status' => 'day-off', 'one_in_seven' => 'one-in-seven', 'reserve_status' => 'reserve', 'vacation_status' => 'vacation', 'training_status' => 'training', 'sick_status' => 'sick leave', 'cbt_status' => 'Computer Based Training'];
 
     /**
      * @param  array{value?: mixed, source?: mixed, reason?: mixed}  $input

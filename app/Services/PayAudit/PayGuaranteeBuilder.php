@@ -23,7 +23,7 @@ use App\Services\CrewBids\CrewPayPeriod;
  */
 class PayGuaranteeBuilder
 {
-    public const VERSION = 'guarantee-5';
+    public const VERSION = 'guarantee-6';
 
     private const MBPG_SECONDS = 64 * 3600;
 
@@ -33,7 +33,7 @@ class PayGuaranteeBuilder
 
     /**
      * @param  Award  $award
-     * @param  array{REG: Total, '1N7': Total, TRNG: Total, VAC: Total}  $towardTotals  The totals over every day of the Month of the columns that count toward the guarantee.
+     * @param  array{REG: Total, '1N7': Total, TRNG: Total, VAC: Total, CBT: Total}  $towardTotals  The totals over every day of the Month of the columns that count toward the guarantee.
      * @param  Total  $dayOffTotal  The DOFF total over every day of the Month.
      * @param  list<string>  $sickDays  The Month's sick leave Days that count against the bank.
      * @return BidMonth

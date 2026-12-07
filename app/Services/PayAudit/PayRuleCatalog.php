@@ -31,7 +31,7 @@ namespace App\Services\PayAudit;
  */
 final class PayRuleCatalog
 {
-    public const VERSION = 'cba-2021-rules-7';
+    public const VERSION = 'cba-2021-rules-8';
 
     public const SOURCE = [
         'agreement' => 'Kalitta Air pilots CBA, 2021 edition, Part I',
@@ -53,6 +53,8 @@ final class PayRuleCatalog
     public const TRAINING = 'CBA21-5N-TRAINING';
 
     public const SICK = 'CBA21-5J-SICK';
+
+    public const CBT = 'CBA21-5N4-CBT';
 
     public const MBPG = 'CBA21-5C-MBPG';
 
@@ -101,7 +103,7 @@ final class PayRuleCatalog
                 'The greatest of MBPG, PCH accrued in the Month and the Bid Line Guarantee. Alternative floors are compared, never added together.',
                 'The contract Month. January is the 1st–30th, February is January 31st–March 1st and March is the 2nd–31st (§2 "Month").',
                 'Every credit toward the guarantee on every day of the Month, and the guarantee.',
-                'Accrued PCH is the Month\'s REG, 1N7, TRNG and VAC credits; Computer Based Training and other credits are not recorded yet. DYMBG spreads the guarantee over the Month\'s days as an explanation only.'),
+                'Accrued PCH is the Month\'s REG, 1N7, TRNG and VAC credits and tested CBT courses (§5.N.4.b); other credits are not recorded yet. DYMBG spreads the guarantee over the Month\'s days as an explanation only.'),
             self::rule(self::LINE_GUARANTEE, 'Bid Line Guarantee', 'conditional', true, '§5.F, §17.E', '26, 119', '38, 131', ['AWDBPG'],
                 'The published value of the awarded Bid Line. Reserve Lines have none.',
                 'The contract Month of the award.',
@@ -147,11 +149,11 @@ final class PayRuleCatalog
                 'Each Day in Training; the 16-Day count is per contract Month.',
                 'Your statement that you were in Training that Day, with its source.',
                 'The count uses the Days you recorded, which may be fewer than were scheduled, so the daily credit assumes fewer than 16 were scheduled. Months with 16 or more are not calculated: which Monthly Guarantee applies is not settled. Training on a stated day off (§5.N.5 and §5.L.2) is not calculated, and a Day that also has flying, reserve or vacation is not credited until you resolve it. New-hire training (§5.A) is not included.'),
-            self::rule('CBA21-5N4-CBT', 'Computer Based Training', 'needs_evidence', false, '§5.N.4', '28–29', '40–41', [],
-                '4 PCH above MBPG after completing all CQ Computer Based Training examinations; 1 PCH for special or FAA-required CBT that requires a test.',
-                'The Day the examinations were completed.',
-                'Completed CBT courses and their type.',
-                'CBT completions are not recorded yet.'),
+            self::rule(self::CBT, 'Computer Based Training', 'conditional', true, '§5.N.4', '28–29', '40–41', ['CBT'],
+                '4 PCH above MBPG after completing all of the CQ Computer Based Training examinations (§5.N.4.a), paid in addition to Monthly Pay. 1 PCH for a special or FAA-required course assigned as CBT that requires a test (§5.N.4.b), counted toward Monthly Pay.',
+                'The Day you completed it.',
+                'Your statement of the CBT you completed that Day and its type, with its source.',
+                '"Above MBPG" is read as paid in addition to Monthly Pay, as for Open Time on a day off. One completion per Day is recorded. Whether CBT on a day off is also Training on a day off (§5.N.5) is not settled.'),
             self::rule('CBA21-5D4-HOSTILE', 'Hostile area', 'needs_contract', false, '§5.D.4–5', '26', '38', [],
                 '4 hours at 150% for a Hostile Area Assignment; 4 PCH above MBPG for each layover day in a Hostile Area.',
                 'The assignment or layover Day.',

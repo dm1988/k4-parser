@@ -68,7 +68,7 @@ use Carbon\CarbonImmutable;
  */
 class PayAuditTableBuilder
 {
-    public const VERSION = 'daily-table-7+'.PayAuditColumnRegistry::VERSION;
+    public const VERSION = 'daily-table-8+'.PayAuditColumnRegistry::VERSION;
 
     /** Summary groups whose values belong to a contract Month (§17.B Bid Period). */
     private const PER_MONTH_GROUPS = ['bid', 'credit', 'day_off'];
@@ -84,7 +84,7 @@ class PayAuditTableBuilder
      * @param  list<BidMonth>  $bidMonths  The contract Months the dates touch, with their guarantee comparison.
      * @param  array<string, string>  $dayStatuses  The pilot's day-off statements by Day: day_off or work_day.
      * @param  array<string, string>  $reserveStatuses  The pilot's reserve statements by Day: r1 to r4, or none.
-     * @param  array<string, string>  $otherStatements  The pilot's other Day statements (vacation, training, sick leave) by Day; any statement is evidence for the Day.
+     * @param  array<string, string>  $otherStatements  The pilot's other Day statements (vacation, training, sick leave, CBT) by Day; any statement is evidence for the Day.
      * @return Table
      */
     public function build(PayAuditSelection $selection, array $activities, array $scheduled, array $components = [], array $reserve = [], array $bidMonths = [], array $dayStatuses = [], array $reserveStatuses = [], array $otherStatements = []): array
@@ -158,7 +158,7 @@ class PayAuditTableBuilder
      * @param  list<Component>  $components
      * @param  ?string  $dayStatus  The pilot's statement: day_off (a Scheduled Duty Free Day Off) or work_day.
      * @param  ?string  $reserveStatus  The pilot's statement: the reserve type performed (r1 to r4), or none.
-     * @param  bool  $hasOtherStatement  Whether the pilot made another statement (vacation, training, sick leave) about the Day.
+     * @param  bool  $hasOtherStatement  Whether the pilot made another statement (vacation, training, sick leave, CBT) about the Day.
      * @param  ?Cell  $dailyGuarantee  The day's share of its contract Month's guarantee.
      * @param  list<Column>  $columns
      * @return Day
@@ -185,6 +185,7 @@ class PayAuditTableBuilder
             'OTRSRV' => $this->dayOffReserve($completed, $cutoff, $hasEvidence, $reserveOnDay, $dayOff),
             '1N7' => $this->credit('1N7', $completed, $cutoff, $hasEvidence || collect($components)->contains('code', '1N7'), $components, 'Assumes no unrecorded company-assigned one-in-seven beyond three this Month.'),
             'TRNG' => $this->credit('TRNG', $completed, $cutoff, $hasEvidence, $components),
+            'CBT' => $this->credit('CBT', $completed, $cutoff, $hasEvidence, $components),
             'VAC' => $this->credit('VAC', $completed, $cutoff, $hasEvidence, $components),
         ];
         $cells = [];
@@ -193,7 +194,7 @@ class PayAuditTableBuilder
             $cells[$column['code']] = match ($column['code']) {
                 'SKDBLK' => $this->scheduledBlock($activities, $scheduled),
                 'ACTBLK' => $this->actualBlock($completed, $cutoff, $activities, $scheduled),
-                'BLKCR', 'DHD', 'RSRV', 'OTBLK', 'OTRSRV', '1N7', 'TRNG', 'VAC' => $leaves[$column['code']],
+                'BLKCR', 'DHD', 'RSRV', 'OTBLK', 'OTRSRV', '1N7', 'TRNG', 'CBT', 'VAC' => $leaves[$column['code']],
                 'REG', 'DOFF' => $this->composed($column['code'], array_map(fn (string $code): array => $leaves[$code], self::CHILDREN[$column['code']])),
                 'DYMBG' => $dailyGuarantee ?? $this->cell('DYMBG', 'unknown', null, null, 0, 'No contract Month guarantee was evaluated for this day.'),
                 default => $this->unsupported($column['code'], $column['unit'], $column['note']),
@@ -280,7 +281,7 @@ class PayAuditTableBuilder
      * A leaf credit column for one Day, from that Day's components for the column. Zero is known
      * only when the Day has evidence and no component; a Day without any evidence is unknown.
      *
-     * @param  'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'|'TRNG'|'VAC'  $code
+     * @param  'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'|'TRNG'|'CBT'|'VAC'  $code
      * @param  list<Component>  $components
      * @param  ?string  $zeroCondition  What a zero assumes when the Day has no component for the column.
      * @return Cell
