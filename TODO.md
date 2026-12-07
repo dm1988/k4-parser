@@ -28,6 +28,18 @@ Optionally add references and constraints.
 - Every interactive control needs keyboard access, visible focus, an accessible name, and a useful loading/empty/error state.
 
 # Tasks
+## Completed: Investigate K4 sign-in persistence across devices
+
+Outcome (2026-12-06). Each browser profile has its own web session. Signing in on a second device leaves the first device's session active. The login form leaves **Remember me** unchecked, and the default database session expires after 120 minutes of inactivity. On each trusted device, select **Remember me** the next time you sign in. Returning to the same K4 hostname in the same browser profile lets K4 use its remember cookie to restore an expired session. [Login form](resources/views/auth/login.blade.php) · [Login request](app/Http/Requests/Auth/LoginRequest.php) · [Session configuration](config/session.php)
+
+Signing out calls Laravel's `logout()`, which clears the current session and rotates the account's shared remember token. Other browsers keep their active sessions but lose the ability to restore those sessions from their existing remember cookies. An affected browser may therefore ask for a password hours later. Password reset also rotates the remember token. A password change also ends other devices' sessions in the admin panel: Filament's `AuthenticateSession` middleware logs a session out on its next `/admin` request once the password hash no longer matches. [Admin panel middleware](app/Providers/Filament/AdminPanelProvider.php) [Logout controller](app/Http/Controllers/Auth/AuthenticatedSessionController.php) · [Password reset controller](app/Http/Controllers/Auth/NewPasswordController.php) · [Pinned Laravel session guard](https://github.com/laravel/framework/blob/8a8c4a84852869e13190d89f9da873cd9a70f14c/src/Illuminate/Auth/SessionGuard.php#L572)
+
+Two idle hours is short for a trusted device when returning requires a password. The timeout is reasonable when **Remember me** restores the session. Laravel's default remember-cookie lifetime is 400 days, subject to browser retention and token validity. Keep the idle timeout for now and verify trusted-device persistence before extending every session. [Laravel remember-cookie duration](https://github.com/laravel/framework/blob/8a8c4a84852869e13190d89f9da873cd9a70f14c/src/Illuminate/Auth/SessionGuard.php#L62)
+
+If the prompt recurs after selecting **Remember me**, reproduce it with two browser profiles on the canonical K4 HTTPS hostname. Sign in to both and leave one idle beyond the effective session lifetime, with no sign-out or password reset. Record the time, hostname and whether the browser kept and sent the remember cookie. Capture only cookie names, scope and expiration metadata. If the cookie is absent, check site data retention and cookie scope. If K4 receives the cookie and still prompts, check application key consistency across web instances and deployments, recent password or remember-token changes, and the effective session driver, lifetime and shared store.
+
+Commit message `docs: record K4 cross-device login findings`
+
 ## Completed: Patch the npm WebSocket advisory
 
 Outcome (2026-12-04). Updated the development dependency `ws` from 8.22.0 to 8.23.1 in `package-lock.json`. The lockfile comparison verified that only the `ws` entry changed. The full Sail npm audit reported zero known vulnerabilities. [Security advisory](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)
