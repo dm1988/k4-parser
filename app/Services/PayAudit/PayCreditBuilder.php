@@ -178,6 +178,38 @@ class PayCreditBuilder
     }
 
     /**
+     * The pilot's active sick leave statements, keyed by Day.
+     *
+     * @param  Collection<int, PayAuditInput>  $inputs
+     * @return Collection<string, PayAuditInput>
+     */
+    public static function sickStatuses(Collection $inputs): Collection
+    {
+        return $inputs->filter(fn (PayAuditInput $input): bool => $input->type === PayAuditInputType::SickStatus && $input->subject_date !== null)
+            ->keyBy(fn (PayAuditInput $input): string => (string) $input->subject_date?->toDateString());
+    }
+
+    /**
+     * The Days the pilot stated were sick leave that count against the sick leave bank: not a
+     * stated Scheduled Duty Free Day Off (§7.C.5) and not a vacation or Personal Day, which takes
+     * precedence over sick leave (§7.G). Sick leave earns no daily credit; it protects Monthly Pay
+     * up to MBPG (§7.C.3).
+     *
+     * @param  Collection<int, PayAuditInput>  $inputs
+     * @return list<string>
+     */
+    public static function sickDays(Collection $inputs, string $from, string $to): array
+    {
+        $days = self::dayStatuses($inputs);
+        $vacation = self::vacationStatuses($inputs);
+
+        return self::sickStatuses($inputs)
+            ->filter(fn (PayAuditInput $input, string $date): bool => $input->value === 'sick' && $date >= $from && $date <= $to
+                && $days->get($date)?->value !== 'day_off' && ! isset(self::VACATION_TYPES[(string) $vacation->get($date)?->value]))
+            ->keys()->sort()->values()->all();
+    }
+
+    /**
      * The pilot's active training statements, keyed by Day.
      *
      * @param  Collection<int, PayAuditInput>  $inputs

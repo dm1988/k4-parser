@@ -26,7 +26,7 @@ namespace App\Services\PayAudit;
  */
 final class PayAuditColumnRegistry
 {
-    public const VERSION = 'columns-7';
+    public const VERSION = 'columns-8';
 
     private const PER_DIEM = 'Not calculated yet. Needs per diem rates and travel intervals (checkpoint 4).';
 
@@ -65,7 +65,7 @@ final class PayAuditColumnRegistry
     {
         return [
             ['code' => 'INSTR', 'label' => 'REG component in company instructions', 'evidence' => 'guide', 'note' => 'Rule and unit not verified.'],
-            ['code' => 'SICK', 'label' => 'Sick', 'evidence' => 'guide', 'note' => 'Absence credit and bank usage are separate; not calculated yet.'],
+            ['code' => 'SICK', 'label' => 'Sick', 'evidence' => 'guide', 'note' => 'Not mapped. Sick leave earns no daily credit here; it protects Monthly Pay up to MBPG (§7.C.3), shown in the Bid Summary.'],
             ['code' => 'Vacation', 'label' => 'Vacation-related code', 'evidence' => 'guide', 'note' => 'Rainmaker code not verified. This app shows vacation in its own VAC column.'],
             ['code' => 'OTDHD', 'label' => 'Day-off deadhead family', 'evidence' => 'guide', 'note' => 'Definition and rate mapping not verified.'],
             ['code' => 'OTMIN', 'label' => 'Minimum day credits for work on a Day Off', 'evidence' => 'guide', 'note' => 'Top-up versus alternative not verified.'],

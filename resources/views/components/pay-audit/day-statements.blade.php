@@ -6,15 +6,16 @@
         'one_in_seven' => ['legend' => 'Did the company assign this Day as an unpaid one-in-seven?', 'values' => ['assigned' => 'Yes · the fourth and each later one in a contract Month earns 4 PCH (§5.D.6)', 'not_assigned' => 'No']],
         'vacation_status' => ['legend' => 'Was this Day vacation or a Personal Day?', 'values' => ['vacation' => 'Vacation · 4 PCH (§5.I, §8.B)', 'personal_day' => 'Personal Day · 4 PCH (§8.L.3)', 'none' => 'Neither']],
         'training_status' => ['legend' => 'Were you in Training on this Day?', 'values' => ['training' => 'Yes · 4 PCH when fewer than 16 Days of Training are scheduled in the Month (§5.N.2)', 'none' => 'No']],
+        'sick_status' => ['legend' => 'Were you on sick leave on this Day?', 'values' => ['sick' => 'Yes · no daily credit; sick leave keeps Monthly Pay at MBPG (§7.C.3)', 'none' => 'No']],
         'reserve_status' => ['legend' => 'Did you perform reserve on this Day, and which?', 'values' => ['r1' => 'R-1 (Standby) · at least 4 PCH for the Day (§5.G)', 'r2' => 'R-2 (Short Call Reserve) · at least 4 PCH for the Day (§5.G)', 'r3' => 'R-3 (Long Call Reserve) · at least 4 PCH for the Day (§5.G)', 'r4' => 'R-4 (Residence) · no reserve credit (§25.D.6)', 'none' => 'No reserve performed']],
     ];
-    $questions = ['day_status' => 'Day off', 'reserve_status' => 'Reserve', 'training_status' => 'Training', 'vacation_status' => 'Vacation or Personal Day', 'one_in_seven' => 'One-in-seven'];
+    $questions = ['day_status' => 'Day off', 'reserve_status' => 'Reserve', 'training_status' => 'Training', 'vacation_status' => 'Vacation or Personal Day', 'sick_status' => 'Sick leave', 'one_in_seven' => 'One-in-seven'];
 @endphp
 
 <section aria-labelledby="pay-audit-days-heading" class="flex flex-col gap-2 print:hidden" data-pay-audit-group="days">
     <div>
         <h2 id="pay-audit-days-heading" class="text-sm font-semibold text-[#1B365D] dark:text-slate-100">Day statements</h2>
-        <p class="text-xs text-[#4A5568] dark:text-slate-400">Day-off premiums, reserve, training and vacation credit, and one-in-sevens need your statement for each UTC Day. A blank day or planned reserve on a roster or bid line is not enough: trades, line changes and reassignments move them.</p>
+        <p class="text-xs text-[#4A5568] dark:text-slate-400">Day-off premiums, reserve, training and vacation credit, sick leave and one-in-sevens need your statement for each UTC Day. A blank day or planned reserve on a roster or bid line is not enough: trades, line changes and reassignments move them.</p>
     </div>
 
     <div class="flex flex-wrap items-end gap-2" x-data="{ question: 'day_status' }">

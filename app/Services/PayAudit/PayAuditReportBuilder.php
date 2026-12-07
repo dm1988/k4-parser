@@ -61,7 +61,7 @@ class PayAuditReportBuilder
     /** First-release pay categories this version does not calculate yet. */
     private const NOT_CALCULATED = [
         'surface_deadhead' => 'Deadhead by surface',
-        'non_flight' => 'Computer Based Training and sick leave',
+        'non_flight' => 'Computer Based Training',
         'protections' => 'Hostile area, late travel home, transition and carry protections',
         'per_diem' => 'Per diem',
         'banks' => 'Banks',
@@ -94,6 +94,7 @@ class PayAuditReportBuilder
         $otherStatements = [
             ...PayCreditBuilder::vacationStatuses($inputs)->map(fn (PayAuditInput $input): string => $input->value)->all(),
             ...PayCreditBuilder::trainingStatuses($inputs)->map(fn (PayAuditInput $input): string => $input->value)->all(),
+            ...PayCreditBuilder::sickStatuses($inputs)->map(fn (PayAuditInput $input): string => $input->value)->all(),
         ];
         ['activities' => $activities, 'scheduled' => $scheduled, 'reserve' => $reserve, 'components' => $components] = $evidence = $this->evidence($user, $selection, $nearby, $inputs);
         $sources = [$evidence];
@@ -105,12 +106,12 @@ class PayAuditReportBuilder
             $monthSelection = new PayAuditSelection($selection->context, PayAuditSelectionMode::ExactDates, $period->start, $period->end, $selection->cutoff);
             $sources[] = $month = $this->evidence($user, $monthSelection, $nearby, $inputs);
             $totals = $this->table->build($monthSelection, $month['activities'], $month['scheduled'], $month['components'], $month['reserve'], [], $dayStatuses, $reserveStatuses, $otherStatements)['totals'];
-            $bidMonths[] = $this->guarantees->month($period, $this->awards->forMonth($user, $period->label), ['REG' => $totals['REG'], '1N7' => $totals['1N7'], 'TRNG' => $totals['TRNG'], 'VAC' => $totals['VAC']], $totals['DOFF']);
+            $bidMonths[] = $this->guarantees->month($period, $this->awards->forMonth($user, $period->label), ['REG' => $totals['REG'], '1N7' => $totals['1N7'], 'TRNG' => $totals['TRNG'], 'VAC' => $totals['VAC']], $totals['DOFF'], PayCreditBuilder::sickDays($inputs, $period->start->toDateString(), $period->end->toDateString()));
         }
 
         $rangeStart = min($from->toDateString(), $periods[0]->start->toDateString());
         $rangeEnd = max($to->toDateString(), end($periods)->end->toDateString());
-        $dayInputIds = $inputs->filter(fn (PayAuditInput $input): bool => in_array($input->type, [PayAuditInputType::DayStatus, PayAuditInputType::OneInSeven, PayAuditInputType::ReserveStatus, PayAuditInputType::VacationStatus, PayAuditInputType::TrainingStatus], true)
+        $dayInputIds = $inputs->filter(fn (PayAuditInput $input): bool => in_array($input->type, [PayAuditInputType::DayStatus, PayAuditInputType::OneInSeven, PayAuditInputType::ReserveStatus, PayAuditInputType::VacationStatus, PayAuditInputType::TrainingStatus, PayAuditInputType::SickStatus], true)
             && $input->subject_date !== null && $input->subject_date->toDateString() >= $rangeStart && $input->subject_date->toDateString() <= $rangeEnd)
             ->pluck('id')->all();
 
@@ -316,9 +317,11 @@ class PayAuditReportBuilder
 
         $coverage[] = ['key' => 'training', 'label' => 'Training', 'state' => 'conditional', 'note' => 'Each Day you stated you were in Training is TRNG, 4 PCH counted toward Monthly Pay, when fewer than 16 Days of Training are scheduled in the contract Month (§5.N.2). A Month with 16 or more (§5.N.3), training on a stated day off (§5.N.5) and a Training Day that also has flying, reserve or vacation are not credited.'];
 
+        $coverage[] = ['key' => 'sick', 'label' => 'Sick leave', 'state' => 'conditional', 'note' => 'Sick leave earns no daily credit. In a contract Month with sick Days you recorded, MBPG assumes your sick leave bank covered the Days needed (§7.C.3), and a Hard or Composite Line\'s guarantee is left open because sick leave on the line\'s first Duty Day removes it. The bank is not tracked.'];
+
         $coverage[] = ['key' => 'vacation', 'label' => 'Vacation and Personal Days', 'state' => 'conditional', 'note' => 'Each Day you stated was vacation (§5.I, §8.B) or a Personal Day (§8.L.3) is VAC, 4 PCH counted toward Monthly Pay. A vacation Day that also has duty, or falls on a stated day off (§8.C.2), is not credited. The vacation bank is not tracked.'];
 
-        $coverage[] = ['key' => 'guarantees', 'label' => 'Guarantees', 'state' => 'conditional', 'note' => 'Compared per whole contract Month (§5.D.1, §17.B), from MBPG and your bid award\'s line value. Proration for unavailability, Composite and CQ Training Lines, and credits not recorded here (sick leave, Computer Based Training) are not included.'];
+        $coverage[] = ['key' => 'guarantees', 'label' => 'Guarantees', 'state' => 'conditional', 'note' => 'Compared per whole contract Month (§5.D.1, §17.B), from MBPG and your bid award\'s line value. Proration for unavailability, Composite and CQ Training Lines, and credits not recorded here (Computer Based Training) are not included.'];
 
         $coverage[] = ['key' => 'premiums', 'label' => 'Day-off flying and one-in-seven', 'state' => 'conditional', 'note' => 'Open Time flown on a day you stated was a Scheduled Duty Free Day Off is OTBLK, paid × 1.5 in addition to Monthly Pay (§5.L.1.b). Each company-assigned one-in-seven you recorded beyond three in a contract Month is 4 PCH (§5.D.6). Non-flight duty on a day off (§5.L.2) needs actual Duty hours and is not calculated.'];
 

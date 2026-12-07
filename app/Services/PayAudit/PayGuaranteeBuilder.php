@@ -23,25 +23,29 @@ use App\Services\CrewBids\CrewPayPeriod;
  */
 class PayGuaranteeBuilder
 {
-    public const VERSION = 'guarantee-4';
+    public const VERSION = 'guarantee-5';
 
     private const MBPG_SECONDS = 64 * 3600;
 
     private const AVAILABILITY = 'Assumes you were available and qualified for the whole Month; proration for unavailability (§5.C.1) is not applied.';
 
-    private const UNRECORDED_CREDITS = 'Assumes no sick leave, unrecorded one-in-seven, vacation or training, or other credit that is not recorded here.';
+    private const UNRECORDED_CREDITS = 'Assumes no unrecorded one-in-seven, vacation or training, or other credit that is not recorded here.';
 
     /**
      * @param  Award  $award
      * @param  array{REG: Total, '1N7': Total, TRNG: Total, VAC: Total}  $towardTotals  The totals over every day of the Month of the columns that count toward the guarantee.
      * @param  Total  $dayOffTotal  The DOFF total over every day of the Month.
+     * @param  list<string>  $sickDays  The Month's sick leave Days that count against the bank.
      * @return BidMonth
      */
-    public function month(CrewPayPeriod $period, array $award, array $towardTotals, array $dayOffTotal): array
+    public function month(CrewPayPeriod $period, array $award, array $towardTotals, array $dayOffTotal, array $sickDays = []): array
     {
-        $mbpg = $this->cell('MBPG', 'known', self::MBPG_SECONDS, null, 'Minimum Bid Period Guarantee, 64 PCH (§5.C).', $award['state'] === 'known' ? null : 'Assumes the line is not a Composite Line, whose minimum is 70 PCH.', self::AVAILABILITY);
+        $sick = $sickDays === [] ? null : trans_choice('{1} You recorded :count sick Day in :month.|[2,*] You recorded :count sick Days in :month.', count($sickDays), ['count' => count($sickDays), 'month' => $period->label]);
+        $mbpg = $this->cell('MBPG', 'known', self::MBPG_SECONDS, null, 'Minimum Bid Period Guarantee, 64 PCH (§5.C).', $award['state'] === 'known' ? null : 'Assumes the line is not a Composite Line, whose minimum is 70 PCH.', self::AVAILABILITY,
+            $sick === null ? null : $sick.' Assumes your sick leave bank covered the Days needed: sick leave pay brings Monthly Pay up to MBPG, debiting one bank Day for each Day needed (§7.C.3).');
         $awarded = match (true) {
             $award['state'] === 'known' && $award['line_type'] === 'reserve' => $this->cell('AWDBPG', 'not_applicable', null, null, 'Line '.$award['line_id'].' is a Reserve Line, which has no Bid Line value (§17.E).'),
+            $award['state'] === 'known' && $sick !== null => $this->cell('AWDBPG', 'needs_evidence', null, null, 'Line '.$award['line_id'].' has a published value. '.$sick.' A Hard or Composite Line holder who used sick leave on the line\'s first Duty Day is not eligible for the Bid Line Guarantee, and sick leave never pays above MBPG (§7.C.3). Whether the line guarantee still applies is not recorded.'),
             $award['state'] === 'known' => $this->cell('AWDBPG', 'known', $award['credit_seconds'], null, 'Line '.$award['line_id'].' published value.', 'Paid only if you were available and qualified to perform line '.$award['line_id'].' (§17.E).'),
             default => $this->cell('AWDBPG', $award['state'], null, null, $award['reason']),
         };

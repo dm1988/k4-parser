@@ -84,7 +84,7 @@ class PayAuditTableBuilder
      * @param  list<BidMonth>  $bidMonths  The contract Months the dates touch, with their guarantee comparison.
      * @param  array<string, string>  $dayStatuses  The pilot's day-off statements by Day: day_off or work_day.
      * @param  array<string, string>  $reserveStatuses  The pilot's reserve statements by Day: r1 to r4, or none.
-     * @param  array<string, string>  $otherStatements  The pilot's other Day statements (vacation, training) by Day; any statement is evidence for the Day.
+     * @param  array<string, string>  $otherStatements  The pilot's other Day statements (vacation, training, sick leave) by Day; any statement is evidence for the Day.
      * @return Table
      */
     public function build(PayAuditSelection $selection, array $activities, array $scheduled, array $components = [], array $reserve = [], array $bidMonths = [], array $dayStatuses = [], array $reserveStatuses = [], array $otherStatements = []): array
@@ -158,7 +158,7 @@ class PayAuditTableBuilder
      * @param  list<Component>  $components
      * @param  ?string  $dayStatus  The pilot's statement: day_off (a Scheduled Duty Free Day Off) or work_day.
      * @param  ?string  $reserveStatus  The pilot's statement: the reserve type performed (r1 to r4), or none.
-     * @param  bool  $hasOtherStatement  Whether the pilot made another statement (vacation, training) about the Day.
+     * @param  bool  $hasOtherStatement  Whether the pilot made another statement (vacation, training, sick leave) about the Day.
      * @param  ?Cell  $dailyGuarantee  The day's share of its contract Month's guarantee.
      * @param  list<Column>  $columns
      * @return Day

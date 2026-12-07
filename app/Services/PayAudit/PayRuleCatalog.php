@@ -31,7 +31,7 @@ namespace App\Services\PayAudit;
  */
 final class PayRuleCatalog
 {
-    public const VERSION = 'cba-2021-rules-6';
+    public const VERSION = 'cba-2021-rules-7';
 
     public const SOURCE = [
         'agreement' => 'Kalitta Air pilots CBA, 2021 edition, Part I',
@@ -51,6 +51,8 @@ final class PayRuleCatalog
     public const VACATION = 'CBA21-5I-VACATION';
 
     public const TRAINING = 'CBA21-5N-TRAINING';
+
+    public const SICK = 'CBA21-5J-SICK';
 
     public const MBPG = 'CBA21-5C-MBPG';
 
@@ -99,7 +101,7 @@ final class PayRuleCatalog
                 'The greatest of MBPG, PCH accrued in the Month and the Bid Line Guarantee. Alternative floors are compared, never added together.',
                 'The contract Month. January is the 1st–30th, February is January 31st–March 1st and March is the 2nd–31st (§2 "Month").',
                 'Every credit toward the guarantee on every day of the Month, and the guarantee.',
-                'Accrued PCH is the Month\'s REG, 1N7, VAC and TRNG credits; sick leave and other credits are not recorded yet. DYMBG spreads the guarantee over the Month\'s days as an explanation only.'),
+                'Accrued PCH is the Month\'s REG, 1N7, TRNG and VAC credits; Computer Based Training and other credits are not recorded yet. DYMBG spreads the guarantee over the Month\'s days as an explanation only.'),
             self::rule(self::LINE_GUARANTEE, 'Bid Line Guarantee', 'conditional', true, '§5.F, §17.E', '26, 119', '38, 131', ['AWDBPG'],
                 'The published value of the awarded Bid Line. Reserve Lines have none.',
                 'The contract Month of the award.',
@@ -125,11 +127,11 @@ final class PayRuleCatalog
                 'Each vacation Day, 0000Z to 2359Z (§8.M.1).',
                 'Your statement that the Day was a vacation Day or a Personal Day, with its source.',
                 'No duty is required on vacation (§8.C.1), so a Day that also has duty is not credited until you resolve it. A vacation Day on a Scheduled Duty Free Day Off is not deducted from the bank (§8.C.2) and is not calculated. The vacation bank debit and pay in lieu of vacation (§8.K) are separate. §8.B keeps pay at no less than MBPG in a Bid Period with vacation, if you were available for your other scheduled Duty Days.'),
-            self::rule('CBA21-5J-SICK', 'Sick leave', 'needs_contract', false, '§5.J', '27', '39', [],
-                'Sick bank debited under §7.C.3.',
-                'Not set.',
-                'Sick days and the §7.C.3 terms.',
-                '§7.C.3 has not been reviewed. A bank debit is not pay.'),
+            self::rule(self::SICK, 'Sick leave', 'conditional', true, '§5.J, §7.C.3, §7.C.5, §7.G', '27, 42–43, 45', '39, 54–55, 57', ['MBPG', 'AWDBPG'],
+                'Sick leave earns no daily credit. Sick leave pay brings Monthly Pay up to MBPG at the end of the Bid Period and never above it, debiting the sick leave bank one Day for each Day needed (§7.C.3). A Hard or Composite Line holder who uses sick leave on the line\'s first Duty Day is not eligible for the Bid Line Guarantee.',
+                'The contract Month of the sick Days.',
+                'Your statement of each sick Day, with its source.',
+                'The sick leave bank, its debit and the value of a bank Day are not recorded, so MBPG assumes the bank covered the Days needed. The line\'s first Duty Day is not recorded, so a Hard or Composite Line\'s guarantee is left open in a Month with sick leave. Sick Days on a stated day off are not charged (§7.C.5), and a vacation Day takes precedence (§7.G).'),
             self::rule('CBA21-5K-TAXI', 'Taxi', 'needs_evidence', false, '§5.K', '27', '39', [],
                 'A taxi-only report earns actual repositioning block with a 1 PCH minimum. A reposition within a duty period earns block to block.',
                 'The repositioning Day.',
