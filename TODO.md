@@ -191,6 +191,12 @@ Confirmed amendments show the edited fields and accept an optional private note.
 
 Validation passed for 20 focused Logbook tests with 189 assertions. Commit message `feat: simplify logbook entry and amendments`.
 
+## Completed: Reuse LogTen import settings
+
+The import form prefills the pilot's last source logbook and time basis and keeps both editable. Reopening a prior preview makes its settings available for the next import in the same session.
+
+Validation passed for seven focused import tests with 79 assertions. Commit message `feat: reuse settings for repeat LogTen imports`.
+
 ## Unified upload
 
 The original Schedule upload sent pilots through the standalone extractor and its results page before showing the schedule change review. A cached result could make an import start on the previous roster, and the results page gave **Extract another roster** more visual emphasis than **Review and save to schedule**. Flight Plan Brief processed the first PDF automatically, but **Extract another flight plan** cleared the active brief before the replacement was chosen or parsed.

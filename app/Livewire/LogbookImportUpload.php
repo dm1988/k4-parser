@@ -3,6 +3,8 @@
 namespace App\Livewire;
 
 use App\Actions\Logbook\PreviewLogbookImport;
+use App\Enums\LogbookImportStatus;
+use App\Models\LogbookImport;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -28,7 +30,18 @@ class LogbookImportUpload extends Component
 
     public function mount(): void
     {
-        $this->authorizedUser();
+        $user = $this->authorizedUser();
+        $imports = $user->logbookImports()
+            ->where('source_format', LogbookImport::FORMAT_LOGTEN_TAB)
+            ->where('status', '!=', LogbookImportStatus::Discarded);
+        $lastPreviewId = session()->get('logten.last-preview.'.$user->id);
+        $lastPreview = is_string($lastPreviewId) ? (clone $imports)->where('public_id', $lastPreviewId)->first() : null;
+        $lastPreview ??= $imports->latest('id')->first();
+
+        if ($lastPreview !== null) {
+            $this->sourceLogbook = $lastPreview->source_logbook;
+            $this->timeBasis = $lastPreview->time_basis;
+        }
     }
 
     public function preview(PreviewLogbookImport $previewLogbookImport): void
@@ -53,6 +66,7 @@ class LogbookImportUpload extends Component
             $this->reset('export');
         }
 
+        session()->put('logten.last-preview.'.$user->id, $import->public_id);
         $this->redirect(route('logbook.imports.show', $import->public_id), navigate: true);
     }
 

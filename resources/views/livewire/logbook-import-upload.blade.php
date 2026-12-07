@@ -20,13 +20,13 @@
                     <option value="{{ $zone }}">{{ $zone === 'UTC' ? 'UTC (Zulu)' : $zone }}</option>
                 @endforeach
             </select>
-            <p id="logbook-time-basis-help" class="mt-1 text-xs text-[#4A5568] dark:text-slate-400">Choose how LogTen Pro recorded OUT, OFF, ON, and IN. Times near a daylight-saving change stay in review.</p>
+            <p id="logbook-time-basis-help" class="mt-1 text-xs text-[#4A5568] dark:text-slate-400">Check how this export recorded OUT, OFF, ON, and IN. Times near a daylight-saving change stay in review.</p>
             <x-input-error :messages="$errors->get('timeBasis')" class="mt-1" />
         </div>
         <div>
             <x-input-label for="logbook-source" value="Source logbook name" />
             <x-text-input id="logbook-source" wire:model="sourceLogbook" maxlength="64" class="mt-1 block w-full" aria-describedby="logbook-source-help" />
-            <p id="logbook-source-help" class="mt-1 text-xs text-[#4A5568] dark:text-slate-400">Records are recognized across imports from the same source logbook.</p>
+            <p id="logbook-source-help" class="mt-1 text-xs text-[#4A5568] dark:text-slate-400">Use the same name for repeat exports so previously imported flights are recognized.</p>
             <x-input-error :messages="$errors->get('sourceLogbook')" class="mt-1" />
         </div>
         <div>

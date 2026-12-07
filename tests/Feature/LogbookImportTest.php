@@ -147,6 +147,29 @@ class LogbookImportTest extends TestCase
         $this->assertStringContainsString('daylight-saving change', $ambiguous->reasons[0]);
     }
 
+    public function test_repeat_imports_start_with_the_last_preview_settings_and_can_change_them(): void
+    {
+        $user = User::factory()->create();
+        LogbookImport::factory()->for($user)->create([
+            'source_logbook' => 'Flying log',
+            'time_basis' => 'America/Anchorage',
+        ]);
+        LogbookImport::factory()->create(['source_logbook' => 'Another pilot']);
+
+        Livewire::actingAs($user)->test(LogbookImportUpload::class)
+            ->assertSet('sourceLogbook', 'Flying log')
+            ->assertSet('timeBasis', 'America/Anchorage')
+            ->set('sourceLogbook', 'Training log')
+            ->set('timeBasis', 'UTC')
+            ->set('export', $this->export([$this->record(['flight_key' => 'T1'])]))
+            ->call('preview')
+            ->assertHasNoErrors();
+
+        Livewire::actingAs($user)->test(LogbookImportUpload::class)
+            ->assertSet('sourceLogbook', 'Training log')
+            ->assertSet('timeBasis', 'UTC');
+    }
+
     public function test_a_record_with_the_wrong_field_count_blocks_the_import(): void
     {
         $user = User::factory()->create();
