@@ -66,6 +66,12 @@ class PayAudit extends Component
 
     public string $reviewReason = '';
 
+    /** When the pilot reported for duty on a day off, in UTC, as a datetime-local field sends it. */
+    public string $reviewStartsAt = '';
+
+    /** When the pilot was released from duty on a day off, in UTC. */
+    public string $reviewEndsAt = '';
+
     /** The Day the pilot picks before stating whether it was a day off or a one-in-seven. */
     public string $dayDate = '';
 
@@ -196,6 +202,10 @@ class PayAudit extends Component
         $this->resetErrorBag();
         $input = ['value' => $this->reviewValue, 'source' => $this->reviewSource, 'reason' => $this->reviewReason];
 
+        if ($type === PayAuditInputType::DayOffDuty) {
+            $input = [...$input, 'starts_at' => $this->reviewStartsAt, 'ends_at' => $this->reviewEndsAt];
+        }
+
         try {
             match (true) {
                 $isDay => $recordDay->handle($user, $subject, $type, $input, $this->reviewExpectedId),
@@ -203,7 +213,12 @@ class PayAudit extends Component
                 default => $record->handle($user, $subject, $type, $input, $this->reviewExpectedId),
             };
         } catch (ValidationException $exception) {
-            $this->setErrorBag(collect($exception->errors())->mapWithKeys(fn (array $messages, string $key): array => [in_array($key, ['value', 'source', 'reason'], true) ? 'review'.ucfirst($key) : $key => $messages])->all());
+            $this->setErrorBag(collect($exception->errors())->mapWithKeys(fn (array $messages, string $key): array => [match ($key) {
+                'value', 'source', 'reason' => 'review'.ucfirst($key),
+                'starts_at' => 'reviewStartsAt',
+                'ends_at' => 'reviewEndsAt',
+                default => $key,
+            } => $messages])->all());
 
             return;
         }
@@ -221,6 +236,8 @@ class PayAudit extends Component
         $this->reviewValue = '';
         $this->reviewSource = '';
         $this->reviewReason = '';
+        $this->reviewStartsAt = '';
+        $this->reviewEndsAt = '';
     }
 
     public function render(PayPeriodCatalog $catalog, ResolvePayAuditSelection $resolve, PayAuditReportBuilder $builder): View

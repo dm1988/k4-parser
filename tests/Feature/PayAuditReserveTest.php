@@ -80,7 +80,7 @@ class PayAuditReserveTest extends TestCase
         $this->assertSame(['known', 14400, null], $this->cell($this->build($user, self::WEEK), '2026-11-01', 'RSRV'));
     }
 
-    public function test_planned_reserve_needs_a_statement_and_reserve_on_an_incomplete_day_or_a_day_off_is_not_credited(): void
+    public function test_planned_reserve_needs_a_statement_and_reserve_on_an_incomplete_day_or_a_day_off_is_not_regular_credit(): void
     {
         $user = User::factory()->create();
         ScheduleActivity::factory()->for($user)->allDayReserve('2026-11-04')->create();
@@ -100,7 +100,7 @@ class PayAuditReserveTest extends TestCase
         $this->assertSame(['needs_evidence', null, null], $this->cell($report, '2026-11-06', 'RSRV'));
         $this->assertStringContainsString('incomplete', $this->reason($report, '2026-11-06', 'RSRV'));
         $this->assertSame(['known', 0, null], $this->cell($report, '2026-11-07', 'RSRV'));
-        $this->assertSame(['unsupported', null, null], $this->cell($report, '2026-11-07', 'OTRSRV'));
+        $this->assertSame(['known', 14400], array_slice($this->cell($report, '2026-11-07', 'OTRSRV'), 0, 2));
     }
 
     public function test_a_reserve_statement_rejects_another_answer_and_a_stale_form_and_marks_a_saved_run_changed(): void

@@ -38,6 +38,9 @@ enum PayAuditInputType: string
     /** Which Computer Based Training, if any, the pilot completed on a UTC Day (CBA §5.N.4). */
     case CbtStatus = 'cbt_status';
 
+    /** When the pilot reported and was released on a Scheduled Duty Free Day Off, or that they did not report (CBA §5.L.2). */
+    case DayOffDuty = 'day_off_duty';
+
     /** @return list<string> */
     public function values(): array
     {
@@ -52,6 +55,7 @@ enum PayAuditInputType: string
             self::TrainingStatus => ['training', 'none'],
             self::SickStatus => ['sick', 'none'],
             self::CbtStatus => ['cq_complete', 'special_test', 'none'],
+            self::DayOffDuty => ['reported', 'not_reported'],
         };
     }
 }

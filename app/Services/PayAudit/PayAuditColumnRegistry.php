@@ -26,7 +26,7 @@ namespace App\Services\PayAudit;
  */
 final class PayAuditColumnRegistry
 {
-    public const VERSION = 'columns-9';
+    public const VERSION = 'columns-10';
 
     private const PER_DIEM = 'Not calculated yet. Needs per diem rates and travel intervals (checkpoint 4).';
 
@@ -44,9 +44,10 @@ final class PayAuditColumnRegistry
             self::column('BLKCR', 'BLKCR', 'Actual Flight Block credit under the applicable rules.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', true, 'Actual block × 1 on the departure day (§5.E). Conditional on the day not being a Scheduled Duty Free Day Off until you state which it was.'),
             self::column('DHD', 'DHD', 'Deadhead, Commute and Relocation credit.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', true, 'Air deadhead × 50% of scheduled (passenger carrier) or actual (non-passenger) block (§5.H.1). Surface deadhead and deadhead on a stated day off (§5.L.2) are not calculated.'),
             self::column('RSRV', 'RSRV', 'Reserve Status credit. Can be a top-up within a daily minimum.', 'live', 'seconds', 'leaf_credit', 'regular', 'REG', true, 'Top-up to 4 PCH on each Day you stated R-1, R-2 or R-3 (§5.G). Zero for R-4 (§25.D.6) or a day with evidence and no reserve. Planned reserve stays incomplete until you state what you performed.'),
-            self::column('DOFF', 'DOFF', 'Day Off credits. Parent of OTBLK and OTRSRV; never added to its children.', 'live', 'seconds', 'composed_parent', 'day_off', null, true, 'OTBLK + OTRSRV for the day. Paid in addition to Monthly Pay (§5.D.2), never counted toward the guarantee.'),
+            self::column('DOFF', 'DOFF', 'Day Off credits. Parent of OTBLK, OTRSRV and OTDUTY; never added to its children.', 'live', 'seconds', 'composed_parent', 'day_off', null, true, 'OTBLK + OTRSRV + OTDUTY for the day. Paid in addition to Monthly Pay (§5.D.2), never counted toward the guarantee.'),
             self::column('OTBLK', 'OTBLK', 'Actual Block credit on a Day Off.', 'guide', 'seconds', 'leaf_credit', 'day_off', 'DOFF', true, 'Actual block on a day you stated was a Scheduled Duty Free Day Off, paid × 1.5 (§5.L.1.b). The 1.5 is a pay weight; the hours are shown once.'),
-            self::column('OTRSRV', 'OTRSRV', 'Reserve credits on a Day Off.', 'live', 'seconds', 'leaf_credit', 'day_off', 'DOFF', true, 'Zero on a day with evidence and no reserve on a stated day off. Reserve on a stated day off (§5.L.2) needs actual Duty hours and stays not calculated.'),
+            self::column('OTRSRV', 'OTRSRV', 'Reserve credits on a Day Off.', 'live', 'seconds', 'leaf_credit', 'day_off', 'DOFF', true, 'Reserve on a day you stated was a Scheduled Duty Free Day Off: the greatest of 4 PCH or the hours from the report and release you recorded, in addition to Monthly Guarantee (§5.L.2). With no record, 4 PCH, assuming no call-out. R-4 is not calculated.'),
+            self::column('OTDUTY', 'OTDUTY', 'Other non-flight Duty on a Day Off. This app\'s own column.', 'ours', 'seconds', 'leaf_credit', 'day_off', 'DOFF', true, 'Deadhead, training or another company assignment on a stated Scheduled Duty Free Day Off: the greatest of 4 PCH, the assignment\'s PCH or the hours from the report and release you recorded, in addition to Monthly Guarantee (§5.L.2). Training (§5.N.5) or flying on the same day off is not calculated.'),
             self::column('1N7', '1N7', 'Credits due on the fourth qualifying one-in-seven occurrence.', 'live', 'seconds', 'leaf_credit', 'other', null, true, '4 PCH for each company-assigned one-in-seven you recorded beyond three in the contract Month (§5.D.6). Counted toward the guarantee.'),
             self::column('TRNG', 'TRNG', 'Training credit. This app\'s own column: the Rainmaker training code is not verified.', 'ours', 'seconds', 'leaf_credit', 'other', null, true, '4 PCH for each Day you stated you were in Training, when fewer than 16 Days of Training are scheduled in the contract Month (§5.N.2). Counted toward the guarantee.'),
             self::column('CBT', 'CBT', 'Computer Based Training.', 'guide', 'seconds', 'leaf_credit', 'other', null, true, '4 PCH on the Day you completed all CQ CBT examinations, paid in addition to Monthly Pay (§5.N.4.a); 1 PCH for a tested special or FAA-required course, counted toward the guarantee (§5.N.4.b).'),

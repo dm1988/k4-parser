@@ -80,7 +80,7 @@ class PayAuditPremiumTest extends TestCase
         $this->assertSame(['needs_evidence', 7800], [$items['TLDOFF']['state'], $items['TLDOFF']['known_subtotal']]);
     }
 
-    public function test_a_stated_day_off_is_evidence_of_no_regular_credit_and_non_flight_duty_on_it_stays_not_calculated(): void
+    public function test_a_stated_day_off_is_evidence_of_no_regular_credit_and_non_flight_duty_on_it_needs_its_statements(): void
     {
         $user = User::factory()->create();
         ScheduleActivity::factory()->for($user)->allDayReserve('2026-11-04')->create();
@@ -93,10 +93,12 @@ class PayAuditPremiumTest extends TestCase
         $report = $this->build($user, self::WEEK);
 
         $this->assertSame(['known', 0, null], $this->cell($report, '2026-11-04', 'RSRV'));
-        $this->assertSame(['unsupported', null, null], $this->cell($report, '2026-11-04', 'OTRSRV'));
-        $this->assertSame('unsupported', $this->cell($report, '2026-11-04', 'DOFF')[0]);
-        $this->assertSame(['unsupported', null, null], $this->cell($report, '2026-11-05', 'DHD'));
-        $this->assertStringContainsString('§5.L.2', (string) collect($report['table']['days'])->firstWhere('date', '2026-11-05')['cells']['DHD']['reason']);
+        $this->assertSame(['needs_evidence', null, null], $this->cell($report, '2026-11-04', 'OTRSRV'));
+        $this->assertStringContainsString('State whether you performed it', (string) collect($report['table']['days'])->firstWhere('date', '2026-11-04')['cells']['OTRSRV']['reason']);
+        $this->assertSame('needs_evidence', $this->cell($report, '2026-11-04', 'DOFF')[0]);
+        $this->assertSame(['known', 0, null], $this->cell($report, '2026-11-05', 'DHD'));
+        $this->assertSame(['needs_evidence', null, null], $this->cell($report, '2026-11-05', 'OTDUTY'));
+        $this->assertStringContainsString('Record when you reported and were released', (string) collect($report['table']['days'])->firstWhere('date', '2026-11-05')['cells']['OTDUTY']['reason']);
         $this->assertSame(['known', 0, 'No reserve in your saved schedule for this day.'], $this->cell($report, '2026-11-06', 'REG'));
         $this->assertSame(['known', 0, null], $this->cell($report, '2026-11-06', 'DOFF'));
         $this->assertSame('unknown', $this->cell($report, '2026-11-07', 'REG')[0]);

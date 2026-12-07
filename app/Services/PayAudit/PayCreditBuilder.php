@@ -6,6 +6,7 @@ use App\Enums\PayAuditInputType;
 use App\Models\PayAuditInput;
 use App\Services\CrewBids\CrewPayPeriod;
 use Brick\Math\BigRational;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
@@ -28,7 +29,7 @@ use Illuminate\Support\Collection;
  *     label: string,
  *     leg_public_id: ?string,
  *     rule_id: string,
- *     code: 'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'|'VAC'|'TRNG'|'CBT',
+ *     code: 'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'OTRSRV'|'OTDUTY'|'1N7'|'VAC'|'TRNG'|'CBT',
  *     date: string,
  *     state: 'known'|'needs_evidence'|'unsupported',
  *     basis: ?string,
@@ -48,7 +49,7 @@ use Illuminate\Support\Collection;
  */
 class PayCreditBuilder
 {
-    public const VERSION = 'credits-6+'.PayRuleCatalog::VERSION;
+    public const VERSION = 'credits-7+'.PayRuleCatalog::VERSION;
 
     public const DAY_OFF_CONDITION = 'Assumes this was not a Scheduled Duty Free Day Off; day-off flying is paid under §5.L.1 instead.';
 
@@ -78,6 +79,9 @@ class PayCreditBuilder
     /** §5.N.4: credit for completing all CQ CBT examinations, and for a tested special or FAA-required CBT course. */
     private const CBT_SECONDS = ['cq_complete' => 4 * 3600, 'special_test' => 3600];
 
+    /** §5.L.2: the least that non-flight Duty on a Scheduled Duty Free Day Off pays. */
+    private const DAY_OFF_DUTY_MINIMUM_SECONDS = 4 * 3600;
+
     /** What each vacation statement is called. */
     public const VACATION_TYPES = ['vacation' => 'Vacation', 'personal_day' => 'Personal Day'];
 
@@ -85,14 +89,16 @@ class PayCreditBuilder
      * @param  list<Activity>  $activities
      * @param  list<ScheduledLeg>  $scheduled
      * @param  Collection<int, PayAuditInput>  $inputs  The pilot's active assertions for the context.
+     * @param  list<string>  $plannedReserveDates  The Days with reserve in the pilot's saved schedule.
      * @return list<Component>
      */
-    public function components(array $activities, array $scheduled, Collection $inputs, PayAuditSelection $selection): array
+    public function components(array $activities, array $scheduled, Collection $inputs, PayAuditSelection $selection, array $plannedReserveDates = []): array
     {
         $carriers = $inputs->filter(fn (PayAuditInput $input): bool => $input->type === PayAuditInputType::DeadheadCarrier && $input->pilot_flight_leg_id !== null)
             ->keyBy('pilot_flight_leg_id');
         $days = self::dayStatuses($inputs);
         $components = [];
+        $offDayDeadheads = [];
 
         foreach ($activities as $activity) {
             if ($activity['scope'] !== 'in_range' || ! $activity['completed'] || in_array($activity['inclusion'], ['excluded'], true)) {
@@ -102,10 +108,8 @@ class PayCreditBuilder
             $isDeadheadLeg = $activity['leg_id'] !== null && $activity['participation'] === 'deadhead';
             $day = $days->get($activity['departure_date']);
 
-            if ($isDeadheadLeg && in_array($activity['kind'], ['flight', 'positioning'], true) && $day?->value === 'day_off') {
-                $components[] = $this->nonFlightOnDayOff('entry-'.$activity['entry_public_id'], $activity['departure_date'], trim(($activity['designator'] ?? 'Deadhead').' '.($activity['route'] ?? '')), $day, ['entry_id' => $activity['entry_id'], 'revision_id' => $activity['revision_id'], 'leg_id' => $activity['leg_id'], 'leg_revision' => $activity['leg_revision'], 'leg_public_id' => $activity['leg_public_id']]);
-            } elseif ($isDeadheadLeg && in_array($activity['kind'], ['flight', 'positioning'], true)) {
-                $components[] = $this->deadhead(
+            if ($isDeadheadLeg && in_array($activity['kind'], ['flight', 'positioning'], true)) {
+                $deadhead = $this->deadhead(
                     'entry-'.$activity['entry_public_id'],
                     $activity['departure_date'],
                     (int) $activity['leg_id'],
@@ -118,6 +122,13 @@ class PayCreditBuilder
                     $activity['entry_id'],
                     $activity['revision_id'],
                 );
+
+                if ($day?->value === 'day_off') {
+                    $offDayDeadheads[$activity['departure_date']][] = $deadhead;
+                    $components[] = $this->paidAsDayOffDuty($deadhead, $day);
+                } else {
+                    $components[] = $deadhead;
+                }
             } elseif ($activity['kind'] === 'flight') {
                 $components[] = $this->flight($activity, $day);
             }
@@ -132,8 +143,17 @@ class PayCreditBuilder
             $offDay = $day?->value === 'day_off';
             $legEvidence = ['leg_id' => $leg['leg_id'], 'leg_revision' => $leg['leg_revision'], 'leg_public_id' => $leg['leg_public_id']];
 
+            if ($offDay && $leg['participation'] !== 'operating') {
+                $assignment = $leg['participation'] === 'deadhead'
+                    ? $this->deadhead('leg-'.$leg['leg_public_id'], $leg['departure_date'], $leg['leg_id'], $leg['leg_revision'], $leg['leg_public_id'], trim($leg['designator'].' '.$leg['route']), $leg['scheduled_seconds'], null, $carriers->get($leg['leg_id']))
+                    : $this->component('leg-'.$leg['leg_public_id'], PayRuleCatalog::SURFACE_DEADHEAD, 'DHD', $leg['departure_date'], 'unsupported', trim($leg['designator'].' '.$leg['route']), explanation: 'Deadhead by surface (§5.H.2) is not calculated yet.', evidence: $legEvidence);
+                $offDayDeadheads[$leg['departure_date']][] = $assignment;
+                $components[] = $this->paidAsDayOffDuty($assignment, $day);
+
+                continue;
+            }
+
             $components[] = match (true) {
-                $offDay && $leg['participation'] !== 'operating' => $this->nonFlightOnDayOff('leg-'.$leg['leg_public_id'], $leg['departure_date'], trim($leg['designator'].' '.$leg['route']), $day, $legEvidence),
                 $offDay => $this->component('leg-'.$leg['leg_public_id'], PayRuleCatalog::OPEN_TIME_SDFDO, 'OTBLK', $leg['departure_date'], 'needs_evidence', trim($leg['designator'].' '.$leg['route']), explanation: $leg['designator'].' is scheduled on your Scheduled Duty Free Day Off but has no confirmed logbook entry.', payWeight: '3/2', towardGuarantee: false, evidence: [...$legEvidence, 'input_id' => $day->id]),
                 $leg['participation'] === 'deadhead' => $this->deadhead('leg-'.$leg['leg_public_id'], $leg['departure_date'], $leg['leg_id'], $leg['leg_revision'], $leg['leg_public_id'], trim($leg['designator'].' '.$leg['route']), $leg['scheduled_seconds'], null, $carriers->get($leg['leg_id'])),
                 $leg['participation'] === 'ground_transfer' => $this->component('leg-'.$leg['leg_public_id'], PayRuleCatalog::SURFACE_DEADHEAD, 'DHD', $leg['departure_date'], 'unsupported', trim($leg['designator'].' '.$leg['route']), explanation: $leg['designator'].' is a ground transfer. Deadhead by surface (§5.H.2) is not calculated yet.', evidence: ['leg_id' => $leg['leg_id'], 'leg_revision' => $leg['leg_revision'], 'leg_public_id' => $leg['leg_public_id']]),
@@ -145,6 +165,7 @@ class PayCreditBuilder
         $to = $selection->endsOn->toDateString();
         $components = [...$components, ...$this->reserve($inputs, $days, $components, $from, $to)];
         $components = [...$components, ...$this->training($inputs, $days, $components, $from, $to)];
+        $components = [...$components, ...$this->dayOffDuty($inputs, $days, $offDayDeadheads, $components, $plannedReserveDates, $from, $to)];
         $components = [
             ...$components,
             ...$this->vacation($inputs, $days, $components, $from, $to),
@@ -283,8 +304,8 @@ class PayCreditBuilder
      * per contract Month from the pilot's statements, which may be fewer than were scheduled, so
      * the credit is conditional on that. At 16 or more, §5.N.3 gives Monthly Guarantee instead of
      * the daily credit; which guarantee that is has not been settled, so those Days are not
-     * calculated. Training on a stated day off meets both §5.N.5 and §5.L.2, which are not stacked
-     * until their interaction is interpreted. A Day that also has flying, deadhead, reserve or
+     * calculated. Training on a stated day off is paid as Duty on a day off (OTDUTY), where §5.N.5
+     * and §5.L.2 are not stacked until their interaction is interpreted. A Day that also has flying, deadhead, reserve or
      * vacation waits for the pilot to resolve it instead of paying both.
      *
      * @param  Collection<int, PayAuditInput>  $inputs
@@ -319,8 +340,9 @@ class PayCreditBuilder
                 ]);
 
                 $training[] = match (true) {
-                    $dayOff => $this->component('training-'.$date, PayRuleCatalog::TRAINING, 'TRNG', $date, 'unsupported', 'Training',
-                        explanation: 'Training on your stated Scheduled Duty Free Day Off is paid 4 PCH in addition to MBPG (§5.N.5), and §5.L.2 pays non-flight duty on a day off the greatest of 4 PCH or the actual hours of Duty above Monthly Guarantee. They are not added together until their interaction is interpreted, so it is not calculated.',
+                    $dayOff => $this->component('training-'.$date, PayRuleCatalog::TRAINING, 'TRNG', $date, 'known', 'Training',
+                        basis: 'training_day', weight: '1', credit: 0,
+                        explanation: 'Training on your stated Scheduled Duty Free Day Off is paid as Duty on a day off (OTDUTY), not as Training credit.',
                         towardGuarantee: false, evidence: $evidence),
                     $count >= self::TRAINING_MONTH_DAYS => $this->component('training-'.$date, PayRuleCatalog::TRAINING, 'TRNG', $date, 'unsupported', 'Training',
                         explanation: 'You recorded '.$count.' Days of Training in '.$label.'. At 16 or more you receive Monthly Guarantee instead of 4 PCH a Day (§5.N.3); which guarantee applies is not settled, so it is not calculated.',
@@ -498,19 +520,169 @@ class PayCreditBuilder
     }
 
     /**
-     * §5.L.2: non-flight Duty on a Scheduled Duty Free Day Off is paid the greatest of four PCH,
-     * the assignment's PCH or the actual hours of Duty, above Monthly Guarantee. Actual Duty hours
-     * are not recorded, so it is not calculated, and it never counts as ordinary credit.
+     * The pilot's active day-off duty statements, keyed by Day.
      *
-     * @param  array{entry_id?: ?int, revision_id?: ?int, leg_id?: ?int, leg_revision?: ?int, leg_public_id?: ?string}  $evidence
+     * @param  Collection<int, PayAuditInput>  $inputs
+     * @return Collection<string, PayAuditInput>
+     */
+    public static function dutyStatements(Collection $inputs): Collection
+    {
+        return $inputs->filter(fn (PayAuditInput $input): bool => $input->type === PayAuditInputType::DayOffDuty && $input->subject_date !== null)
+            ->keyBy(fn (PayAuditInput $input): string => (string) $input->subject_date?->toDateString());
+    }
+
+    /**
+     * §5.L.2: non-flight Duty on a Scheduled Duty Free Day Off (reserve, deadhead, training or another
+     * company assignment) is paid the greatest of four PCH, the assignment's PCH or the actual hours of
+     * Duty, above Monthly Guarantee, so it never counts toward it. It is one amount for the Day: the
+     * alternatives are never added together. Duty runs from report to release (§18.B), from the pilot's
+     * statement. Reserve alone is OTRSRV; any other non-flight Duty is OTDUTY.
+     *
+     * Reserve with no call-out pays its 4 PCH. Training on a day off also meets §5.N.5, flying the
+     * same Day is paid under §5.L.1, and R-4 earns no reserve credit (§25.D.6); how each combines
+     * with §5.L.2 is not settled, so those Days are not calculated.
+     *
+     * @param  Collection<int, PayAuditInput>  $inputs
+     * @param  Collection<string, PayAuditInput>  $days
+     * @param  array<string, list<Component>>  $offDayDeadheads  Each day-off Day's deadhead, credited as if it were not on a day off.
+     * @param  list<Component>  $components  The Day's other components.
+     * @param  list<string>  $plannedReserveDates
+     * @return list<Component>
+     */
+    private function dayOffDuty(Collection $inputs, Collection $days, array $offDayDeadheads, array $components, array $plannedReserveDates, string $from, string $to): array
+    {
+        $statements = self::dutyStatements($inputs);
+        $reserve = self::reserveStatuses($inputs);
+        $training = self::trainingStatuses($inputs)->filter(fn (PayAuditInput $input): bool => $input->value === 'training');
+        $flying = collect($components)->where('code', 'OTBLK')->groupBy('date');
+        $planned = array_flip($plannedReserveDates);
+        $reported = $statements->filter(fn (PayAuditInput $input): bool => $input->value === 'reported' && $input->duty_started_at !== null && $input->duty_ended_at !== null);
+        $dates = collect([...array_keys($offDayDeadheads), ...$statements->keys(), ...$reserve->keys(), ...$training->keys(), ...$plannedReserveDates])
+            ->unique()->filter(fn (string $date): bool => $date >= $from && $date <= $to)->sort()->values();
+        $duty = [];
+
+        foreach ($dates as $date) {
+            $day = $days->get($date);
+            $statement = $statements->get($date);
+            $reserveType = isset(self::RESERVE_TYPES[(string) $reserve->get($date)?->value]) ? (string) $reserve->get($date)?->value : null;
+            $plannedOnly = isset($planned[$date]) && ! $reserve->has($date);
+            $deadheads = $offDayDeadheads[$date] ?? [];
+            $hasTraining = $training->has($date);
+
+            if ($day?->value !== 'day_off') {
+                if ($statement?->value === 'reported') {
+                    $duty[] = $this->component('day-off-duty-'.$date, PayRuleCatalog::NONFLIGHT_SDFDO, 'OTDUTY', $date, 'needs_evidence', 'Duty on a day off',
+                        explanation: $day === null
+                            ? 'You recorded Duty on a day off, but not whether this Day was a Scheduled Duty Free Day Off. §5.L.2 applies only then, so state it.'
+                            : 'You recorded Duty on a day off, but you stated this Day was not a Scheduled Duty Free Day Off. Check which is right.',
+                        towardGuarantee: false, evidence: ['input_id' => $statement->id]);
+                }
+
+                continue;
+            }
+
+            if ($deadheads === [] && $reserveType === null && ! $plannedOnly && ! $hasTraining && $statement?->value !== 'reported') {
+                continue;
+            }
+
+            $code = $deadheads === [] && ! $hasTraining && ($reserveType !== null || $plannedOnly) ? 'OTRSRV' : 'OTDUTY';
+            $label = implode(' · ', array_filter([
+                $reserveType === null ? null : self::RESERVE_TYPES[$reserveType],
+                $plannedOnly ? 'Planned reserve' : null,
+                $hasTraining ? 'Training' : null,
+                ...array_column($deadheads, 'label'),
+            ])) ?: 'Duty on a day off';
+            $evidence = ['input_id' => $statement->id ?? $reserve->get($date)->id ?? $day->id];
+            $source = ' Day off from your statement: '.$day->source.'.';
+            $rule = 'Non-flight Duty on your Scheduled Duty Free Day Off is paid the greatest of 4 PCH, the assignment\'s PCH or the actual hours of Duty, in addition to Monthly Guarantee (§5.L.2).';
+
+            $unsupported = match (true) {
+                $hasTraining => 'Training on your stated Scheduled Duty Free Day Off is paid 4 PCH in addition to MBPG (§5.N.5), and §5.L.2 also applies. They are not added together until their interaction is interpreted, so it is not calculated.',
+                $flying->has($date) => 'This day off also has flying, paid × 1.5 under §5.L.1 (OTBLK). Whether its non-flight Duty is also paid under §5.L.2 is not settled, so it is not calculated.',
+                $reserveType === 'r4' => 'R-4 earns no reserve pay credit (§25.D.6). Whether R-4 on a day off is Duty paid under §5.L.2 is not settled, so it is not calculated.',
+                default => null,
+            };
+
+            if ($unsupported !== null) {
+                $duty[] = $this->component('day-off-duty-'.$date, PayRuleCatalog::NONFLIGHT_SDFDO, $code, $date, 'unsupported', $label, explanation: $unsupported, towardGuarantee: false, evidence: $evidence);
+
+                continue;
+            }
+
+            $missing = match (true) {
+                $plannedOnly => 'Reserve is in your saved schedule for this day off. State whether you performed it and which type: '.$rule,
+                $statement === null && $deadheads !== [] => 'Record when you reported and were released for this day off\'s deadhead. '.$rule,
+                $statement?->value === 'not_reported' && $deadheads !== [] => 'You stated you did not report for Duty on this day off, but it has deadhead. Check which is right.',
+                $statement?->value === 'reported' && $reported->contains(fn (PayAuditInput $other): bool => $other->id !== $statement->id && $this->overlaps($statement, $other)) => 'Your Duty on this day off overlaps the Duty you recorded on another Day. Correct one of them so no hour is paid twice.',
+                default => null,
+            };
+
+            if ($missing !== null) {
+                $duty[] = $this->component('day-off-duty-'.$date, PayRuleCatalog::NONFLIGHT_SDFDO, $code, $date, 'needs_evidence', $label, explanation: $missing, towardGuarantee: false, evidence: $evidence);
+
+                continue;
+            }
+
+            if ($statement?->value !== 'reported' || $statement->duty_started_at === null || $statement->duty_ended_at === null) {
+                $duty[] = $this->component('day-off-duty-'.$date, PayRuleCatalog::NONFLIGHT_SDFDO, $code, $date, 'known', $label,
+                    basis: 'day_off_duty_minimum', basisSeconds: self::DAY_OFF_DUTY_MINIMUM_SECONDS, weight: '1', credit: self::DAY_OFF_DUTY_MINIMUM_SECONDS,
+                    condition: $statement === null ? 'Assumes you were not called out, or that your Duty was no longer than 4 hours. Record your report and release if it was.' : null,
+                    explanation: $rule.' '.$label.': 4 PCH.'.$source,
+                    towardGuarantee: false, evidence: $evidence);
+
+                continue;
+            }
+
+            $startsAt = $statement->duty_started_at->utc();
+            $endsAt = $statement->duty_ended_at->utc();
+            $dutySeconds = (int) $startsAt->diffInSeconds($endsAt, true);
+            $knownDeadheads = array_filter($deadheads, fn (array $component): bool => $component['state'] === 'known');
+            $deadheadSeconds = ExactSeconds::sum(array_map(fn (array $component): int|string => $component['credit'] ?? 0, $knownDeadheads));
+            $greatest = collect([self::DAY_OFF_DUTY_MINIMUM_SECONDS, $dutySeconds, $deadheadSeconds])
+                ->reduce(fn (int|string $carry, int|string $seconds): int|string => ExactSeconds::rational($seconds)->isGreaterThan(ExactSeconds::rational($carry)) ? $seconds : $carry, 0);
+            $dayStart = CarbonImmutable::parse($date, 'UTC')->startOfDay();
+            $conditions = array_filter([
+                $startsAt->lt($dayStart) || $endsAt->gt($dayStart->addDay()) ? 'Your Duty runs past 0000Z; all of it is counted on '.$date.'. How §5.L.2 treats Duty that spans two Days is not settled.' : null,
+                count($knownDeadheads) < count($deadheads) ? 'Assumes each deadhead\'s own credit (§5.H) is no more than your Duty hours.' : null,
+                $reserveType !== null && $dutySeconds > self::DAY_OFF_DUTY_MINIMUM_SECONDS ? 'Counts all the Duty you reported. §5.L.2 does not require pay for every hour of a reserve assignment, so whether reserve hours without a call-out count is not settled.' : null,
+                $deadheads === [] && $reserveType === null ? 'Assumes this Duty was a company assignment other than flying, such as a meeting or a check.' : null,
+            ]);
+
+            $duty[] = $this->component('day-off-duty-'.$date, PayRuleCatalog::NONFLIGHT_SDFDO, $code, $date, 'known', $label,
+                basis: 'day_off_duty', basisSeconds: $dutySeconds, weight: '1', credit: $greatest,
+                condition: $conditions === [] ? null : implode(' ', $conditions),
+                explanation: $rule.' '.$label.': reported '.$startsAt->format('Y-m-d H:i').'Z, released '.$endsAt->format('Y-m-d H:i').'Z, '.$this->clock($dutySeconds).' of Duty'
+                    .($deadheadSeconds === 0 ? '' : '; deadhead credit '.$this->clock(ExactSeconds::displaySeconds($deadheadSeconds)))
+                    .'. Credited '.$this->clock(ExactSeconds::displaySeconds($greatest)).'. From your statement: '.$statement->source.'.',
+                towardGuarantee: false, evidence: $evidence);
+        }
+
+        return $duty;
+    }
+
+    /**
+     * Whether two reported duty periods share any time.
+     */
+    private function overlaps(PayAuditInput $duty, PayAuditInput $other): bool
+    {
+        return $duty->duty_started_at !== null && $duty->duty_ended_at !== null && $other->duty_started_at !== null && $other->duty_ended_at !== null
+            && $duty->duty_started_at->lt($other->duty_ended_at) && $other->duty_started_at->lt($duty->duty_ended_at);
+    }
+
+    /**
+     * A deadhead on a stated day off is paid with the Day's non-flight Duty under §5.L.2, so it adds
+     * nothing to regular credit. Its own credit is kept only as the assignment's PCH there.
+     *
+     * @param  Component  $deadhead
      * @return Component
      */
-    private function nonFlightOnDayOff(string $key, string $date, string $name, PayAuditInput $day, array $evidence): array
+    private function paidAsDayOffDuty(array $deadhead, PayAuditInput $day): array
     {
-        return $this->component($key, PayRuleCatalog::NONFLIGHT_SDFDO, 'DHD', $date, 'unsupported', $name,
-            explanation: $name.' is on your Scheduled Duty Free Day Off. Non-flight Duty on a day off (§5.L.2) is paid the greatest of 4 PCH, its own PCH or the actual hours of Duty, above Monthly Guarantee; actual Duty hours are not recorded, so it is not calculated yet.',
+        return $this->component($deadhead['detail_key'], PayRuleCatalog::NONFLIGHT_SDFDO, 'DHD', $deadhead['date'], 'known', $deadhead['label'],
+            basis: 'day_off_duty', weight: '1', credit: 0,
+            explanation: $deadhead['label'].' is on your Scheduled Duty Free Day Off, so it is paid with the Day\'s Duty on a day off (§5.L.2, OTDUTY), not as deadhead credit.',
             towardGuarantee: false,
-            evidence: [...$evidence, 'input_id' => $day->id]);
+            evidence: ['entry_id' => $deadhead['entry_id'], 'revision_id' => $deadhead['revision_id'], 'leg_id' => $deadhead['leg_id'], 'leg_revision' => $deadhead['leg_revision'], 'leg_public_id' => $deadhead['leg_public_id'], 'input_id' => $day->id]);
     }
 
     /**
@@ -590,7 +762,7 @@ class PayCreditBuilder
     }
 
     /**
-     * @param  'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'1N7'|'VAC'|'TRNG'|'CBT'  $code
+     * @param  'BLKCR'|'DHD'|'RSRV'|'OTBLK'|'OTRSRV'|'OTDUTY'|'1N7'|'VAC'|'TRNG'|'CBT'  $code
      * @param  'known'|'needs_evidence'|'unsupported'  $state
      * @param  non-empty-string  $weight
      * @param  Seconds|null  $credit

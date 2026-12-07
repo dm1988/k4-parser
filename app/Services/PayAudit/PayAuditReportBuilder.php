@@ -28,7 +28,7 @@ use Illuminate\Support\Collection;
  * @phpstan-import-type ReserveActivity from ScheduleEvidenceAdapter
  *
  * @phpstan-type Evidence array{activities: list<Activity>, scheduled: list<ScheduledLeg>, reserve: list<ReserveActivity>, components: list<Component>}
- * @phpstan-type Input array{id: int, type: string, value: string, entry_id: ?int, revision_id: ?int, leg_id: ?int, leg_revision: ?int, date?: ?string, source: string, reason: string}
+ * @phpstan-type Input array{id: int, type: string, value: string, entry_id: ?int, revision_id: ?int, leg_id: ?int, leg_revision: ?int, date?: ?string, duty_started_at?: ?string, duty_ended_at?: ?string, source: string, reason: string}
  * @phpstan-type OfficialPeriod array{revision_id: int, period_id: int, label: string, revision: int, starts_on: string, ends_on: string, date_basis: string, coverage: 'full'|'partial'}
  * @phpstan-type Coverage array{key: string, label: string, state: string, note: string}
  * @phpstan-type Report array{
@@ -96,6 +96,7 @@ class PayAuditReportBuilder
             ...PayCreditBuilder::trainingStatuses($inputs)->map(fn (PayAuditInput $input): string => $input->value)->all(),
             ...PayCreditBuilder::sickStatuses($inputs)->map(fn (PayAuditInput $input): string => $input->value)->all(),
             ...PayCreditBuilder::cbtStatuses($inputs)->map(fn (PayAuditInput $input): string => $input->value)->all(),
+            ...PayCreditBuilder::dutyStatements($inputs)->map(fn (PayAuditInput $input): string => $input->value)->all(),
         ];
         ['activities' => $activities, 'scheduled' => $scheduled, 'reserve' => $reserve, 'components' => $components] = $evidence = $this->evidence($user, $selection, $nearby, $inputs);
         $sources = [$evidence];
@@ -112,7 +113,7 @@ class PayAuditReportBuilder
 
         $rangeStart = min($from->toDateString(), $periods[0]->start->toDateString());
         $rangeEnd = max($to->toDateString(), end($periods)->end->toDateString());
-        $dayInputIds = $inputs->filter(fn (PayAuditInput $input): bool => in_array($input->type, [PayAuditInputType::DayStatus, PayAuditInputType::OneInSeven, PayAuditInputType::ReserveStatus, PayAuditInputType::VacationStatus, PayAuditInputType::TrainingStatus, PayAuditInputType::SickStatus, PayAuditInputType::CbtStatus], true)
+        $dayInputIds = $inputs->filter(fn (PayAuditInput $input): bool => in_array($input->type, [PayAuditInputType::DayStatus, PayAuditInputType::OneInSeven, PayAuditInputType::ReserveStatus, PayAuditInputType::VacationStatus, PayAuditInputType::TrainingStatus, PayAuditInputType::SickStatus, PayAuditInputType::CbtStatus, PayAuditInputType::DayOffDuty], true)
             && $input->subject_date !== null && $input->subject_date->toDateString() >= $rangeStart && $input->subject_date->toDateString() <= $rangeEnd)
             ->pluck('id')->all();
 
@@ -179,6 +180,8 @@ class PayAuditReportBuilder
                 'leg_id' => $input->pilot_flight_leg_id,
                 'leg_revision' => $input->pilot_flight_leg_revision,
                 'date' => $input->subject_date?->toDateString(),
+                'duty_started_at' => $input->duty_started_at?->utc()->toIso8601ZuluString(),
+                'duty_ended_at' => $input->duty_ended_at?->utc()->toIso8601ZuluString(),
                 'source' => (string) $input->source,
                 'reason' => (string) $input->reason,
             ])->values()->all(),
@@ -232,11 +235,13 @@ class PayAuditReportBuilder
         $activities = $this->adapter->activities($user, $selection, $nearby, $inputs);
         $scheduled = $this->schedule->legs($user, $selection, array_values(array_filter(array_column($activities, 'leg_id'))));
 
+        $reserve = $this->schedule->reserveActivities($user, $selection);
+
         return [
             'activities' => $activities,
             'scheduled' => $scheduled,
-            'reserve' => $this->schedule->reserveActivities($user, $selection),
-            'components' => $this->credits->components($activities, $scheduled, $inputs, $selection),
+            'reserve' => $reserve,
+            'components' => $this->credits->components($activities, $scheduled, $inputs, $selection, array_values(array_unique(array_merge(...array_column($reserve, 'dates'))))),
         ];
     }
 
@@ -335,7 +340,7 @@ class PayAuditReportBuilder
 
         $coverage[] = ['key' => 'reserve', 'label' => 'Reserve credit', 'state' => 'conditional', 'note' => 'Each Day you stated you performed R-1, R-2 or R-3 is credited the greater of 4 PCH or that Day\'s flight and deadhead credit (§5.G); RSRV shows the top-up. R-4 earns no reserve credit (§25.D.6). Reserve in your saved schedule counts only once you state what you performed.'];
 
-        $coverage[] = ['key' => 'training', 'label' => 'Training', 'state' => 'conditional', 'note' => 'Each Day you stated you were in Training is TRNG, 4 PCH counted toward Monthly Pay, when fewer than 16 Days of Training are scheduled in the contract Month (§5.N.2). A Month with 16 or more (§5.N.3), training on a stated day off (§5.N.5) and a Training Day that also has flying, reserve or vacation are not credited.'];
+        $coverage[] = ['key' => 'training', 'label' => 'Training', 'state' => 'conditional', 'note' => 'Each Day you stated you were in Training is TRNG, 4 PCH counted toward Monthly Pay, when fewer than 16 Days of Training are scheduled in the contract Month (§5.N.2). A Month with 16 or more (§5.N.3), training on a stated day off (§5.N.5 with §5.L.2) and a Training Day that also has flying, reserve or vacation are not credited.'];
 
         $coverage[] = ['key' => 'sick', 'label' => 'Sick leave', 'state' => 'conditional', 'note' => 'Sick leave earns no daily credit. In a contract Month with sick Days you recorded, MBPG assumes your sick leave bank covered the Days needed (§7.C.3), and a Hard or Composite Line\'s guarantee is left open because sick leave on the line\'s first Duty Day removes it. The bank is not tracked.'];
 
@@ -345,7 +350,7 @@ class PayAuditReportBuilder
 
         $coverage[] = ['key' => 'guarantees', 'label' => 'Guarantees', 'state' => 'conditional', 'note' => 'Compared per whole contract Month (§5.D.1, §17.B), from MBPG and your bid award\'s line value. Proration for unavailability and Composite and CQ Training Lines are not included.'];
 
-        $coverage[] = ['key' => 'premiums', 'label' => 'Day-off flying and one-in-seven', 'state' => 'conditional', 'note' => 'Open Time flown on a day you stated was a Scheduled Duty Free Day Off is OTBLK, paid × 1.5 in addition to Monthly Pay (§5.L.1.b). Each company-assigned one-in-seven you recorded beyond three in a contract Month is 4 PCH (§5.D.6). Non-flight duty on a day off (§5.L.2) needs actual Duty hours and is not calculated.'];
+        $coverage[] = ['key' => 'premiums', 'label' => 'Day-off premiums and one-in-seven', 'state' => 'conditional', 'note' => 'Open Time flown on a day you stated was a Scheduled Duty Free Day Off is OTBLK, paid × 1.5 in addition to Monthly Pay (§5.L.1.b). Reserve, deadhead or other non-flight Duty on a stated day off is OTRSRV or OTDUTY: the greatest of 4 PCH, the assignment\'s PCH or the hours from the report and release you recorded, in addition to Monthly Guarantee (§5.L.2). Training or flying on the same day off, and R-4, are not calculated. Each company-assigned one-in-seven you recorded beyond three in a contract Month is 4 PCH (§5.D.6).'];
 
         foreach (self::NOT_CALCULATED as $key => $label) {
             $coverage[] = ['key' => $key, 'label' => $label, 'state' => 'unsupported', 'note' => 'Not calculated yet. Compare this part with Rainmaker yourself.'];

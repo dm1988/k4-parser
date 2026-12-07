@@ -52,7 +52,7 @@ class PayAuditCreditTest extends TestCase
         $this->assertSame('unknown', $day('2026-11-03')['cells']['BLKCR']['state']);
         $this->assertSame([7800, 7800], [$report['table']['totals']['BLKCR']['known_subtotal'], $report['table']['totals']['REG']['known_subtotal']]);
         $this->assertSame([[PayRuleCatalog::FLIGHT, 'BLKCR', '2026-11-02', '1', 7800]], array_map(fn (array $component): array => [$component['rule_id'], $component['code'], $component['date'], $component['weight'], $component['credit']], $report['components']));
-        $this->assertSame([PayRuleCatalog::FLIGHT, PayRuleCatalog::AIR_DEADHEAD, PayRuleCatalog::RESERVE, PayRuleCatalog::MBPG, PayRuleCatalog::MONTHLY_PAY, PayRuleCatalog::LINE_GUARANTEE, PayRuleCatalog::ONE_IN_SEVEN, PayRuleCatalog::OPEN_TIME_SDFDO, PayRuleCatalog::VACATION, PayRuleCatalog::SICK, PayRuleCatalog::TRAINING, PayRuleCatalog::CBT], array_column(array_filter($report['rules']['rules'], fn (array $rule): bool => $rule['enabled']), 'id'));
+        $this->assertSame([PayRuleCatalog::FLIGHT, PayRuleCatalog::AIR_DEADHEAD, PayRuleCatalog::RESERVE, PayRuleCatalog::MBPG, PayRuleCatalog::MONTHLY_PAY, PayRuleCatalog::LINE_GUARANTEE, PayRuleCatalog::ONE_IN_SEVEN, PayRuleCatalog::OPEN_TIME_SDFDO, PayRuleCatalog::NONFLIGHT_SDFDO, PayRuleCatalog::VACATION, PayRuleCatalog::SICK, PayRuleCatalog::TRAINING, PayRuleCatalog::CBT], array_column(array_filter($report['rules']['rules'], fn (array $rule): bool => $rule['enabled']), 'id'));
 
         Livewire::actingAs($user)->withQueryParams(self::WEEK)->test(PayAudit::class)
             ->assertSeeText('§5.E · printed p. 26 / PDF p. 38')

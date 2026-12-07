@@ -6,6 +6,7 @@ use App\Enums\PayAuditSelectionMode;
 use App\Services\Logbook\LogbookDuration;
 use App\Services\PayAudit\PayAuditReportBuilder;
 use App\Services\PayAudit\PayRuleCatalog;
+use Carbon\CarbonImmutable;
 
 /**
  * Formats a pay audit payload for display. The live audit and a saved run render the same view
@@ -50,6 +51,8 @@ final readonly class PayAuditReportViewModel
         'cbt_status:cq_complete' => 'Completed all CQ CBT examinations',
         'cbt_status:special_test' => 'Completed a tested CBT course',
         'cbt_status:none' => 'No CBT completed',
+        'day_off_duty:reported' => 'Duty on a day off',
+        'day_off_duty:not_reported' => 'Did not report for Duty on a day off',
     ];
 
     private const INCLUSION_LABELS = [
@@ -221,13 +224,13 @@ final readonly class PayAuditReportViewModel
                 ];
             }, array_filter($components, fn (array $component): bool => $component['rule_id'] === PayRuleCatalog::AIR_DEADHEAD && $component['leg_public_id'] !== null))),
             dayRows: collect($report['inputs'])
-                ->filter(fn (array $input): bool => in_array($input['type'], ['day_status', 'one_in_seven', 'reserve_status', 'vacation_status', 'training_status', 'sick_status', 'cbt_status'], true) && ($input['date'] ?? null) !== null && $input['date'] >= $selection['starts_on'] && $input['date'] <= $selection['ends_on'])
+                ->filter(fn (array $input): bool => in_array($input['type'], ['day_status', 'one_in_seven', 'reserve_status', 'vacation_status', 'training_status', 'sick_status', 'cbt_status', 'day_off_duty'], true) && ($input['date'] ?? null) !== null && $input['date'] >= $selection['starts_on'] && $input['date'] <= $selection['ends_on'])
                 ->sortBy(fn (array $input): string => $input['date'].$input['type'])
                 ->map(fn (array $input): array => [
                     'key' => $input['type'].'-'.$input['date'],
                     'date' => (string) $input['date'],
                     'type' => $input['type'],
-                    'label' => self::DAY_LABELS[$input['type'].':'.$input['value']] ?? $input['value'],
+                    'label' => (self::DAY_LABELS[$input['type'].':'.$input['value']] ?? $input['value']).(isset($input['duty_started_at'], $input['duty_ended_at']) ? ' · '.self::dutyPeriod($input['duty_started_at'], $input['duty_ended_at']) : ''),
                     'source' => $input['source'],
                 ])->values()->all(),
             rules: $rules === null ? [] : collect($rules['rules'])->sortByDesc('enabled')->map(fn (array $rule): array => [
@@ -256,6 +259,17 @@ final readonly class PayAuditReportViewModel
         return array_filter($this->selection['mode'] === PayAuditSelectionMode::PayrollMonth->value
             ? ['mode' => $this->selection['mode'], 'month' => (string) $this->selection['label'], 'cutoff' => $this->selection['cutoff']]
             : ['mode' => $this->selection['mode'], 'from' => $this->selection['starts_on'], 'to' => $this->selection['ends_on'], 'cutoff' => $this->selection['cutoff']]);
+    }
+
+    /**
+     * A reported duty period in UTC, with the date shown only where it differs from the report's.
+     */
+    private static function dutyPeriod(string $startsAt, string $endsAt): string
+    {
+        $start = CarbonImmutable::parse($startsAt)->utc();
+        $end = CarbonImmutable::parse($endsAt)->utc();
+
+        return 'reported '.$start->format('H:i').'Z, released '.($end->isSameDay($start) ? '' : $end->format('Y-m-d').' ').$end->format('H:i').'Z';
     }
 
     private static function totalNote(?int $difference, ?int $reported): ?string

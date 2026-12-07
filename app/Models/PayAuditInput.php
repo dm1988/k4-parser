@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * `active_key` is set only on the active assertion, so the database keeps one per subject,
  * context, and type. A leg assertion records the leg revision it was made against.
  */
-#[Fillable(['user_id', 'context', 'logbook_entry_id', 'logbook_entry_revision_id', 'pilot_flight_leg_id', 'pilot_flight_leg_revision', 'subject_date', 'type', 'value', 'source', 'reason', 'active_key', 'supersedes_id', 'superseded_at'])]
+#[Fillable(['user_id', 'context', 'logbook_entry_id', 'logbook_entry_revision_id', 'pilot_flight_leg_id', 'pilot_flight_leg_revision', 'subject_date', 'duty_started_at', 'duty_ended_at', 'type', 'value', 'source', 'reason', 'active_key', 'supersedes_id', 'superseded_at'])]
 #[Hidden(['source', 'reason', 'active_key'])]
 class PayAuditInput extends Model
 {
@@ -36,13 +36,15 @@ class PayAuditInput extends Model
     }
 
     /**
-     * @return array{context: 'App\Enums\CompensationContext', subject_date: 'immutable_date', type: 'App\Enums\PayAuditInputType', source: 'encrypted', reason: 'encrypted', superseded_at: 'immutable_datetime'}
+     * @return array{context: 'App\Enums\CompensationContext', subject_date: 'immutable_date', duty_started_at: 'immutable_datetime', duty_ended_at: 'immutable_datetime', type: 'App\Enums\PayAuditInputType', source: 'encrypted', reason: 'encrypted', superseded_at: 'immutable_datetime'}
      */
     protected function casts(): array
     {
         return [
             'context' => CompensationContext::class,
             'subject_date' => 'immutable_date',
+            'duty_started_at' => 'immutable_datetime',
+            'duty_ended_at' => 'immutable_datetime',
             'type' => PayAuditInputType::class,
             'source' => 'encrypted',
             'reason' => 'encrypted',

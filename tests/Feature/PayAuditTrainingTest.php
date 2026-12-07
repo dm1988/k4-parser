@@ -104,8 +104,9 @@ class PayAuditTrainingTest extends TestCase
         $this->assertSame(['known', 3600], array_slice($this->cell($report, '2026-11-02', 'BLKCR'), 0, 2));
         $this->assertSame('needs_evidence', $this->cell($report, '2026-11-03', 'TRNG')[0]);
         $this->assertSame('needs_evidence', $this->cell($report, '2026-11-03', 'VAC')[0]);
-        $this->assertSame(['unsupported', null, null], $this->cell($report, '2026-11-04', 'TRNG'));
-        $this->assertStringContainsString('§5.N.5', $this->reason($report, '2026-11-04', 'TRNG'));
+        $this->assertSame(['known', 0, null], $this->cell($report, '2026-11-04', 'TRNG'));
+        $this->assertSame(['unsupported', null, null], $this->cell($report, '2026-11-04', 'OTDUTY'));
+        $this->assertStringContainsString('§5.N.5', $this->reason($report, '2026-11-04', 'OTDUTY'));
         $this->assertFalse(collect($report['components'])->firstWhere('date', '2026-11-04')['toward_guarantee']);
         $this->assertSame(['known', 14400, 'Assumes fewer than 16 Days of Training were scheduled in 2026-11; you recorded 4.'], $this->cell($report, '2026-11-05', 'TRNG'));
     }
