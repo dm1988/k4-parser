@@ -1,6 +1,12 @@
 <div class="py-6 sm:py-8">
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="overflow-hidden rounded-lg bg-white shadow-sm dark:bg-slate-900 dark:shadow-black/20">
+        <div class="overflow-hidden rounded-lg bg-white shadow-sm dark:bg-slate-900 dark:shadow-black/20"
+            x-data="{ uploadProgress: 0, uploadingRelease: false }"
+            x-on:livewire-upload-start="uploadProgress = 0; uploadingRelease = true; $refs.uploadStatus.textContent = 'Confirming upload…'; $refs.processingStatus.textContent = 'Upload sent. Waiting for confirmation…'"
+            x-on:livewire-upload-progress="uploadProgress = $event.detail.progress"
+            x-on:livewire-upload-finish="uploadingRelease = false"
+            x-on:livewire-upload-error="uploadProgress = 0; uploadingRelease = false"
+            x-on:livewire-upload-cancel="uploadProgress = 0; uploadingRelease = false">
             <header class="flex flex-col items-start justify-between gap-5 border-b border-[#1B365D]/10 bg-[#1B365D] px-4 py-5 text-[#F8F9FA] dark:border-slate-600 dark:bg-[#1B365D] sm:flex-row sm:px-6">
                 <div class="min-w-0">
                     <p class="text-sm font-semibold uppercase tracking-[0.16em] text-[#C5A059]">Flight deck</p>
@@ -39,16 +45,14 @@
                                 <span wire:loading wire:target="saveToTimeline" role="status">Saving…</span>
                             </button>
                         @endif
-                        <button
-                            type="button"
-                            wire:click="extractAnotherFlightPlan"
-                            wire:loading.attr="disabled"
-                            class="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-[#F8F9FA]/20 bg-transparent px-3 py-2 text-sm font-semibold text-[#F8F9FA] transition hover:border-[#C5A059] hover:bg-[#C5A059] hover:text-[#0B0E14] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C5A059] disabled:cursor-wait disabled:opacity-60"
-                        >
+                        <label for="replacement-flight-release"
+                            class="relative inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-[#F8F9FA]/20 px-3 py-2 text-sm font-semibold text-[#F8F9FA] transition hover:border-[#C5A059] hover:bg-[#C5A059] hover:text-[#0B0E14] focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#C5A059] has-disabled:opacity-60">
+                            <input id="replacement-flight-release" type="file" wire:model="flightRelease" data-replace-flight-release
+                                accept="application/pdf,.pdf" wire:loading.attr="disabled"
+                                class="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait">
                             <x-heroicon-o-arrow-up-tray class="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span wire:loading.remove wire:target="extractAnotherFlightPlan">Extract another flight plan</span>
-                            <span wire:loading wire:target="extractAnotherFlightPlan" role="status">Opening upload…</span>
-                        </button>
+                            <span>Upload new release</span>
+                        </label>
                         <button
                             type="button"
                             wire:click="clearResults"
@@ -67,11 +71,6 @@
     @if (! $isResultsView)
         <div
             wire:key="flight-plan-brief-upload"
-            x-data="{ uploadProgress: 0 }"
-            x-on:livewire-upload-start="uploadProgress = 0; $refs.uploadStatus.textContent = 'Confirming upload…'; $refs.processingStatus.textContent = 'Upload sent. Waiting for confirmation…'"
-            x-on:livewire-upload-progress="uploadProgress = $event.detail.progress"
-            x-on:livewire-upload-error="uploadProgress = 0"
-            x-on:livewire-upload-cancel="uploadProgress = 0"
             class="mx-auto flex max-w-2xl flex-col gap-4"
         >
             <div>
@@ -107,34 +106,26 @@
                         </span>
                     </div>
 
-                    <span wire:loading.flex wire:target="flightRelease" class="hidden w-full max-w-md flex-col items-center gap-4" role="status" aria-live="polite" aria-atomic="true">
-                        <svg class="h-10 w-10 animate-spin text-[#C5A059]" viewBox="0 0 24 24" aria-hidden="true">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="4" />
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4Zm2 5.291A7.962 7.962 0 0 1 4 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647Z" />
-                        </svg>
-                        <span x-show="uploadProgress < 100" class="flex w-full flex-col items-center gap-3">
-                            <span class="text-xl font-bold text-[#1B365D] dark:text-slate-100" x-text="`Uploading flight plan… ${uploadProgress}%`">Uploading flight plan…</span>
-                            <progress class="h-2 w-full accent-[#C5A059]" max="100" x-bind:value="uploadProgress" aria-label="Flight plan upload progress"></progress>
-                        </span>
-                        <span x-show="uploadProgress >= 100" x-cloak class="flex flex-col items-center gap-2">
-                            <span x-ref="uploadStatus" wire:stream.replace="flight-plan-upload-status" class="text-sm font-semibold text-[#1B365D] dark:text-slate-100">Confirming upload…</span>
-                            <span x-ref="processingStatus" wire:stream.replace="flight-plan-progress" class="text-sm text-[#4A5568] dark:text-slate-400">Upload sent. Waiting for confirmation…</span>
-                            <span class="text-xs text-[#4A5568] dark:text-slate-400">Large documents and scanned pages may take longer. Keep this page open.</span>
-                        </span>
-                    </span>
+                    <x-flight-release.upload-progress />
                 </label>
-
-                <div class="mt-2 min-h-5 text-center" aria-live="polite">
-                    @error('flightRelease')
-                        <p class="text-sm font-medium text-red-700 dark:text-red-400">{{ $message }}</p>
-                        <x-upload-bug-report :address="$bugReportAddress" class="mt-1" />
-                    @enderror
-
-                </div>
             </div>
         </div>
     @else
-        <section wire:key="flight-plan-brief-results" class="flex flex-col gap-6">
+        <x-flight-release.upload-progress :compact="true" />
+    @endif
+
+    @error('flightRelease')
+        <div role="alert" @class([
+            'mx-auto mt-2 max-w-2xl text-center' => ! $isResultsView,
+            'mb-4 rounded-lg border border-red-200 bg-red-50 p-3 dark:border-red-900/60 dark:bg-red-900/20' => $isResultsView,
+        ])>
+            <p class="text-sm font-medium text-red-700 dark:text-red-400">{{ $message }}</p>
+            <x-upload-bug-report :address="$bugReportAddress" class="mt-1" />
+        </div>
+    @enderror
+
+    @if ($isResultsView)
+        <section wire:key="flight-plan-brief-results" x-bind:inert="uploadingRelease" class="flex flex-col gap-6">
             @if ($canSaveToTimeline && ($savedRelease !== null || $savedReleaseMessage !== null || $errors->has('saveToTimeline')))
                 <div data-saved-release-status class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#1B365D]/15 bg-[#F8F9FA] px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-800/60" aria-live="polite">
                     <div class="min-w-0">

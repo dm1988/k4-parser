@@ -6,6 +6,7 @@ use App\Livewire\FlightPlanBrief;
 use App\Models\ExtractRequest;
 use App\Models\User;
 use App\Services\FlightPlan\Extractor\ExtractFlightPlanData;
+use App\Services\Infrastructure\FlightPlanResultStore;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -91,8 +92,6 @@ class UploadTest extends FlightPlanBriefTestCase
             ->assertHasErrors('flightRelease')
             ->assertSet('flightPlanKey', $firstKey);
 
-        $component->call('extractAnotherFlightPlan')->assertSet('flightPlanKey', null);
-
         $secondUpload = $this->post($url, ['files' => [
             UploadedFile::fake()->create('release.pdf', 120, 'application/pdf'),
         ]], ['Accept' => 'application/json'])->assertOk();
@@ -103,6 +102,7 @@ class UploadTest extends FlightPlanBriefTestCase
             ->assertSet('flightRelease', null);
 
         $this->assertNotSame($firstKey, $component->get('flightPlanKey'));
+        $this->assertNull(app(FlightPlanResultStore::class)->get($user, $firstKey));
         $this->assertDatabaseCount('extract_requests', 2);
         Storage::disk('user_flight_releases')->assertDirectoryEmpty('/');
     }
@@ -147,7 +147,7 @@ class UploadTest extends FlightPlanBriefTestCase
             ->assertSet('extractionJustCompleted', false)
             ->assertSeeText('Flight Plan Brief')
             ->assertDontSeeHtml('wire:click="clearResults"')
-            ->assertDontSeeHtml('wire:click="extractAnotherFlightPlan"')
+            ->assertDontSeeHtml('data-replace-flight-release')
             ->assertSeeHtml('wire:key="flight-plan-brief-upload"')
             ->assertSeeHtml('wire:target="flightRelease"')
             ->assertDontSeeHtml('wire:submit="extractFlightPlan"')
@@ -163,8 +163,8 @@ class UploadTest extends FlightPlanBriefTestCase
             ->assertSeeHtml('min-h-48')
             ->assertSeeText('Uploading flight plan…')
             ->assertSeeHtml('x-on:livewire-upload-progress="uploadProgress = $event.detail.progress"')
-            ->assertSeeHtml('x-on:livewire-upload-error="uploadProgress = 0"')
-            ->assertSeeHtml('x-on:livewire-upload-cancel="uploadProgress = 0"')
+            ->assertSeeHtml('x-on:livewire-upload-error="uploadProgress = 0; uploadingRelease = false"')
+            ->assertSeeHtml('x-on:livewire-upload-cancel="uploadProgress = 0; uploadingRelease = false"')
             ->assertSeeHtml('wire:stream.replace="flight-plan-upload-status"')
             ->assertSeeHtml('wire:stream.replace="flight-plan-progress"')
             ->assertSeeHtml('aria-label="Flight plan upload progress"')

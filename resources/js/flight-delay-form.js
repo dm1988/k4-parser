@@ -19,6 +19,7 @@ export function createFlightDelayForm({ documentObject = document, windowObject 
 
         init() {
             this.clickListener = (event) => this.guardClick(event);
+            this.uploadListener = (event) => this.guardUpload(event);
             this.navigateListener = (event) => this.guardNavigation(event);
             this.unloadListener = (event) => {
                 if (this.dirty) {
@@ -27,12 +28,14 @@ export function createFlightDelayForm({ documentObject = document, windowObject 
                 }
             };
             documentObject.addEventListener('click', this.clickListener, true);
+            documentObject.addEventListener('change', this.uploadListener, true);
             documentObject.addEventListener('livewire:navigate', this.navigateListener);
             windowObject.addEventListener('beforeunload', this.unloadListener);
         },
 
         destroy() {
             documentObject.removeEventListener('click', this.clickListener, true);
+            documentObject.removeEventListener('change', this.uploadListener, true);
             documentObject.removeEventListener('livewire:navigate', this.navigateListener);
             windowObject.removeEventListener('beforeunload', this.unloadListener);
         },
@@ -99,7 +102,7 @@ export function createFlightDelayForm({ documentObject = document, windowObject 
             }
             const action = target.getAttribute('wire:click') ?? '';
             const leavesForm = target.matches('a[href]') && target.target !== '_blank'
-                || /^(selectTask\(|clearResults\b|extractAnotherFlightPlan\b)/.test(action);
+                || /^(selectTask\(|clearResults\b)/.test(action);
             if (!leavesForm || !this.dirty) {
                 return;
             }
@@ -108,6 +111,32 @@ export function createFlightDelayForm({ documentObject = document, windowObject 
             if (await this.flush()) {
                 this.allowedClick = target;
                 target.click();
+            }
+        },
+
+        async guardUpload(event) {
+            const input = event.target;
+            if (!input?.matches?.('input[data-replace-flight-release]') || !input.files?.length || !this.dirty) {
+                return;
+            }
+
+            event.stopImmediatePropagation();
+            input.disabled = true;
+            const saved = await this.flush();
+            input.disabled = false;
+
+            if (!input.isConnected) {
+                return;
+            }
+
+            if (saved && !this.dirty) {
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                return;
+            }
+
+            input.value = '';
+            if (saved) {
+                this.clientError = 'Save the latest delay edits, then choose the PDF again.';
             }
         },
 

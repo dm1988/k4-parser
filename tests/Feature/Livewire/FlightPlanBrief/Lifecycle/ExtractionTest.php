@@ -66,7 +66,7 @@ class ExtractionTest extends FlightPlanBriefTestCase
             ->assertSeeHtml('wire:key="flight-plan-brief-results"')
             ->assertSeeHtml('id="release-summary"')
             ->assertDontSeeText('Flight release PDF')
-            ->assertSeeText('Extract another flight plan')
+            ->assertSeeText('Upload new release')
             ->assertSeeHtml('aria-label="Release summary"')
             ->assertSeeHtml('overflow-hidden rounded-xl border border-[#1B365D]/10 bg-[#F8F9FA] shadow-sm dark:border-slate-700 dark:bg-slate-800')
             ->assertSeeHtml('gap-4 p-4 transition-all duration-300 sm:p-5 lg:flex-row lg:items-center lg:justify-between lg:gap-8')
@@ -158,7 +158,7 @@ class ExtractionTest extends FlightPlanBriefTestCase
         $this->assertTrue($component->viewData('isResultsView'));
 
         $component
-            ->call('extractAnotherFlightPlan')
+            ->call('clearResults')
             ->assertSet('flightRelease', null)
             ->assertSet('flightPlanKey', null)
             ->assertSet('extractionJustCompleted', false)

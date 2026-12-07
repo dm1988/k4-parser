@@ -8,7 +8,6 @@ use App\Models\User;
 use Illuminate\Support\Facades\Config;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Livewire\FlightPlanBrief\FlightPlanBriefTestCase;
 
 class AccessTest extends FlightPlanBriefTestCase
@@ -66,27 +65,26 @@ class AccessTest extends FlightPlanBriefTestCase
 
         Livewire::actingAs(User::factory()->create())
             ->test(FlightPlanBrief::class)
-            ->call('extractAnotherFlightPlan')
+            ->call('extractFlightPlan')
             ->assertForbidden();
     }
 
-    #[DataProvider('resetActions')]
-    public function test_reset_actions_enforce_authentication_verification_feature_and_gate_access(string $action): void
+    public function test_clearing_results_enforces_authentication_verification_feature_and_gate_access(): void
     {
         Livewire::test(FlightPlanBrief::class)
-            ->call($action)
+            ->call('clearResults')
             ->assertUnauthorized();
 
         Livewire::actingAs(User::factory()->unverified()->create())
             ->test(FlightPlanBrief::class)
-            ->call($action)
+            ->call('clearResults')
             ->assertForbidden();
 
         Config::set('features.flight_release.enabled', false);
 
         Livewire::actingAs(User::factory()->admin()->create())
             ->test(FlightPlanBrief::class)
-            ->call($action)
+            ->call('clearResults')
             ->assertNotFound();
 
         Config::set('features.flight_release.enabled', true);
@@ -94,16 +92,7 @@ class AccessTest extends FlightPlanBriefTestCase
 
         Livewire::actingAs(User::factory()->create())
             ->test(FlightPlanBrief::class)
-            ->call($action)
+            ->call('clearResults')
             ->assertForbidden();
-    }
-
-    /** @return array<string, array{string}> */
-    public static function resetActions(): array
-    {
-        return [
-            'extract another' => ['extractAnotherFlightPlan'],
-            'clear results' => ['clearResults'],
-        ];
     }
 }

@@ -181,7 +181,7 @@ class FlightPlanTaskRouteTest extends TestCase
                 'task' => 'overview',
                 'usesTaskRoutes' => true,
             ])
-            ->call('extractAnotherFlightPlan')
+            ->call('clearResults')
             ->assertSet('flightPlanKey', null)
             ->assertRedirect(route('flight-release.index'));
 

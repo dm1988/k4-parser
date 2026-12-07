@@ -55,6 +55,51 @@ function eventFor(target = null) {
     };
 }
 
+function replacementUpload() {
+    const input = {
+        files: [{}],
+        value: 'release.pdf',
+        disabled: false,
+        isConnected: true,
+        dispatched: [],
+        matches: (selector) => selector === 'input[data-replace-flight-release]',
+        dispatchEvent(event) { this.dispatched.push(event.type); },
+    };
+    return { ...eventFor(), target: input };
+}
+
+test('a replacement PDF waits for unsaved delay edits before the file change proceeds', async () => {
+    const { form } = setup();
+    const request = deferred();
+    const savePending = form.$wire.savePending.bind(form.$wire);
+    form.$wire.savePending = async () => { await request.promise; return savePending(); };
+    const event = replacementUpload();
+
+    const pending = form.guardUpload(event);
+    assert.equal(event.stopped, true);
+    assert.equal(event.target.disabled, true);
+    assert.deepEqual(event.target.dispatched, []);
+    request.resolve();
+    await pending;
+
+    assert.equal(event.target.disabled, false);
+    assert.deepEqual(event.target.dispatched, ['change']);
+    assert.equal(form.$wire.savedInputs.notes, 'Latest unsent note');
+});
+
+test('a failed delay save leaves the edits in place and lets the pilot pick the PDF again', async () => {
+    const { form, fields } = setup();
+    form.$wire.savePending = async () => false;
+    const event = replacementUpload();
+
+    await form.guardUpload(event);
+
+    assert.deepEqual(event.target.dispatched, []);
+    assert.equal(event.target.value, '');
+    assert.equal(event.target.disabled, false);
+    assert.equal(fields[0].value, 'Latest unsent note');
+});
+
 test('task navigation waits for the latest DOM input to be saved before continuing', async () => {
     const { form } = setup();
     const request = deferred();
