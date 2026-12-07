@@ -252,6 +252,7 @@ class LogbookEntryEditor extends Component
         $changes = [];
 
         foreach (LogbookEntryFields::fromRevision($entry->currentRevision) as $field => $before) {
+            /** @var mixed $after Livewire can receive unvalidated values from the browser. */
             $after = $this->form[$field] ?? '';
             if (is_string($after) && ($after = trim($after)) !== $before) {
                 $changes[$field] = ['before' => $before, 'after' => $after];

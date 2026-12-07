@@ -198,7 +198,7 @@ The focused Pay Audit suites passed 32 tests with 205 assertions. After integrat
 
 Confirmed amendments show the edited fields and accept an optional private note. Revision history, totals, and exports still follow the confirmed revision. **Use calculated times** fills blank durations from actual clock times, and **More details** holds the less-used logging fields.
 
-Validation passed for 20 focused Logbook tests with 189 assertions. Commit message `feat: simplify logbook entry and amendments`.
+Validation passed for 20 focused Logbook tests with 189 assertions. Pint and the targeted Larastan recheck passed. Commit message `feat: simplify logbook entry and amendments`.
 
 ## Completed: Reuse LogTen import settings
 
