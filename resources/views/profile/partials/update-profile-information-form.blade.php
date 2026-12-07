@@ -108,7 +108,7 @@
                 <div>
                     <input type="hidden" name="crew_pay_settings[check_airman]" value="0">
                     <label for="crew_pay_check_airman" class="flex min-h-11 items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-                        <input id="crew_pay_check_airman" name="crew_pay_settings[check_airman]" type="checkbox" value="1" @checked(old('crew_pay_settings.check_airman', $user->crew_pay_settings['check_airman'] ?? false)) aria-describedby="check-airman-help" class="rounded border-gray-300 text-[#1B365D] focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-900">
+                        <input id="crew_pay_check_airman" name="crew_pay_settings[check_airman]" type="checkbox" value="1" @checked(old('crew_pay_settings.check_airman', $user->crew_pay_settings['check_airman'] ?? false)) aria-describedby="check-airman-help" class="rounded border-gray-300 text-[#1B365D] checked:bg-current focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-900">
                         {{ __('Check Airman override') }}
                     </label>
                     <p id="check-airman-help" class="mt-2 text-sm text-gray-600 dark:text-gray-400">{{ __('Apply the contractual minimum $15/h override to all flown/credited hours and guarantees in Estimated pay. This account-wide setting does not establish qualification for another seat or support a higher negotiated override.') }}</p>
