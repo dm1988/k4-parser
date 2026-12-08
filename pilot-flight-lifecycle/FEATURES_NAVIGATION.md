@@ -15,7 +15,7 @@ The signed-in Crew Compass header gives each available pilot workspace a direct 
 ## Navigation behavior
 
 - Show available destinations in one row, inline with the header on desktop and directly below the brand and utilities at narrower widths. Use **Brief** as the compact label for Flight Brief.
-- Keep **Search flights** in the header. Its permission follows the pilot schedule. Use the pilot's name and a chevron to open the menu for theme, profile, bid settings, Admin Panel, support, and sign-out.
+- Keep the **Search flights** field in the header. Its permission follows the pilot schedule. Use the pilot's name and a chevron to open the menu for theme, profile, bid settings, Admin Panel, support, and sign-out.
 - Mark the destination from the named route. Saved releases belong to Flight Brief, the flight time report and saved delay details belong to Reports, and entries and imports belong to Logbook. Reports shows a Flight time and Delay history tab row when both are available. The compact and desktop layouts use the same links and permission checks.
 - Keep in-context handoffs. **Open brief** on a schedule leg opens the brief. **Log flight** from a release or schedule leg opens the matching Logbook entry. A report or audit finding links to the record that supports it. [Current navigation](../resources/views/layouts/navigation.blade.php), [Current routes](../routes/web.php)
 

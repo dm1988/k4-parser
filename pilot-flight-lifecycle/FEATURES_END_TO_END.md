@@ -1,10 +1,10 @@
 # Pilot flight timeline implementation plan
 
-This plan covers the proposed Laravel refactor on `feature/pilot-flight-lifecycle`. Laravel Boost verified PHP 8.4, Laravel 13.34, Livewire 4.4, and the local SQLite schema on 2026-12-03. The local `flight_events` and `flight_delays` tables were empty, and `flight_plan_results` held one row. Inventory deployed environments and verify compatibility with MySQL before a production backfill. [Pilot workflow and current storage](FEATURE_BRIDGE.md), [Logbook and LogTen Pro import](FEATURE_LOGBOOK.md)
+This plan covers the Laravel refactor on the `pilot-flight-lifecycle` branch. Laravel Boost verified PHP 8.4, Laravel 13.34, Livewire 4.4, and the local SQLite schema on 2026-12-03. The local `flight_events` and `flight_delays` tables were empty, and `flight_plan_results` held one row. Inventory deployed environments and verify compatibility with MySQL before a production backfill. [Pilot workflow and current storage](FEATURE_BRIDGE.md), [Logbook and LogTen Pro import](FEATURE_LOGBOOK.md)
 
 ## Storage and ownership
 
-Use Eloquent models for the personal timeline and retain existing bid, fleet, and brief models for their current responsibilities during rollout. The names below describe the target schema. Introduce each table when its workflow is implemented.
+Use Eloquent models for the personal timeline and retain existing bid, fleet, and brief models for their current responsibilities during rollout. Each table below was introduced with its workflow and is now implemented; the phase outcomes in [FEATURES_IMPLEMENTATION.md](FEATURES_IMPLEMENTATION.md) record what was built and what remains.
 
 | Model and table | Responsibility and relationships |
 | --- | --- |

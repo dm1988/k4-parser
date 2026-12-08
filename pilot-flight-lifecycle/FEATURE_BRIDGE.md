@@ -1,6 +1,6 @@
 # Pilot flight lifecycle
 
-A pilot can bring a bid line into a personal timeline, reconcile it with a published roster, attach a flight release, and confirm what they flew. Each step supplies different facts about the same flight. The proposed branch is `feature/pilot-flight-lifecycle`. [Pilot navigation](FEATURES_NAVIGATION.md), [Implementation plan](FEATURES_END_TO_END.md), [Logbook and LogTen Pro import](FEATURE_LOGBOOK.md)
+A pilot can bring a bid line into a personal timeline, reconcile it with a published roster, attach a flight release, and confirm what they flew. Each step supplies different facts about the same flight. The work is on the `pilot-flight-lifecycle` branch. [Pilot navigation](FEATURES_NAVIGATION.md), [Implementation plan](FEATURES_END_TO_END.md), [Logbook and LogTen Pro import](FEATURE_LOGBOOK.md)
 
 ## What pilots see
 
@@ -15,6 +15,8 @@ A pilot can bring a bid line into a personal timeline, reconcile it with a publi
 Schedule authority, operational release, and logbook confirmation can coexist. A pilot can import a roster without an award, save a release before a schedule exists, or log a flight without a release. An omission from a screenshot or a passed arrival time provides no evidence that a flight was cancelled or flown.
 
 ## What the app stores today
+
+This section records the storage before the lifecycle work began (reviewed 2026-12-03) and remains the baseline the refactor started from. The schedule, saved release, and logbook models it calls new are now implemented; see the phase outcomes in [FEATURES_IMPLEMENTATION.md](FEATURES_IMPLEMENTATION.md).
 
 | Workflow | Storage and behavior | Consequence for the refactor |
 | --- | --- | --- |

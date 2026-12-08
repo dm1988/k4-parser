@@ -1,13 +1,13 @@
 # Pilot flight lifecycle implementation
 
-Develop on `feature/pilot-flight-lifecycle` in three phases. **Plan** makes the schedule persistent. **Fly** connects release and logbook records to that schedule. **Review** uses the confirmed records for reporting and audits, then completes the cutover. Each phase has a release checkpoint and can be enabled for a cohort once its checks pass. [Lifecycle and current storage](FEATURE_BRIDGE.md), [Data model and reconciliation](FEATURES_END_TO_END.md), [UI and UX plan](FEATURES_UI_UX.md), [Current navigation](FEATURES_NAVIGATION.md)
+Develop on `pilot-flight-lifecycle` in three phases. **Plan** makes the schedule persistent. **Fly** connects release and logbook records to that schedule. **Review** uses the confirmed records for reporting and audits, then completes the cutover. Each phase has a release checkpoint and can be enabled for a cohort once its checks pass. [Lifecycle and current storage](FEATURE_BRIDGE.md), [Data model and reconciliation](FEATURES_END_TO_END.md), [UI and UX plan](FEATURES_UI_UX.md), [Current navigation](FEATURES_NAVIGATION.md)
 
 ## Phase 1. Plan
 
 Pilots can bring a bid line, verified award, or roster into a persistent schedule, find a flight, and download the schedule.
 
 1. [x] Group the existing tools under **Plan**, **Fly**, and **Review**. Map Bidding and Schedule to their current entry points, Dispatch to Flight Plan Brief, and Reports to saved delay history. Apply current permissions to navigation and direct access.
-   - Outcome: Desktop and mobile navigation show only the sections a pilot can use, each opening its default destination, with a secondary row for the current section. Admin Panel moved to the account menu. Search flights appears for the enabled cohort.
+   - Outcome: Desktop and mobile navigation show only the sections a pilot can use, each opening its default destination, with a secondary row for the current section. Admin Panel moved to the account menu. Search flights appears for the enabled cohort. (Later replaced by direct destinations in the header; see [Pilot navigation](FEATURES_NAVIGATION.md).)
 2. [x] Add the owner-scoped leg, trip, activity, import, and observation models. Give each leg a stable public identifier. Reuse the existing bid and roster parsers. Let pilots explicitly accept a line or verified award, or start directly with a roster. Preserve the source baseline and reconcile against the unfiltered roster evidence. Present ambiguous matches for review.
    - Outcome: Pilots add a line from My bid list, save a verified award, or save an extraction. The import review previews new, changed, unchanged, ambiguous, and removable assignments before anything is written. Roster evidence includes events hidden by the extractor's filters. Imports and evidence are owner-scoped, and each leg keeps a ULID and its baseline observation. Ambiguous matches stay pending in Needs review. Removals apply only to assignments the pilot selects, from a selected line, a verified award, or a roster declared complete with no failed files.
 3. [x] Put the persistent timeline behind the Schedule destination for the enabled cohort. Generate private ICS downloads through the existing calendar services, with event IDs that survive schedule corrections. Enable **Search flights** for saved schedule records using flight number, departure and destination airports, aircraft registration when recorded, and dates. [Navigation](FEATURES_NAVIGATION.md), [Timeline and calendar design](FEATURES_END_TO_END.md), [Global search](FEATURE_GLOBAL_SEARCH.md)
@@ -35,7 +35,8 @@ Delivered on the `pilot-flight-lifecycle` branch, not `feature/pilot-flight-life
 - [ ] Exercise replay and concurrency on MySQL. Simultaneous submission is covered on SQLite through the unique-constraint path.
 - [ ] Check MySQL query plans for the search and timeline indexes.
 - [ ] Check the navigation, import review, agenda, and search screens in a browser on desktop and mobile, in light and dark themes, with the keyboard.
-- [ ] Not built yet: quick-search suggestions from the Search flights button, links from duty activities to their legs, and a reference from each import to its extract request. A partial roster upload can file one trip under more than one trip reference.
+- [x] Quick-search suggestions: the header search field lists matches while typing and opens the full results with Advanced search (`34b9052`).
+- [ ] Not built yet: links from duty activities to their legs, and a reference from each import to its extract request. A partial roster upload can file one trip under more than one trip reference.
 
 ## Phase 2. Fly
 

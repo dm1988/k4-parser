@@ -1,6 +1,6 @@
 # Pilot pay audit
 
-Status: specification, not implemented. Owner decisions recorded December 4, 2026. Target integration branch: `pilot-flight-lifecycle`. Source review: `c3c9feafbf71364560407de689537eca17156138`.
+Status: checkpoints 1 and 2 are built and checkpoint 3 is in progress on `pilot-flight-lifecycle`; progress is recorded in the root [TODO.md](../TODO.md) and [FEATURES_IMPLEMENTATION.md](FEATURES_IMPLEMENTATION.md#phase-3-review). Owner decisions recorded December 4, 2026. Target integration branch: `pilot-flight-lifecycle`. Source review: `c3c9feafbf71364560407de689537eca17156138`.
 
 This feature generates a pay table from the pilot's confirmed logbook and supporting assignment evidence. The pilot opens Rainmaker separately and compares the tables manually. Put it under **Review → Audits → Pay**. Preserve recognizable Rainmaker codes, daily rows, and summary groups. Use the app's existing visual language and accessible controls.
 
@@ -19,7 +19,7 @@ Read together:
 | Rainmaker comparison | Manual visual comparison against the separately opened Rainmaker report. Build a similar generated table; no clipboard, PDF, HTML or portal import. |
 | First release | Daily credits, guarantees, premiums, per diem, bank reconciliation, and gross pay. Partial comparisons remain useful when some evidence is missing. |
 | Later release | Biweekly allocation, payroll advances and settlement, payslip reconciliation, tax withholding, deductions, and net take-home estimates. Preserve the data boundaries needed for those additions. |
-| Delivery of this change | Documentation only. No application code, migrations, production actions, or payroll edits. Pay amounts and flight examples are synthetic; explicitly identified calendar dates are transcribed from the supplied company PDF. |
+| Specification change | The original specification was documentation only, with no application code, migrations, production actions, or payroll edits. Pay amounts and flight examples are synthetic; explicitly identified calendar dates are transcribed from the supplied company PDF. |
 
 The owner explicitly removed copy/paste import from scope after review. Do not build Rainmaker ingestion, reported-value entry, automatic differences, automatic login/scraping, browser extensions, PDF/OCR import, or query submission. The feature works without Rainmaker credentials or a live connection. The inspected page offered Print; no ordinary report-export workflow was verified. Hidden or inactive form text is not evidence of a working export.
 
@@ -43,7 +43,7 @@ Do not use Rainmaker totals to drive the generated calculation. The inspected re
 
 ## Branch integration
 
-The branch now implements logbook revisions; some older lifecycle design documents still describe them as proposed. Inspect the target revision and live schema before implementation.
+The branch implements logbook revisions. Inspect the target revision and live schema before implementation.
 
 | Existing code | Reuse and limitation |
 | --- | --- |
@@ -96,7 +96,7 @@ The local UI was inspected read-only on December 4, 2026: Logbook links to a Fli
 
 ## Records and reproducibility
 
-These are proposed records, not existing tables. Use the project's Eloquent/action conventions; inspect schema and naming before adding them. Keep the first implementation focused rather than building a generic payroll platform.
+These were the proposed records. Checkpoint 1 implemented them as `PayAuditRun`, `PayAuditInput`, `PayCalendar`, `PayCalendarDocument`, `CompensationPeriod`, and `CompensationPeriodRevision`; the audit itself is generated, not stored as a separate record. Inspect schema and naming before adding more. Keep the first implementation focused rather than building a generic payroll platform.
 
 | Proposed record | Minimum responsibility |
 | --- | --- |

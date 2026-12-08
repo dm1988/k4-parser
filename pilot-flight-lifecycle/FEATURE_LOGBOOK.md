@@ -1,6 +1,6 @@
 # Pilot logbook
 
-The logbook is the pilot’s record of what they flew. A pilot can confirm a flight from the timeline, enter an independent flight, or bring in historical entries from LogTen Pro. The same logbook also preserves simulator and other supported non-flight entries, with separate totals. The proposed implementation branch is `feature/pilot-flight-lifecycle`. [Pilot workflow](FEATURE_BRIDGE.md), [Implementation plan](FEATURES_END_TO_END.md)
+The logbook is the pilot’s record of what they flew. A pilot can confirm a flight from the timeline, enter an independent flight, or bring in historical entries from LogTen Pro. The same logbook also preserves simulator and other supported non-flight entries, with separate totals. It is implemented on the `pilot-flight-lifecycle` branch. [Pilot workflow](FEATURE_BRIDGE.md), [Implementation plan](FEATURES_END_TO_END.md)
 
 ## Pilot workflow
 
@@ -14,7 +14,7 @@ Pilots open entries and imports from **Logbook**. Period reports and audits can 
 
 ## Data model
 
-| Record | Proposed responsibility |
+| Record | Responsibility |
 | --- | --- |
 | `LogbookEntry` | Belongs to the pilot with an optional same-owner `PilotFlightLeg` link. One current entry per linked leg. Independent entries retain their own ID and can exist without schedule or release data. Store an entry kind, a date for reporting, and the current confirmed revision reference. Distinguish operating flights, simulator sessions, positioning/deadhead, and supported non-flying activity. Unknown kinds stay in review. |
 | `LogbookEntryRevision` | A confirmed snapshot with author, confirmation time, source, previous revision, and amendment reason when applicable. Includes actual identity and endpoints, observed aircraft, OOOI, reported total and air time, logging categories, counts, and remarks. Retain the source flight date and time basis. Keep draft edits outside the immutable confirmation snapshots. |

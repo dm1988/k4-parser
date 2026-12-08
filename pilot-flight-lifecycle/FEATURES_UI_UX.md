@@ -17,7 +17,7 @@ Build with the existing Blade, Livewire, Alpine, and Tailwind patterns. Pass pre
 
 ### Navigation
 
-Show **Schedule**, **Flight Brief**, **Logbook**, **Bids**, and **Delay Reports** directly in the signed-in header when accessible. On narrower screens, move the destination links into a compact row beneath the brand, Search, and the user's name. The name and chevron open the menu. Keep Search reachable from the header with an accessible name when only the icon fits. Use the named route to mark the active link on bookmarks and drill-downs. [Navigation layout](../resources/views/layouts/navigation.blade.php), [Destination rules](FEATURES_NAVIGATION.md#navigation-behavior)
+Show **Schedule**, **Flight Brief**, **Logbook**, **Bids**, and **Reports** directly in the signed-in header when accessible. On narrower screens, move the destination links into a compact row beneath the brand, Search, and the user's name. The name and chevron open the menu. Keep the Search flights field in the header; on narrow screens its icon opens the field below the header. Use the named route to mark the active link on bookmarks and drill-downs. [Navigation layout](../resources/views/layouts/navigation.blade.php), [Destination rules](FEATURES_NAVIGATION.md#navigation-behavior)
 
 ### Bidding to schedule
 
@@ -39,7 +39,7 @@ Keep the bid cards and award view as the starting points. Offer **Add to schedul
 
 ### Search flights
 
-Keep the header search compact. Show a short list for a flight number, airport code, or tail, with **See all results** for refinement. On the full page, use labeled Flight number, Departure, Destination, Tail number, and Date filters in a wrapping toolbar on desktop and a disclosure on mobile. Show active filters outside the disclosure and keep **Clear filters** visible when any are active.
+Keep the header search field compact. One term searches a flight number, airport code, tail, or date, and typing shows a short list of matches with **See all matches**; Enter opens the full page. On the full page, put the labeled Flight number, Departure, Destination, Tail number, Date, and Source filters in an **Advanced search** disclosure at every width. Show active filters as removable chips outside the disclosure, with **Clear all** when more than one is active.
 
 Use compact result rows like Delay history. Lead with the matched flight number and route, then show the date basis, tail when known, and the matching source. Open the schedule leg in Phase 1. In later phases, use the same row with links to the matching saved release or Logbook record. Preserve search criteria and return position when a pilot comes back. [Existing history rows](../resources/views/flight-release/delay-history.blade.php), [Search behavior and matching](FEATURE_GLOBAL_SEARCH.md)
 

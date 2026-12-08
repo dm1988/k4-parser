@@ -1,0 +1,125 @@
+# Pilot flight lifecycle: remaining work
+
+Audited 2026-12-07 against every document in this folder, the root [TODO.md](../TODO.md), and the code on `pilot-flight-lifecycle` at `fec8959`. Each item links to the document that requires it. Items marked *(verified open)* were checked in the code during the audit.
+
+This list collects remaining work in one place. Record how each item was finished (behavior, checks, commit) where the existing convention puts it: the phase outcomes in [FEATURES_IMPLEMENTATION.md](FEATURES_IMPLEMENTATION.md) and the task entries in the root [TODO.md](../TODO.md). Then tick the item here. [FEATURE_PAY_AUDIT.md](FEATURE_PAY_AUDIT.md#delivery-checkpoints) asks for no competing backlog, so pay audit details stay in the root TODO and only the open items are listed here.
+
+## 1. Verification debt (blocks a cohort release)
+
+Every phase checkpoint left these open. They apply to all of the work below.
+
+- [ ] **MySQL concurrency.** Exercise schedule import replay and simultaneous submission, release save and link, LogTen apply, and pay audit run and statement saves on MySQL. So far all of these were tested on SQLite only. [Phase 1](FEATURES_IMPLEMENTATION.md#phase-1-plan), [Phase 2](FEATURES_IMPLEMENTATION.md#phase-2-fly), [Pay audit records](FEATURE_PAY_AUDIT.md#records-and-reproducibility)
+- [ ] **Query plans.** Check SQLite and MySQL plans with representative history for the timeline, search, release, logbook, and pay audit indexes before adding owner-first indexes. [Laravel implementation](FEATURES_END_TO_END.md#laravel-implementation), [Search rollout](FEATURE_GLOBAL_SEARCH.md#laravel-implementation-and-rollout)
+- [ ] **Browser review.** Check each screen on desktop and a narrow mobile viewport, in Light, Dark, and System modes, with the keyboard only (focus, Escape, focus return):
+  - navigation, schedule import review, agenda, and calendar downloads
+  - Saved releases, Logbook, the entry editor, and LogTen import review
+  - the header search field (the `lg` breakpoint is tight with five destinations) and the results page with Advanced search
+  - Flight Plan Brief **Upload new release** (root TODO: browser check still open)
+  - the pay audit table, including print and print with all details
+
+  [UI acceptance](FEATURES_UI_UX.md#interaction-and-acceptance)
+- [ ] **Feature flags.** Add `FEATURES_PILOT_SCHEDULE_*`, `FEATURES_PILOT_LOGBOOK_ENABLED`, and `FEATURES_PAY_AUDIT_*` to `.env.example`. They exist in `config/features.php` but not in the example file. *(verified open)*
+- [ ] **Production data.** Back up and inventory each deployed schema, then run the lifecycle and pay audit migrations. The production migration has not been run. [Existing data and rollback](FEATURES_END_TO_END.md#existing-data-and-rollback)
+
+## 2. Plan (Phase 1) follow-ups
+
+- [ ] Link duty activities to their legs. `ScheduleActivity` and `PilotFlightLeg` have no link today. *(verified open)* [Storage and ownership](FEATURES_END_TO_END.md#storage-and-ownership), [Phase 1 outcome](FEATURES_IMPLEMENTATION.md#phase-1-plan)
+- [ ] Record a reference from each schedule import to its extract request. *(verified open)* [Storage and ownership](FEATURES_END_TO_END.md#storage-and-ownership)
+- [ ] Fix partial roster uploads that file one trip under more than one trip reference. [Phase 1 outcome](FEATURES_IMPLEMENTATION.md#phase-1-plan)
+
+## 3. Fly (Phase 2) follow-ups
+
+- [ ] Add a control for the logbook CSV **remarks** option. The export request accepts `remarks`, but the Logbook page offers no way to set it. *(verified open)* [Phase 2 known limits](FEATURES_IMPLEMENTATION.md#phase-2-fly)
+- [ ] Let an unmatched release create a leg of its own, or document why it never should. [Phase 2 known limits](FEATURES_IMPLEMENTATION.md#phase-2-fly)
+- [ ] Decide how release fingerprints survive an `APP_KEY` rotation (re-key, or accept duplicates with a notice). [Phase 2 known limits](FEATURES_IMPLEMENTATION.md#phase-2-fly)
+- [ ] Replace the ambiguous-DST heuristic in LogTen import with a deterministic check. [Phase 2 known limits](FEATURES_IMPLEMENTATION.md#phase-2-fly)
+- [ ] Optional: one shared upload button that identifies the document from its PDF content and asks when uncertain. (Root TODO, "Unified upload".)
+
+## 4. Global search
+
+The header field, quick suggestions, and Advanced search shipped in `34b9052`.
+
+- [ ] Link matching saved delay reports, and later audit findings, from a result. Apply their permissions independently of the flight group. *(verified open)* [Searchable records](FEATURE_GLOBAL_SEARCH.md#searchable-records-and-results), [Rollout step 4](FEATURE_GLOBAL_SEARCH.md#laravel-implementation-and-rollout)
+- [ ] Add the date basis choice: default **Recorded flight date**, plus **UTC departure date** for known instants. Derive a service date from a known station time zone, or label a UTC fallback. Today every source filters on its own UTC date column. *(verified open)* [Date filter](FEATURE_GLOBAL_SEARCH.md#search-experience)
+- [ ] Move grouping and paging into the database before history grows. Search reads up to 500 records per source and groups them in memory. [Phase 2 known limits](FEATURES_IMPLEMENTATION.md#phase-2-fly)
+- [ ] Decide whether the header field should accept unhyphenated all-letter registrations (such as `CGXYZ`). Today a tail must contain a digit or a hyphenated prefix, so plain words are not read as tails. The Advanced tail filter accepts any form.
+- [ ] Acceptance tests still owed: overnight flights at UTC date boundaries, and a confirmed LogTen entry with a date and no departure instant. [Acceptance](FEATURE_GLOBAL_SEARCH.md#acceptance)
+
+## 5. Review: pay audit
+
+Checkpoints 1 and 2 are complete, and checkpoint 3 is the current focus in the root TODO. Contract and rule references are in [PAY_AUDIT_RULES.md](PAY_AUDIT_RULES.md#rule-inventory).
+
+### Checkpoint 3: rules not yet calculated
+
+- [ ] Surface deadhead (§5.H.2).
+- [ ] Taxi and repositioning (§5.K), maintenance and drug/alcohol test pay (§5.O, §5.R), and Check Airman and instructor overrides (§5.Q).
+- [ ] Flying or R-4 combined with non-flight duty on a day off (§5.L.1 with §5.L.2).
+- [ ] Transition attribution (§5.M), carry protection, and excess days (§17.D.7, §17.K).
+- [ ] Late travel home (§17.A.1, §17.A.6) and hostile area (§5.D.4–5). Both need a complete primary review first.
+- [ ] Guarantee adjustments: unavailability proration (§5.C.1), Composite and CQ Training Lines, ADJBPG removals, and line type (still shown as not recorded).
+- [ ] Sick leave bank debits and the §7.C.3 administrative charge. Vacation bank, pay in lieu of vacation (§8.K), and the §8.B availability condition.
+- [ ] Verify the OTPREM, TDOTPREM, TL200OT, CDHRS, ABVMBG, and ABVGUAR mappings, and the unverified codes INSTR, COVTST, DRGTST, PPOTBLK, PPOTPRM, 200OT, and 6.0. [Credit column registry](PAY_AUDIT_RAINMAKER.md#credit-column-registry)
+- [ ] Use an awarded `OFF` from the Lines PDF as the initial day-off baseline. **Blocked:** which package revision governs an award is unknown (`CREW_BIDS.md` S9). [SDFDO findings §1–2](K4_SDFDO_Contract_and_Bid_Process_Findings.md#1-which-package-revision-governs)
+
+### Checkpoint 2 leftovers
+
+- [ ] Local time display, a selected-day detail view on mobile, and print continuation labels. (Root TODO, checkpoint 2 limitations.)
+
+### Checkpoint 4: per diem, banks, gross pay, and exports (not started)
+
+- [ ] Per diem from a complete travel and duty timeline after a full §6 review. Track mileage separately. [Per diem and banks](PAY_AUDIT_RULES.md#per-diem-and-banks)
+- [ ] Bank ledgers: opening, accrual, usage, adjustment, and closing, with reference dates and unallocated changes shown.
+- [ ] Gross bridge with dated rate intervals, exact rational cents, and a declared rounding policy. [Component graph](PAY_AUDIT_RULES.md#build-a-component-graph)
+- [ ] Authenticated CSV, JSON, and print exports from the same view model, with formula escaping. None exist today. *(verified open)*
+- [ ] Per diem payment timing from the payroll calendar ("last pay check in the following month"). December 2026 needs the full January 2027 calendar. [Supplied 2026 payroll calendar](PAY_AUDIT_RULES.md#supplied-2026-payroll-calendar)
+- [ ] Operations: upload and publish the 2026 Payroll Calendar PDF in Filament. The months are seeded; the PDF is not published. (Root TODO, checkpoint 1.)
+
+### Checkpoint 5: cohort release (not started)
+
+- [ ] Focused regression run, plus desktop, mobile, keyboard, light/dark, and print review.
+- [ ] A private, owner-authorized comparison against a live Rainmaker report. Public fixtures stay synthetic.
+- [ ] Enable `FEATURES_PAY_AUDIT_FOR_ALL_USERS` for the cohort. [Delivery checkpoints](FEATURE_PAY_AUDIT.md#delivery-checkpoints)
+
+### Contract questions needing an owner or union interpretation
+
+- [ ] How carry-in, new-line `OFF`, §17.K adjustments, and §5.L valuation interact. [SDFDO findings §3](K4_SDFDO_Contract_and_Bid_Process_Findings.md#3-carry-in-overlapping-new-line-off-extra-calendar-days)
+- [ ] Training on a day off: §5.L.2 and §5.N.5 are currently paid once, provisionally. Confirm. [SDFDO findings §4](K4_SDFDO_Contract_and_Bid_Process_Findings.md#training-on-sdfdo)
+- [ ] Which Monthly Guarantee §5.N.3 means for 16 or more training days, and whether recorded training days can stand in for scheduled ones (§5.N.2).
+- [ ] Whether a Lines package marks company-assigned one-in-sevens, given the tension between §2 and §17.D.8. [SDFDO findings §5](K4_SDFDO_Contract_and_Bid_Process_Findings.md#5-can-the-package-establish-company-assigned-one-in-sevens)
+- [ ] Whether a vacation Day on a day off is paid (§8.C.2).
+- [ ] The CBT §5.N.4.a reading "above MBPG = in addition to Monthly Pay".
+
+## 6. Review: Phase 3 cutover (not started)
+
+- [ ] Compare legacy and new outputs with the enabled cohort: Extract Schedule exports, award calendars, the brief, and delay history. [Phase 3 step 3](FEATURES_IMPLEMENTATION.md#phase-3-review)
+- [ ] Cut the dashboard, navigation, and exports over to the new workflows. `/dashboard` still opens the extractor. Keep existing URLs and add redirects where callers depend on them.
+- [ ] Build the restartable Artisan backfill: dry run first, bounded chunks by stable ID, production idempotency keys, and outcome counts without private data. No such command exists yet. *(verified open)* [Existing data and rollback](FEATURES_END_TO_END.md#existing-data-and-rollback)
+- [ ] Phase 3 release checkpoint:
+  - verify over-block and reroute examples before enabling those calculations
+  - review ownership across account deletion, report access, exports, and search links
+  - exercise rollback
+- [ ] After the rollback window closes, retire legacy storage only once every consumer and retention path has migrated. Inventory `flight_events` producers and consumers separately.
+
+## 7. Deferred by design (not in the first release)
+
+Listed so they are not mistaken for gaps.
+
+- Subscribed calendar feed with a revocable credential. [Calendar and retention](FEATURES_END_TO_END.md#calendar-and-retention)
+- An outbound logbook format for another product (validate it in the receiving product first). [Pilot workflow](FEATURE_LOGBOOK.md#pilot-workflow)
+- Biweekly allocation, settlement, payslip reconciliation, tax, deductions, and take-home estimates. [Later paycheck boundary](PAY_AUDIT_RULES.md#later-paycheck-boundary)
+- Automated night-time and currency results, once their rules and test cases exist. [Phase 3 step 2](FEATURES_IMPLEMENTATION.md#phase-3-review)
+- Rainmaker ingestion, automated differences, and portal access are excluded by owner decision, not deferred. [Confirmed scope](FEATURE_PAY_AUDIT.md#confirmed-scope)
+
+## 8. Documentation corrections
+
+Statements in this folder that no longer matched the code, corrected 2026-12-07:
+
+- [x] `FEATURE_BRIDGE.md`, `FEATURE_LOGBOOK.md`, `FEATURES_END_TO_END.md`, and the opening of `FEATURES_IMPLEMENTATION.md` name the branch `feature/pilot-flight-lifecycle`. The work is on `pilot-flight-lifecycle`.
+- [x] `FEATURE_BRIDGE.md` "What the app stores today" describes storage before the lifecycle work. Mark it as the historical baseline or update it.
+- [x] `FEATURE_LOGBOOK.md` and `FEATURES_END_TO_END.md` call the leg, release, and logbook models "proposed". They are implemented.
+- [x] `FEATURE_PAY_AUDIT.md` says "Status: specification, not implemented" and "Delivery of this change: Documentation only". `PAY_AUDIT_RULES.md` says "Do not write implementation tests for this documentation-only change". Checkpoints 1–3 are built.
+- [x] `FEATURES_UI_UX.md` lists **Delay Reports** in the header (now **Reports**). Its Search section describes a filter toolbar on desktop and a disclosure only on mobile; the page now uses one Advanced search panel at every width, with a header field.
+- [x] `FEATURES_IMPLEMENTATION.md` Phase 1:
+  - step 1's outcome describes a secondary section row, which was replaced by direct destinations
+  - "Not built yet" lists quick-search suggestions, which shipped in `34b9052`
+- [x] `FEATURES_NAVIGATION.md` should say Search is a field in the header rather than a link.

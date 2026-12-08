@@ -147,7 +147,7 @@ Turn these scenarios into focused PHPUnit tests when implementation is requested
 | Save and retention | Same-input repeatability, idempotent save retry, concurrent assertion/run save, stale revision rejection, account deletion and source-link removal with frozen evidence. Exercise SQLite and MySQL behavior. |
 | Exports and UX | Screen/CSV/JSON/print parity, signed/exact units, spreadsheet formula escaping, authorized download, no raw private payloads in logs; desktop/mobile, keyboard, themes and print pagination. |
 
-Do not write implementation tests for this documentation-only change. During implementation follow AGENTS: focused Sail checks, Pint after PHP changes, and Larastan once at the integration checkpoint. Record actual results, not proposed checks as completed.
+Follow AGENTS during implementation: focused Sail checks, Pint after PHP changes, and Larastan once at the integration checkpoint. Record actual results, not proposed checks as completed.
 
 ## Supplied 2026 payroll calendar
 
