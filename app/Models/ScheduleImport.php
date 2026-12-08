@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * One owner-scoped source accepted into the pilot schedule. The owner, source kind, and
  * deterministic source key identify a replay, so an identical retry returns this import.
  */
-#[Fillable(['user_id', 'source_kind', 'source_key', 'bid_package_id', 'bid_award_report_id', 'source_revision', 'label', 'parser_version', 'completeness', 'coverage_starts_on', 'coverage_ends_on', 'failed_source_count', 'summary', 'received_at'])]
+#[Fillable(['user_id', 'source_kind', 'source_key', 'bid_package_id', 'bid_award_report_id', 'extract_request_id', 'source_revision', 'label', 'parser_version', 'completeness', 'coverage_starts_on', 'coverage_ends_on', 'failed_source_count', 'summary', 'received_at'])]
 class ScheduleImport extends Model
 {
     /** @use HasFactory<ScheduleImportFactory> */
@@ -70,6 +70,16 @@ class ScheduleImport extends Model
     public function bidAwardReport(): BelongsTo
     {
         return $this->belongsTo(BidAwardReport::class);
+    }
+
+    /**
+     * The extraction run that read a roster import's documents.
+     *
+     * @return BelongsTo<ExtractRequest, $this>
+     */
+    public function extractRequest(): BelongsTo
+    {
+        return $this->belongsTo(ExtractRequest::class);
     }
 
     /** @return HasMany<ScheduleObservation, $this> */

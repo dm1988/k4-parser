@@ -26,7 +26,7 @@ class RosterScheduleSource
     public const PARSER_VERSION = 'jca-roster-v1';
 
     /**
-     * @param  array{events: list<mixed>, failed_file_count: int, failed_files?: list<array{filename: string, error: string}>, source: string, received_at: string}  $evidence
+     * @param  array{events: list<mixed>, failed_file_count: int, failed_files?: list<array{filename: string, error: string}>, source: string, extract_request_id?: int, received_at: string}  $evidence
      */
     public function fromEvidence(array $evidence, bool $declaredComplete): ScheduleImportSource
     {
@@ -79,6 +79,7 @@ class RosterScheduleSource
             coverageStartsOn: $from?->format('Y-m-d'),
             coverageEndsOn: $until?->subSecond()->format('Y-m-d'),
             failedSourceCount: $evidence['failed_file_count'],
+            extractRequestId: $evidence['extract_request_id'] ?? null,
         );
     }
 

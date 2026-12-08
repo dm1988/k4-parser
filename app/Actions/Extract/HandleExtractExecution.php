@@ -29,7 +29,8 @@ class HandleExtractExecution
      *     result: ExtractedResultData,
      *     parser_type?: ?string,
      *     page_count?: ?int,
-     *     failed_files?: list<array{filename: string, error: string}>
+     *     failed_files?: list<array{filename: string, error: string}>,
+     *     extract_request_id: int
      * }
      */
     public function handle(
@@ -57,7 +58,7 @@ class HandleExtractExecution
                 $payload['page_count'] ?? null,
             );
 
-            return $payload;
+            return [...$payload, 'extract_request_id' => $extractRequest->id];
         } catch (Throwable $throwable) {
             $loggedThrowable = $throwable instanceof ExtractSourceResolutionException && $throwable->getPrevious() instanceof Throwable
                 ? $throwable->getPrevious()

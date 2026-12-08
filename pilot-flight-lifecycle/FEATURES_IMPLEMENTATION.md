@@ -37,7 +37,8 @@ Delivered on the `pilot-flight-lifecycle` branch, not `feature/pilot-flight-life
 - [ ] Check the navigation, import review, agenda, and search screens in a browser on desktop and mobile, in light and dark themes, with the keyboard.
 - [x] Quick-search suggestions: the header search field lists matches while typing and opens the full results with Advanced search (`34b9052`).
 - [x] Links from duty activities to their legs: a leg links to the duty whose report-to-release window contains its departure, recomputed after each import and resolved review, and the agenda links both ways.
-- [ ] Not built yet: a reference from each import to its extract request. A partial roster upload can file one trip under more than one trip reference.
+- [x] A reference from each roster import to the extract request that read its documents. Bid imports keep their bid package and award report references.
+- [ ] Not fixed yet: a partial roster upload can file one trip under more than one trip reference.
 
 ## Phase 2. Fly
 

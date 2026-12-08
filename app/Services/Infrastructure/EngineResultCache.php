@@ -52,7 +52,7 @@ class EngineResultCache
      * Keep the unfiltered observations of an extraction for an explicit save to the pilot
      * schedule. The evidence expires with the preview and is readable only by its owner.
      *
-     * @param  array{events: list<mixed>, failed_file_count: int, failed_files?: list<array{filename: string, error: string}>, source: string}  $evidence
+     * @param  array{events: list<mixed>, failed_file_count: int, failed_files?: list<array{filename: string, error: string}>, source: string, extract_request_id?: int}  $evidence
      */
     public function putEvidence(string $parseKey, array $evidence): void
     {
@@ -63,7 +63,7 @@ class EngineResultCache
     }
 
     /**
-     * @return array{events: list<mixed>, failed_file_count: int, failed_files?: list<array{filename: string, error: string}>, source: string, received_at: string}|null
+     * @return array{events: list<mixed>, failed_file_count: int, failed_files?: list<array{filename: string, error: string}>, source: string, extract_request_id?: int, received_at: string}|null
      */
     public function evidence(string $parseKey): ?array
     {

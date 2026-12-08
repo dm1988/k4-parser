@@ -201,6 +201,7 @@ class PilotScheduleWorkflowTest extends TestCase
             ->call('apply')->assertHasNoErrors()
             ->assertRedirect(route('schedule.index', ['month' => '2026-12']));
         $this->assertSame('255', $user->pilotFlightLegs()->sole()->flight_number);
+        $this->assertTrue($user->scheduleImports()->sole()->extractRequest->is($user->extractRequests()->sole()));
     }
 
     public function test_schedule_stages_screenshots_across_picks_and_keeps_file_failures_in_review(): void

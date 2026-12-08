@@ -18,13 +18,14 @@ Every phase checkpoint left these open. They apply to all of the work below.
   - the pay audit table, including print and print with all details
 
   [UI acceptance](FEATURES_UI_UX.md#interaction-and-acceptance)
+- [ ] **Flight plan OCR test.** `FlightPlanUploadTest::test_the_supplied_release_with_a_page_break_in_the_flight_plan_finishes_processing` fails with "An image-only page in the uploaded PDF could not be read by OCR." It fails on `a4a0e80` without later changes, so the cause predates the lifecycle follow-ups. The test runs real OCR on the private fixture `storage/app/private/flight_releases/CKS020426RKSI.pdf` and skips where that file is absent. Check the container's OCR setup before changing the test. In the same file, `test_page_labels_are_removed_before_extracting_and_saving_flight_plan_fields` failed once in a long run because `livewire-tmp` was missing, then passed alone. *(verified open)*
 - [ ] **Feature flags.** Add `FEATURES_PILOT_SCHEDULE_*`, `FEATURES_PILOT_LOGBOOK_ENABLED`, and `FEATURES_PAY_AUDIT_*` to `.env.example`. They exist in `config/features.php` but not in the example file. *(verified open)*
 - [ ] **Production data.** Back up and inventory each deployed schema, then run the lifecycle and pay audit migrations. The production migration has not been run. [Existing data and rollback](FEATURES_END_TO_END.md#existing-data-and-rollback)
 
 ## 2. Plan (Phase 1) follow-ups
 
 - [x] Link duty activities to their legs. A leg links to the owner's flight or general duty whose report-to-release window contains its departure. Cancelled records, other trips, and ambiguous matches stay unlinked. Links are recomputed after each import and resolved review. The agenda links each duty to its flights and each flight to its duty. Legs saved before this change link on their next import. [Storage and ownership](FEATURES_END_TO_END.md#storage-and-ownership), [Phase 1 outcome](FEATURES_IMPLEMENTATION.md#phase-1-plan)
-- [ ] Record a reference from each schedule import to its extract request. *(verified open)* [Storage and ownership](FEATURES_END_TO_END.md#storage-and-ownership)
+- [x] Record a reference from each schedule import to its extract request. A roster import saves the extraction run that read its documents. The run's ID travels with the owner-bound cached evidence, so it never comes from the browser. Deleting the run clears the reference and keeps the import. Imports saved before this change, and previews cached before it, have no reference. [Storage and ownership](FEATURES_END_TO_END.md#storage-and-ownership)
 - [ ] Fix partial roster uploads that file one trip under more than one trip reference. [Phase 1 outcome](FEATURES_IMPLEMENTATION.md#phase-1-plan)
 
 ## 3. Fly (Phase 2) follow-ups

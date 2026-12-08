@@ -77,6 +77,7 @@ class ApplyScheduleImport
             'source_key' => $source->sourceKey,
             'bid_package_id' => $source->bidPackageId,
             'bid_award_report_id' => $source->bidAwardReportId,
+            'extract_request_id' => $source->extractRequestId,
             'source_revision' => $source->sourceRevision,
             'label' => $source->label,
             'parser_version' => $source->parserVersion,

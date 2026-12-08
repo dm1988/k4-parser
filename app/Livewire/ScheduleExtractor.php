@@ -144,6 +144,7 @@ class ScheduleExtractor extends Component
             'failed_file_count' => count($this->failedFiles),
             'failed_files' => $this->failedFiles,
             'source' => $sourceType === 'pasted_text' ? 'text' : $sourceType,
+            'extract_request_id' => $payload['extract_request_id'],
         ]);
         $this->reset('files');
         $this->resetValidation();

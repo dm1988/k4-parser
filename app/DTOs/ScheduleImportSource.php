@@ -32,5 +32,6 @@ final readonly class ScheduleImportSource
         public ?int $bidPackageId = null,
         public ?int $bidAwardReportId = null,
         public ?string $sourceRevision = null,
+        public ?int $extractRequestId = null,
     ) {}
 }
