@@ -18,6 +18,7 @@ use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
 use App\Models\ScheduleImport;
 use App\Models\ScheduleObservation;
+use App\Models\ScheduleTrip;
 use App\Models\User;
 use App\Services\Clients\AirportLookupClient;
 use App\Services\Infrastructure\EngineResultCache;
@@ -294,6 +295,38 @@ class PilotScheduleWorkflowTest extends TestCase
         $this->assertSame(2, $user->pilotFlightLegs()->active()->count());
     }
 
+    public function test_a_partial_roster_files_its_legs_under_the_trip_the_award_already_filed(): void
+    {
+        $user = $this->pilot();
+        $package = $this->packageWithTrip();
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['package' => (string) $package->id, 'line' => 'F1'])
+            ->call('apply')->assertHasNoErrors();
+        $awardTrip = ScheduleTrip::query()->sole();
+        $parseKey = $this->extractRoster($user, [
+            $this->flightEvent('CKS 101', 'ANC', 'LAX', '2026-11-30T23:00:00+00:00', '2026-12-01T02:00:00+00:00', tripId: '700'),
+            $this->flightEvent('CKS 103', 'JFK', 'ANC', '2026-12-01T09:00:00+00:00', '2026-12-01T16:00:00+00:00', tripId: '700'),
+        ]);
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey])
+            ->call('apply')->assertHasNoErrors();
+
+        $this->assertTrue(ScheduleTrip::query()->sole()->is($awardTrip));
+        $this->assertSame(3, $awardTrip->legs()->count());
+        $this->assertSame('2026-12-01', $awardTrip->fresh()->ends_on->toDateString());
+    }
+
+    public function test_a_roster_that_reschedules_a_leg_on_another_roster_trip_refiles_it(): void
+    {
+        $user = User::factory()->create();
+        $first = $this->extractRoster($user, [$this->flightEvent('K4 255', 'ANC', 'YHM', '2026-12-03T15:00:00+00:00', '2026-12-03T21:30:00+00:00', tripId: '13131')]);
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $first])->call('apply')->assertHasNoErrors();
+        $second = $this->extractRoster($user, [$this->flightEvent('K4 255', 'ANC', 'YHM', '2026-12-03T16:00:00+00:00', '2026-12-03T22:30:00+00:00', tripId: '13200')]);
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $second])->call('apply')->assertHasNoErrors();
+
+        $this->assertSame('13200', $user->pilotFlightLegs()->sole()->trip->pairing_code);
+    }
+
     public function test_complete_roster_cancels_only_approved_omissions_and_exports_the_cancellation(): void
     {
         $user = User::factory()->create();
@@ -504,7 +537,7 @@ class PilotScheduleWorkflowTest extends TestCase
     /**
      * @return array<string, mixed>
      */
-    private function flightEvent(string $flight, string $origin, string $destination, string $start, string $end, ?string $tail = null, bool $deadhead = false): array
+    private function flightEvent(string $flight, string $origin, string $destination, string $start, string $end, ?string $tail = null, bool $deadhead = false, ?string $tripId = null): array
     {
         return [
             'type' => $deadhead ? 'duty' : 'flight',
@@ -517,6 +550,7 @@ class PilotScheduleWorkflowTest extends TestCase
                 'destination' => $destination,
                 'tail_number' => $tail,
                 'duty_type' => $deadhead ? 'deadhead' : null,
+                'trip_id' => $tripId,
             ]),
         ];
     }

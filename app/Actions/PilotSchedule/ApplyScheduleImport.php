@@ -6,7 +6,6 @@ use App\DTOs\ScheduleImportOutcome;
 use App\DTOs\ScheduleImportSource;
 use App\DTOs\ScheduleObservationData;
 use App\Enums\ObservationDecision;
-use App\Enums\ReconciliationAction;
 use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
 use App\Models\ScheduleImport;
@@ -102,12 +101,10 @@ class ApplyScheduleImport
         }
 
         $summary = array_fill_keys(array_map(static fn (ObservationDecision $decision): string => $decision->value, ObservationDecision::cases()), 0);
+        $joinedTrips = $this->writer->joinedTrips($plan->items, $decisions);
 
         foreach ($plan->items as $item) {
-            $decision = $item->action === ReconciliationAction::Review
-                ? ($decisions[$item->observation->occurrenceKey] ?? ScheduleWriter::DECISION_SKIP)
-                : ScheduleWriter::DECISION_AUTO;
-            $summary[$this->writer->apply($user, $import, $item, $decision)->value]++;
+            $summary[$this->writer->apply($user, $import, $item, $this->writer->decisionFor($item, $decisions), joinedTrips: $joinedTrips)->value]++;
         }
 
         foreach (array_unique($approvedRemovals) as $reference) {

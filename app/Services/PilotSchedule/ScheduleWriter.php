@@ -37,8 +37,10 @@ class ScheduleWriter
     /**
      * Apply the planned action, or the reviewer's decision: `new`, `skip`, or a
      * `leg:{public_id}` / `activity:{public_id}` reference to the matched or candidate record.
+     *
+     * @param  array<string, int>  $joinedTrips  Trip IDs keyed by trip reference, from `joinedTrips()`.
      */
-    public function apply(User $user, ScheduleImport $import, ReconciliationItem $item, string $decision, ?ScheduleObservation $record = null): ObservationDecision
+    public function apply(User $user, ScheduleImport $import, ReconciliationItem $item, string $decision, ?ScheduleObservation $record = null, array $joinedTrips = []): ObservationDecision
     {
         $observation = $item->observation;
         $record ??= $import->observations()->create([
@@ -48,30 +50,17 @@ class ScheduleWriter
             'decision' => ObservationDecision::Pending,
         ]);
 
-        if ($decision === self::DECISION_AUTO && $item->action === ReconciliationAction::Review) {
-            $decision = self::DECISION_SKIP;
-        }
-
-        if ($decision === self::DECISION_SKIP) {
+        if ($this->skips($item, $decision)) {
             $record->update(['decision' => ObservationDecision::Pending, 'decided_at' => null]);
 
             return ObservationDecision::Pending;
         }
 
-        $target = match (true) {
-            $decision === self::DECISION_NEW => null,
-            $decision === self::DECISION_AUTO => $item->target,
-            default => $this->chosenTarget($item, $decision),
-        };
-
-        if ($decision === self::DECISION_AUTO && $item->action === ReconciliationAction::Create) {
-            $target = null;
-        }
-
+        $target = $this->target($item, $decision);
         $kind = $import->source_kind;
         $outcome = $observation->isLeg()
-            ? $this->writeLeg($user, $kind, $observation, $target instanceof PilotFlightLeg ? $target : null, $record)
-            : $this->writeActivity($user, $kind, $observation, $target instanceof ScheduleActivity ? $target : null, $record);
+            ? $this->writeLeg($user, $kind, $observation, $target instanceof PilotFlightLeg ? $target : null, $record, $joinedTrips)
+            : $this->writeActivity($user, $kind, $observation, $target instanceof ScheduleActivity ? $target : null, $record, $joinedTrips);
 
         $record->update([
             'decision' => $outcome['decision'],
@@ -83,9 +72,71 @@ class ScheduleWriter
         return $outcome['decision'];
     }
 
+    /**
+     * The decision an import applies to a plan item: the planned action, or for an item that
+     * needs review, the reviewer's choice and otherwise skip.
+     *
+     * @param  array<string, string>  $decisions  Reviewer choices keyed by occurrence key.
+     */
+    public function decisionFor(ReconciliationItem $item, array $decisions): string
+    {
+        return $item->action === ReconciliationAction::Review
+            ? ($decisions[$item->observation->occurrenceKey] ?? self::DECISION_SKIP)
+            : self::DECISION_AUTO;
+    }
+
+    /**
+     * The trips that the plan's trip references join. When an observation updates a record
+     * that another kind of source already filed under a trip, its trip reference joins that
+     * trip, so the rest of the source's trip lands there too. A partial roster therefore never
+     * splits a trip the award filed between the award's trip and a roster trip.
+     *
+     * @param  list<ReconciliationItem>  $items
+     * @param  array<string, string>  $decisions  Reviewer choices keyed by occurrence key.
+     * @return array<string, int> Trip IDs keyed by trip reference.
+     */
+    public function joinedTrips(array $items, array $decisions): array
+    {
+        $joined = [];
+
+        foreach ($items as $item) {
+            $reference = $item->observation->tripRef;
+            $decision = $this->decisionFor($item, $decisions);
+
+            if ($reference === null || isset($joined[$reference]) || $this->skips($item, $decision)) {
+                continue;
+            }
+
+            $trip = $this->target($item, $decision)?->trip;
+
+            if ($trip !== null && ! self::sameSourceFamily($trip->occurrence_ref, $reference)) {
+                $joined[$reference] = $trip->id;
+            }
+        }
+
+        return $joined;
+    }
+
     public function cancel(PilotFlightLeg|ScheduleActivity $record): void
     {
         $record->update(['disposition' => ScheduleDisposition::Cancelled, 'revision' => $record->revision + 1]);
+    }
+
+    private function skips(ReconciliationItem $item, string $decision): bool
+    {
+        return $decision === self::DECISION_SKIP || ($decision === self::DECISION_AUTO && $item->action === ReconciliationAction::Review);
+    }
+
+    /**
+     * The saved record a decision updates, or null when it creates one.
+     */
+    private function target(ReconciliationItem $item, string $decision): PilotFlightLeg|ScheduleActivity|null
+    {
+        return match (true) {
+            $decision === self::DECISION_NEW => null,
+            $decision === self::DECISION_AUTO => $item->action === ReconciliationAction::Create ? null : $item->target,
+            default => $this->chosenTarget($item, $decision),
+        };
     }
 
     private function chosenTarget(ReconciliationItem $item, string $decision): PilotFlightLeg|ScheduleActivity
@@ -105,11 +156,12 @@ class ScheduleWriter
     }
 
     /**
+     * @param  array<string, int>  $joinedTrips
      * @return array{decision: ObservationDecision, record: PilotFlightLeg}
      */
-    private function writeLeg(User $user, ScheduleSourceKind $kind, ScheduleObservationData $observation, ?PilotFlightLeg $leg, ScheduleObservation $record): array
+    private function writeLeg(User $user, ScheduleSourceKind $kind, ScheduleObservationData $observation, ?PilotFlightLeg $leg, ScheduleObservation $record, array $joinedTrips): array
     {
-        $trip = $this->trip($user, $observation);
+        $trip = $this->trip($user, $observation, $leg, $joinedTrips);
         $attributes = [
             'schedule_trip_id' => $trip->id ?? $leg?->schedule_trip_id,
             'leg_sequence' => $observation->legSequence ?? $leg?->leg_sequence,
@@ -160,11 +212,12 @@ class ScheduleWriter
     }
 
     /**
+     * @param  array<string, int>  $joinedTrips
      * @return array{decision: ObservationDecision, record: ScheduleActivity}
      */
-    private function writeActivity(User $user, ScheduleSourceKind $kind, ScheduleObservationData $observation, ?ScheduleActivity $activity, ScheduleObservation $record): array
+    private function writeActivity(User $user, ScheduleSourceKind $kind, ScheduleObservationData $observation, ?ScheduleActivity $activity, ScheduleObservation $record, array $joinedTrips): array
     {
-        $trip = $this->trip($user, $observation);
+        $trip = $this->trip($user, $observation, $activity, $joinedTrips);
         $observedKind = $observation->activityKind ?? ScheduleActivityKind::Duty;
         $attributes = [
             'schedule_trip_id' => $trip->id ?? $activity?->schedule_trip_id,
@@ -208,19 +261,31 @@ class ScheduleWriter
         return ['decision' => ObservationDecision::Updated, 'record' => $activity];
     }
 
-    private function trip(User $user, ScheduleObservationData $observation): ?ScheduleTrip
+    /**
+     * The trip an observation files its record under. A record stays in a trip that another
+     * kind of source filed, and a reference joined to such a trip lands there; otherwise the
+     * trip reference names the trip, so a new pairing from the same kind of source refiles it.
+     *
+     * @param  array<string, int>  $joinedTrips
+     */
+    private function trip(User $user, ScheduleObservationData $observation, PilotFlightLeg|ScheduleActivity|null $existing, array $joinedTrips): ?ScheduleTrip
     {
         if ($observation->tripRef === null) {
             return null;
         }
 
         $date = $observation->interval()[0]->toDateString();
-        $trip = $user->scheduleTrips()->firstOrCreate(['occurrence_ref' => $observation->tripRef], [
-            'pairing_code' => $observation->pairingCode,
-            'source_period' => $observation->sourcePeriod,
-            'starts_on' => $date,
-            'ends_on' => $date,
-        ]);
+        $current = $existing?->trip;
+        $trip = match (true) {
+            $current !== null && ! self::sameSourceFamily($current->occurrence_ref, $observation->tripRef) => $current,
+            isset($joinedTrips[$observation->tripRef]) => $user->scheduleTrips()->findOrFail($joinedTrips[$observation->tripRef]),
+            default => $user->scheduleTrips()->firstOrCreate(['occurrence_ref' => $observation->tripRef], [
+                'pairing_code' => $observation->pairingCode,
+                'source_period' => $observation->sourcePeriod,
+                'starts_on' => $date,
+                'ends_on' => $date,
+            ]),
+        };
         $endDate = $observation->interval()[1]->subSecond()->toDateString();
 
         if ($trip->starts_on === null || $trip->starts_on->toDateString() > $date || $trip->ends_on === null || $trip->ends_on->toDateString() < $endDate) {
@@ -231,6 +296,14 @@ class ScheduleWriter
         }
 
         return $trip;
+    }
+
+    /**
+     * Whether two trip references come from the same kind of source, such as `roster:` or `bids:`.
+     */
+    private static function sameSourceFamily(string $reference, string $otherReference): bool
+    {
+        return Str::before($reference, ':') === Str::before($otherReference, ':');
     }
 
     /**

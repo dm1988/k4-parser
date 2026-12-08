@@ -38,7 +38,7 @@ Delivered on the `pilot-flight-lifecycle` branch, not `feature/pilot-flight-life
 - [x] Quick-search suggestions: the header search field lists matches while typing and opens the full results with Advanced search (`34b9052`).
 - [x] Links from duty activities to their legs: a leg links to the duty whose report-to-release window contains its departure, recomputed after each import and resolved review, and the agenda links both ways.
 - [x] A reference from each roster import to the extract request that read its documents. Bid imports keep their bid package and award report references.
-- [ ] Not fixed yet: a partial roster upload can file one trip under more than one trip reference.
+- [x] A roster no longer splits a trip that a bid line or award filed. A saved record stays in a trip that another kind of source filed, and the roster's other legs and activities with the same trip ID join that trip. A different trip ID from the same kind of source still refiles a record that changed.
 
 ## Phase 2. Fly
 
