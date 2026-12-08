@@ -95,6 +95,7 @@ final readonly class PilotScheduleTimelineViewModel
             'cancelled' => $leg->disposition === ScheduleDisposition::Cancelled,
             'downloadHref' => route('schedule.calendar.event', ['eventId' => $leg->public_id]),
             'links' => array_values(array_filter([
+                $leg->relationLoaded('duty') && $leg->duty !== null ? ['label' => 'Duty '.self::dutyTimes($leg->duty), 'href' => $leg->duty->scheduleUrl()] : null,
                 $release === null ? null : ['label' => 'Release'.($release->recall_number === null ? '' : ' · recall '.$release->recall_number), 'href' => route('flight-release.saved.index', ['release' => $release->public_id])],
                 ! $canLog ? null : ($entry === null
                     ? ['label' => 'Log flight', 'href' => route('logbook.entries.create', ['leg' => $leg->public_id])]
@@ -126,7 +127,23 @@ final readonly class PilotScheduleTimelineViewModel
             'baseline' => null,
             'cancelled' => $activity->disposition === ScheduleDisposition::Cancelled,
             'downloadHref' => route('schedule.calendar.event', ['eventId' => $activity->public_id]),
-            'links' => [],
+            'links' => ! $activity->relationLoaded('legs') ? [] : $activity->legs
+                ->map(fn (PilotFlightLeg $leg): array => ['label' => $leg->displayDesignator().' · '.$leg->routeLabel(), 'href' => $leg->scheduleUrl()])
+                ->values()->all(),
         ];
+    }
+
+    /**
+     * Report and release of a duty in UTC, for the link from each of its legs.
+     */
+    private static function dutyTimes(ScheduleActivity $duty): string
+    {
+        if ($duty->starts_at === null || $duty->ends_at === null) {
+            return $duty->kind->label();
+        }
+
+        $sameDay = $duty->ends_at->utc()->isSameDay($duty->starts_at->utc());
+
+        return $duty->starts_at->utc()->format('H:i').'–'.$duty->ends_at->utc()->format($sameDay ? 'H:i' : 'M j H:i').'Z';
     }
 }

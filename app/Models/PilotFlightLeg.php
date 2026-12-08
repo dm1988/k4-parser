@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * One pilot's flight assignment. The public ID and calendar UID are assigned once and
  * survive time corrections; the planned times follow the highest accepted authority.
  */
-#[Fillable(['user_id', 'schedule_trip_id', 'leg_sequence', 'carrier', 'flight_number', 'flight_suffix', 'flight_designator', 'origin', 'destination', 'service_date', 'scheduled_departure_at', 'scheduled_arrival_at', 'block_minutes', 'tail_number', 'aircraft_id', 'participation', 'disposition', 'authority', 'calendar_uid', 'revision', 'baseline_observation_id', 'current_observation_id'])]
+#[Fillable(['user_id', 'schedule_trip_id', 'schedule_activity_id', 'leg_sequence', 'carrier', 'flight_number', 'flight_suffix', 'flight_designator', 'origin', 'destination', 'service_date', 'scheduled_departure_at', 'scheduled_arrival_at', 'block_minutes', 'tail_number', 'aircraft_id', 'participation', 'disposition', 'authority', 'calendar_uid', 'revision', 'baseline_observation_id', 'current_observation_id'])]
 class PilotFlightLeg extends Model
 {
     /** @use HasFactory<PilotFlightLegFactory> */
@@ -94,6 +94,16 @@ class PilotFlightLeg extends Model
     public function currentObservation(): BelongsTo
     {
         return $this->belongsTo(ScheduleObservation::class, 'current_observation_id');
+    }
+
+    /**
+     * The duty period that contains this leg, derived from the schedule by `DutyLegLinker`.
+     *
+     * @return BelongsTo<ScheduleActivity, $this>
+     */
+    public function duty(): BelongsTo
+    {
+        return $this->belongsTo(ScheduleActivity::class, 'schedule_activity_id');
     }
 
     /** @return HasOne<LogbookEntry, $this> */

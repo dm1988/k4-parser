@@ -73,9 +73,9 @@ class PilotSchedule extends Component
         $user = $this->authorizedUser();
         $month = $this->monthStart();
         $range = [$month, $month->endOfMonth()->startOfDay()];
-        $legs = $user->pilotFlightLegs()->with(['trip', 'baselineObservation', 'logbookEntry', 'selectedRelease'])->whereBetween('service_date', $range)
+        $legs = $user->pilotFlightLegs()->with(['trip', 'duty', 'baselineObservation', 'logbookEntry', 'selectedRelease'])->whereBetween('service_date', $range)
             ->orderBy('scheduled_departure_at')->orderBy('public_id')->get();
-        $activities = $user->scheduleActivities()->with('trip')->whereBetween('service_date', $range)
+        $activities = $user->scheduleActivities()->with(['trip', 'legs'])->whereBetween('service_date', $range)
             ->orderBy('service_date')->orderBy('public_id')->get();
         $pendingQuery = ScheduleObservation::query()->ownedBy($user)->pendingReview();
 

@@ -23,7 +23,7 @@ Every phase checkpoint left these open. They apply to all of the work below.
 
 ## 2. Plan (Phase 1) follow-ups
 
-- [ ] Link duty activities to their legs. `ScheduleActivity` and `PilotFlightLeg` have no link today. *(verified open)* [Storage and ownership](FEATURES_END_TO_END.md#storage-and-ownership), [Phase 1 outcome](FEATURES_IMPLEMENTATION.md#phase-1-plan)
+- [x] Link duty activities to their legs. A leg links to the owner's flight or general duty whose report-to-release window contains its departure. Cancelled records, other trips, and ambiguous matches stay unlinked. Links are recomputed after each import and resolved review. The agenda links each duty to its flights and each flight to its duty. Legs saved before this change link on their next import. [Storage and ownership](FEATURES_END_TO_END.md#storage-and-ownership), [Phase 1 outcome](FEATURES_IMPLEMENTATION.md#phase-1-plan)
 - [ ] Record a reference from each schedule import to its extract request. *(verified open)* [Storage and ownership](FEATURES_END_TO_END.md#storage-and-ownership)
 - [ ] Fix partial roster uploads that file one trip under more than one trip reference. [Phase 1 outcome](FEATURES_IMPLEMENTATION.md#phase-1-plan)
 

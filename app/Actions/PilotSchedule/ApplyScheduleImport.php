@@ -4,12 +4,14 @@ namespace App\Actions\PilotSchedule;
 
 use App\DTOs\ScheduleImportOutcome;
 use App\DTOs\ScheduleImportSource;
+use App\DTOs\ScheduleObservationData;
 use App\Enums\ObservationDecision;
 use App\Enums\ReconciliationAction;
 use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
 use App\Models\ScheduleImport;
 use App\Models\User;
+use App\Services\PilotSchedule\DutyLegLinker;
 use App\Services\PilotSchedule\ScheduleReconciler;
 use App\Services\PilotSchedule\ScheduleWriter;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -27,6 +29,7 @@ class ApplyScheduleImport
     public function __construct(
         private ScheduleReconciler $reconciler,
         private ScheduleWriter $writer,
+        private DutyLegLinker $dutyLegLinker,
     ) {}
 
     /**
@@ -109,6 +112,11 @@ class ApplyScheduleImport
         foreach (array_unique($approvedRemovals) as $reference) {
             $this->writer->cancel($removals->get($reference));
         }
+
+        $this->dutyLegLinker->linkAround($user, [
+            ...array_map(static fn (ScheduleObservationData $observation): array => $observation->interval(), $source->observations),
+            ...$removals->only($approvedRemovals)->map(DutyLegLinker::interval(...))->values()->all(),
+        ]);
 
         $import->update(['summary' => [...$summary, 'cancelled' => count(array_unique($approvedRemovals))]]);
 

@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A pilot's duty period, reserve, layover, training, or other non-flight assignment.
@@ -89,6 +90,24 @@ class ScheduleActivity extends Model
     public function currentObservation(): BelongsTo
     {
         return $this->belongsTo(ScheduleObservation::class, 'current_observation_id');
+    }
+
+    /**
+     * The flight legs this duty period contains, ordered by departure.
+     *
+     * @return HasMany<PilotFlightLeg, $this>
+     */
+    public function legs(): HasMany
+    {
+        return $this->hasMany(PilotFlightLeg::class)->orderBy('scheduled_departure_at')->orderBy('public_id');
+    }
+
+    /**
+     * The activity's row in the Schedule agenda for its service month.
+     */
+    public function scheduleUrl(): string
+    {
+        return route('schedule.index', ['month' => $this->service_date->format('Y-m')]).'#activity-'.$this->public_id;
     }
 
     #[Scope]

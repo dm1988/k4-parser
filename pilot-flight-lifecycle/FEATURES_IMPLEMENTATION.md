@@ -36,7 +36,8 @@ Delivered on the `pilot-flight-lifecycle` branch, not `feature/pilot-flight-life
 - [ ] Check MySQL query plans for the search and timeline indexes.
 - [ ] Check the navigation, import review, agenda, and search screens in a browser on desktop and mobile, in light and dark themes, with the keyboard.
 - [x] Quick-search suggestions: the header search field lists matches while typing and opens the full results with Advanced search (`34b9052`).
-- [ ] Not built yet: links from duty activities to their legs, and a reference from each import to its extract request. A partial roster upload can file one trip under more than one trip reference.
+- [x] Links from duty activities to their legs: a leg links to the duty whose report-to-release window contains its departure, recomputed after each import and resolved review, and the agenda links both ways.
+- [ ] Not built yet: a reference from each import to its extract request. A partial roster upload can file one trip under more than one trip reference.
 
 ## Phase 2. Fly
 

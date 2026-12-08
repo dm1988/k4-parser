@@ -101,6 +101,45 @@ class PilotScheduleWorkflowTest extends TestCase
         $this->assertStringContainsString('SEQUENCE:1', $ics);
     }
 
+    public function test_imported_legs_link_to_their_duty_and_the_agenda_links_both_ways(): void
+    {
+        $user = $this->pilot();
+        $package = $this->packageWithTrip();
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['package' => (string) $package->id, 'line' => 'F1'])
+            ->call('apply')->assertHasNoErrors();
+
+        $duty = ScheduleActivity::query()->sole();
+        [$first, $second] = $user->pilotFlightLegs()->orderBy('scheduled_departure_at')->get()->all();
+        $this->assertSame([$duty->id, $duty->id], [$first->schedule_activity_id, $second->schedule_activity_id]);
+
+        Livewire::actingAs($user)->test(PilotSchedule::class)->set('month', '2026-11')
+            ->assertSeeHtml('href="'.e($first->scheduleUrl()).'"')
+            ->assertSeeHtml('href="'.e($second->scheduleUrl()).'"')
+            ->assertSeeHtml('href="'.e($duty->scheduleUrl()).'"')
+            ->assertSee('Duty 22:00–Dec 1 07:30Z');
+    }
+
+    public function test_resolving_a_pending_flight_links_it_to_the_duty_that_now_contains_it(): void
+    {
+        $user = User::factory()->create();
+        $duty = ScheduleActivity::factory()->for($user)->create(['starts_at' => '2026-12-03 14:30:00', 'ends_at' => '2026-12-03 16:30:00']);
+        PilotFlightLeg::factory()->for($user)->create(['scheduled_departure_at' => '2026-12-03 13:00:00']);
+        $later = PilotFlightLeg::factory()->for($user)->create(['scheduled_departure_at' => '2026-12-03 17:00:00']);
+        $parseKey = $this->extractRoster($user, [
+            $this->flightEvent('K4 255', 'ANC', 'YHM', '2026-12-03T15:00:00+00:00', '2026-12-03T21:30:00+00:00'),
+        ]);
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey])->call('apply')->assertHasNoErrors();
+        $this->assertSame(ObservationDecision::Pending, ScheduleObservation::query()->sole()->decision);
+        $this->assertNull($later->fresh()->schedule_activity_id);
+
+        Livewire::actingAs($user)->test(PilotSchedule::class)
+            ->call('resolve', ScheduleObservation::query()->sole()->id, 'leg:'.$later->public_id)
+            ->assertHasNoErrors();
+
+        $this->assertSame($duty->id, $later->fresh()->schedule_activity_id);
+    }
+
     public function test_roster_only_pilot_saves_searches_and_downloads_without_bidding(): void
     {
         $user = User::factory()->create();

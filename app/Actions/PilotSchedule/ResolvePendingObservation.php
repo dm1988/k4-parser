@@ -8,6 +8,7 @@ use App\DTOs\ScheduleRemovalScope;
 use App\Enums\ObservationDecision;
 use App\Models\ScheduleObservation;
 use App\Models\User;
+use App\Services\PilotSchedule\DutyLegLinker;
 use App\Services\PilotSchedule\ScheduleReconciler;
 use App\Services\PilotSchedule\ScheduleWriter;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,7 @@ class ResolvePendingObservation
     public function __construct(
         private ScheduleReconciler $reconciler,
         private ScheduleWriter $writer,
+        private DutyLegLinker $dutyLegLinker,
     ) {}
 
     public function candidates(User $user, ScheduleObservation $observation): ReconciliationItem
@@ -49,7 +51,11 @@ class ResolvePendingObservation
                 return ObservationDecision::Dismissed;
             }
 
-            return $this->writer->apply($user, $observation->import, $this->candidates($user, $observation), $decision, $observation);
+            $item = $this->candidates($user, $observation);
+            $outcome = $this->writer->apply($user, $observation->import, $item, $decision, $observation);
+            $this->dutyLegLinker->linkAround($user, [$item->observation->interval()]);
+
+            return $outcome;
         });
     }
 }
