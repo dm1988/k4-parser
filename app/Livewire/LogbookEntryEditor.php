@@ -7,6 +7,7 @@ use App\Actions\Logbook\SaveLogbookDraft;
 use App\Enums\FlightParticipation;
 use App\Enums\LogbookEntryKind;
 use App\Enums\LogbookEntrySource;
+use App\Enums\ScheduleDisposition;
 use App\Models\FlightReleaseRevision;
 use App\Models\LogbookEntry;
 use App\Models\PilotFlightLeg;
@@ -26,6 +27,8 @@ use Livewire\Component;
 /**
  * Fly → Logbook entry: create, draft, confirm, and amend one entry. Details copied from the
  * schedule or a saved release are labelled with their source and never become actual times.
+ * A flight the schedule shows as proposed, cancelled, or removed is recorded only after the
+ * pilot confirms flying it; the confirmed revision keeps that schedule status as evidence.
  */
 class LogbookEntryEditor extends Component
 {
@@ -33,6 +36,9 @@ class LogbookEntryEditor extends Component
     public array $form = [];
 
     public string $amendmentReason = '';
+
+    /** The pilot's confirmation that a flight the schedule does not show as scheduled was flown. */
+    public bool $flownDespiteSchedule = false;
 
     /** The leg to log, from `?leg=`; read once when a new entry opens. */
     #[Url]
@@ -98,6 +104,10 @@ class LogbookEntryEditor extends Component
         $user = $this->authorizedUser();
         $form = $this->validatedForm();
 
+        if (! $this->scheduleDiscrepancyResolved($user)) {
+            return;
+        }
+
         try {
             $entry = $this->saveLogbookDraft->handle($user, $this->entry($user), $form, $this->version, $this->leg($user));
         } catch (ValidationException $exception) {
@@ -116,11 +126,17 @@ class LogbookEntryEditor extends Component
         $form = $this->validatedForm();
         $this->validate(['amendmentReason' => ['nullable', 'string', 'max:500']], [], ['amendmentReason' => 'amendment note']);
 
+        if (! $this->scheduleDiscrepancyResolved($user)) {
+            return;
+        }
+
         try {
             $attributes = LogbookEntryFields::toAttributes($form);
             $entry = $this->entry($user);
+            $discrepancy = $this->scheduleDiscrepancy($user, $entry);
             $leg = $entry === null ? $this->leg($user) : null;
-            $revision = $this->confirmLogbookEntry->handle($user, $entry, $attributes, $this->version, $leg === null ? LogbookEntrySource::Manual : LogbookEntrySource::Schedule, $this->amendmentReason, $leg);
+            $evidence = $discrepancy === null ? null : ['schedule_status_when_logged' => $discrepancy->disposition->value, 'flown_confirmed_by_pilot' => true];
+            $revision = $this->confirmLogbookEntry->handle($user, $entry, $attributes, $this->version, $leg === null ? LogbookEntrySource::Manual : LogbookEntrySource::Schedule, $this->amendmentReason, $leg, $evidence);
         } catch (ValidationException $exception) {
             foreach ($exception->validator->errors()->messages() as $key => $messages) {
                 $this->addError($key, $messages[0]);
@@ -210,6 +226,8 @@ class LogbookEntryEditor extends Component
             'amendmentChanges' => $this->amendmentChanges($entry),
             'linkableLegs' => $entry !== null && $entry->leg === null ? $this->linkableLegs($user, $entry) : collect(),
             'kinds' => LogbookEntryKind::cases(),
+            'scheduleDiscrepancy' => $this->scheduleDiscrepancy($user, $entry),
+            'isPositioning' => ($this->form['kind'] ?? '') === LogbookEntryKind::Positioning->value,
         ]);
     }
 
@@ -260,6 +278,30 @@ class LogbookEntryEditor extends Component
         }
 
         return $changes;
+    }
+
+    /**
+     * The linked flight whose schedule status disagrees with logging it as flown, until the
+     * entry's first confirmation. Amendments of a confirmed entry need no new confirmation.
+     */
+    private function scheduleDiscrepancy(User $user, ?LogbookEntry $entry): ?PilotFlightLeg
+    {
+        $leg = $entry === null ? $this->leg($user) : $entry->leg;
+
+        return $leg === null || $leg->disposition === ScheduleDisposition::Scheduled || $entry?->isConfirmed() === true ? null : $leg;
+    }
+
+    private function scheduleDiscrepancyResolved(User $user): bool
+    {
+        $discrepancy = $this->scheduleDiscrepancy($user, $this->entry($user));
+
+        if ($discrepancy === null || $this->flownDespiteSchedule) {
+            return true;
+        }
+
+        $this->addError('flownDespiteSchedule', 'Confirm that you flew this flight. Your schedule shows it as '.strtolower($discrepancy->disposition->label()).'.');
+
+        return false;
     }
 
     private function prefillFromLeg(PilotFlightLeg $leg): void

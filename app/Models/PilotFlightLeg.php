@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\FlightParticipation;
 use App\Enums\ScheduleDisposition;
 use App\Enums\ScheduleSourceKind;
+use Carbon\CarbonImmutable;
 use Database\Factories\PilotFlightLegFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -143,6 +144,24 @@ class PilotFlightLeg extends Model
     protected function active(Builder $query): void
     {
         $query->whereNotIn('disposition', [ScheduleDisposition::Cancelled, ScheduleDisposition::Removed]);
+    }
+
+    /**
+     * Whether the planned flight has ended by the given moment, using its planned arrival, or
+     * its departure when no arrival is known. A flight that has not ended has no actuals yet.
+     */
+    public function hasEndedBy(CarbonImmutable $moment): bool
+    {
+        return ($this->scheduled_arrival_at ?? $this->scheduled_departure_at)->lessThanOrEqualTo($moment);
+    }
+
+    /**
+     * Whether the leg is a flight the pilot records in the logbook: an operating flight, or a
+     * deadhead as positioning. A ground transfer is not logged.
+     */
+    public function isLoggable(): bool
+    {
+        return $this->participation !== FlightParticipation::GroundTransfer;
     }
 
     public function routeLabel(): string

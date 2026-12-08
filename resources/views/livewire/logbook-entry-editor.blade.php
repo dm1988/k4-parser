@@ -5,6 +5,8 @@
     $durationLabels = ['total' => 'Total', 'air' => 'Air time', 'pic' => 'PIC', 'sic' => 'SIC', 'night' => 'Night', 'cross_country' => 'Cross-country', 'actual_instrument' => 'Actual instrument', 'simulated_instrument' => 'Simulated instrument'];
     $countLabels = ['day_takeoffs' => 'Day takeoffs', 'night_takeoffs' => 'Night takeoffs', 'day_landings' => 'Day landings', 'night_landings' => 'Night landings'];
     $flightFields = ['flight_date' => ['Flight date (UTC)', 'date'], 'flight' => ['Flight number', 'text'], 'origin' => ['From', 'text'], 'destination' => ['To', 'text'], 'tail_number' => ['Tail number', 'text'], 'aircraft_type' => ['Aircraft type', 'text']];
+    $operatingOnly = ['pic', 'sic', 'night', 'cross_country', 'actual_instrument', 'simulated_instrument', 'pilot_flying', ...array_keys($countLabels)];
+    $hideOperating = $isPositioning && collect($operatingOnly)->every(fn (string $field): bool => ($form[$field] ?? '') === '');
     $changeLabels = ['kind' => 'Entry type', ...array_map(fn (array $field) => $field[0], $flightFields), ...$clockLabels, ...$durationLabels, ...$countLabels, 'pilot_flying' => 'Pilot flying', 'holds' => 'Holds', 'approaches' => 'Approaches', 'remarks' => 'Remarks'];
 @endphp
 <div class="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6 sm:px-6" data-logbook-entry="{{ $entry?->public_id }}">
@@ -43,6 +45,17 @@
                 </p>
             @endif
             <p class="mt-1 text-xs text-[#4A5568] dark:text-slate-400">These planned times are shown for reference and are never copied into your actual times.</p>
+            @if ($scheduleDiscrepancy)
+                <div class="mt-3 rounded-lg border border-[#C5A059]/60 bg-amber-50 p-3 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-200" data-schedule-discrepancy>
+                    <p class="font-semibold">Your schedule shows this flight as {{ strtolower($scheduleDiscrepancy->disposition->label()) }}.</p>
+                    <p class="mt-1 text-xs">Record it only if you actually flew it. Your schedule is not changed, and the entry notes the status it had when you confirmed it.</p>
+                    <label class="mt-2 flex min-h-9 items-center gap-2 text-sm font-medium">
+                        <input type="checkbox" wire:model="flownDespiteSchedule" class="h-5 w-5 rounded border-slate-400 text-[#1B365D] focus:ring-[#C5A059]">
+                        I flew this flight
+                    </label>
+                    <x-input-error :messages="$errors->get('flownDespiteSchedule')" class="mt-1" />
+                </div>
+            @endif
             @if ($entry?->leg)
                 <button type="button" wire:click="unlinkLeg" class="mt-2 text-xs font-semibold text-[#1B365D] underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200">Unlink from this flight</button>
             @endif
@@ -71,6 +84,9 @@
                     @endforeach
                 </select>
                 <x-input-error :messages="$errors->get('form.kind')" class="mt-1" />
+                @if ($isPositioning)
+                    <p class="mt-1 text-xs text-[#4A5568] dark:text-slate-400" data-positioning-note>Positioning (deadhead) is reported as non-flying time, separate from your flight totals. Linked to a deadhead leg, the pay audit credits it under the deadhead rule.</p>
+                @endif
             </div>
             @foreach ($flightFields as $field => [$label, $type])
                 <div>
@@ -96,6 +112,7 @@
         <fieldset class="grid grid-cols-2 gap-3 rounded-xl border border-[#1B365D]/15 bg-white p-4 sm:grid-cols-4 dark:border-slate-700 dark:bg-slate-900">
             <legend class="px-1 text-sm font-semibold text-[#1B365D] dark:text-slate-100">Logged time (H:MM or decimal hours)</legend>
             @foreach ($durationLabels as $field => $label)
+                @continue($hideOperating && in_array($field, $operatingOnly, true))
                 <div>
                     <x-input-label for="entry-{{ $field }}" :value="$label" />
                     <x-text-input id="entry-{{ $field }}" wire:model.live.blur="form.{{ $field }}" inputmode="decimal" autocomplete="off" :class="$inputClass" />
@@ -116,7 +133,8 @@
             @endif
         </fieldset>
 
-        <fieldset class="grid grid-cols-2 gap-3 rounded-xl border border-[#1B365D]/15 bg-white p-4 sm:grid-cols-3 lg:grid-cols-5 dark:border-slate-700 dark:bg-slate-900">
+        @unless ($hideOperating)
+        <fieldset class="grid grid-cols-2 gap-3 rounded-xl border border-[#1B365D]/15 bg-white p-4 sm:grid-cols-3 lg:grid-cols-5 dark:border-slate-700 dark:bg-slate-900" data-role-and-counts>
             <legend class="px-1 text-sm font-semibold text-[#1B365D] dark:text-slate-100">Role and counts</legend>
             <div>
                 <x-input-label for="entry-pilot_flying" value="Pilot flying" />
@@ -134,6 +152,7 @@
                 </div>
             @endforeach
         </fieldset>
+        @endunless
 
         <details wire:ignore.self class="rounded-xl border border-[#1B365D]/15 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
             <summary class="cursor-pointer rounded text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-100">More details</summary>

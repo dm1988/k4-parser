@@ -34,7 +34,7 @@ Keep the imported source intact; store user corrections with provenance.
 
 Inspect existing import behavior before changing it. Preserve valid reconciliation rules.
 
-2. [ ] Make assignment status and actions understandable
+2. [x] Make assignment status and actions understandable
 Distinguish assignment status, source, and logbook status.
 
 Examples:

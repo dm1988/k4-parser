@@ -12,6 +12,7 @@ use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
 use App\Models\ScheduleObservation;
 use App\Models\User;
+use App\Services\PilotSchedule\FlightsNeedingLogbookEntries;
 use App\Services\PilotSchedule\ScheduleCorrections;
 use App\Services\PilotSchedule\ScheduleObservationNormalizer;
 use App\Services\PilotSchedule\ScheduleWriter;
@@ -186,10 +187,12 @@ class PilotSchedule extends Component
         session()->flash('status', 'Restored to your schedule.');
     }
 
-    public function render(): View
+    public function render(FlightsNeedingLogbookEntries $flightsNeedingEntries): View
     {
         $user = $this->authorizedUser();
         $month = $this->monthStart();
+        $now = CarbonImmutable::now('UTC');
+        $canLog = $user->canUsePilotLogbook();
         $range = [$month, $month->endOfMonth()->startOfDay()];
         $legs = $user->pilotFlightLegs()->with(['trip', 'duty', 'baselineObservation', 'logbookEntry', 'selectedRelease', 'corrections'])->whereBetween('service_date', $range)
             ->orderBy('scheduled_departure_at')->orderBy('public_id')->get();
@@ -198,7 +201,9 @@ class PilotSchedule extends Component
         $pendingQuery = ScheduleObservation::query()->ownedBy($user)->pendingReview();
 
         return view('livewire.pilot-schedule', [
-            'timeline' => PilotScheduleTimelineViewModel::build($month, $legs, $activities, $this->scheduleCorrections, canLog: $user->canUsePilotLogbook(), canOpenReleases: $user->canSaveFlightReleases()),
+            'timeline' => PilotScheduleTimelineViewModel::build($month, $legs, $activities, $this->scheduleCorrections, $now,
+                canLog: $canLog, canOpenReleases: $user->canSaveFlightReleases(), canAudit: $user->canUsePayAudit()),
+            'needingEntries' => $canLog ? $flightsNeedingEntries->for($user, $month, $month->endOfMonth(), $now) : collect(),
             'correctionFields' => $this->editing === null ? [] : $this->correctionFields(),
             'participations' => FlightParticipation::cases(),
             'pendingCount' => (clone $pendingQuery)->count(),

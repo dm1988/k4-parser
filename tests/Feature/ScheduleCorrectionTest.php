@@ -158,8 +158,8 @@ class ScheduleCorrectionTest extends TestCase
         $this->schedule($user)
             ->call('remove', 'leg:'.$leg->public_id, 1)
             ->assertHasNoErrors()
-            ->assertSee('Removed by you')
-            ->assertSee('Logbook · Confirmed')
+            ->assertSee('Removed by you · Confirmed entry')
+            ->assertSee('View logbook entry')
             ->assertDontSee('Log flight');
 
         $this->assertSame(ScheduleDisposition::Removed, $leg->fresh()->disposition);

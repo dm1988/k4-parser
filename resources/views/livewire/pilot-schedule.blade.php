@@ -64,6 +64,27 @@
         </a>
     </nav>
 
+    @if ($needingEntries->isNotEmpty())
+        <section aria-labelledby="needing-entries-heading" class="rounded-xl border border-[#1B365D]/15 bg-white p-4 dark:border-slate-700 dark:bg-slate-900" data-needing-entries>
+            <h2 id="needing-entries-heading" class="font-semibold text-[#1B365D] dark:text-slate-100">Flights needing logbook entries · {{ $needingEntries->count() }}</h2>
+            <p class="mt-1 text-xs text-[#4A5568] dark:text-slate-400">Scheduled flights in {{ $timeline->monthLabel }} that have ended without a confirmed entry. Upcoming, proposed, and cancelled flights are not counted.</p>
+            <ul class="mt-3 flex flex-col divide-y divide-[#1B365D]/10 dark:divide-slate-800">
+                @foreach ($needingEntries as $leg)
+                    <li wire:key="needing-{{ $leg->public_id }}" class="flex flex-wrap items-center justify-between gap-2 py-2">
+                        <a href="#leg-{{ $leg->public_id }}" class="min-w-0 rounded font-mono text-sm text-[#0B0E14] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200">
+                            {{ $leg->displayDesignator() }} {{ $leg->routeLabel() }} · {{ $leg->scheduled_departure_at->utc()->format('M j H:i') }}Z
+                            <span class="font-sans text-xs text-[#4A5568] dark:text-slate-400">· {{ $leg->logbookEntry === null ? 'Not logged' : 'Draft entry' }}</span>
+                        </a>
+                        <a href="{{ $leg->logbookEntry === null ? route('logbook.entries.create', ['leg' => $leg->public_id]) : route('logbook.entries.show', $leg->logbookEntry->public_id) }}" wire:navigate
+                            class="text-xs font-semibold text-[#1B365D] underline decoration-[#C5A059] underline-offset-2 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200">
+                            {{ $leg->logbookEntry !== null ? 'Continue entry' : ($leg->participation === \App\Enums\FlightParticipation::Deadhead ? 'Log positioning' : 'Log flight') }}
+                        </a>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
     @forelse ($timeline->days as $day)
         <section aria-labelledby="day-{{ $day['date'] }}" class="flex flex-col gap-2">
             <h3 id="day-{{ $day['date'] }}" class="font-mono text-xs font-semibold uppercase tracking-wide text-[#4A5568] dark:text-slate-400"><time datetime="{{ $day['date'] }}">{{ $day['label'] }}</time></h3>
@@ -80,6 +101,7 @@
                                 {{ implode(' · ', array_filter([$entry['subtitle'], ...$entry['badges'], $entry['source']])) }}
                             </span>
                             @if ($entry['baseline'])<span class="block text-xs text-[#4A5568] dark:text-slate-400">{{ $entry['baseline'] }}</span>@endif
+                            @if ($entry['statusNote'])<span class="block text-xs text-amber-900 dark:text-amber-200" data-status-note>{{ $entry['statusNote'] }}</span>@endif
                             @if ($entry['corrected'] !== [])
                                 <span class="mt-0.5 flex flex-wrap gap-x-3 text-xs text-[#4A5568] dark:text-slate-400" data-corrected-fields>
                                     @foreach ($entry['corrected'] as $note)
