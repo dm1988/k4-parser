@@ -59,8 +59,9 @@ final readonly class PayAuditTableViewModel
 
     /**
      * @param  Table  $table
+     * @param  array<string, string>  $audit  The selection that logbook links carry back to the audit.
      */
-    public static function make(array $table): self
+    public static function make(array $table, array $audit = []): self
     {
         $columns = array_map(fn (array $column): array => [
             'code' => $column['code'],
@@ -83,7 +84,7 @@ final readonly class PayAuditTableViewModel
             columns: $columns,
             tableColumns: array_values(array_filter($columns, fn (array $column): bool => ! in_array($column['code'], $hiddenCodes, true))),
             hiddenColumns: $hidden,
-            days: array_map(fn (array $day): array => self::day($day), $table['days']),
+            days: array_map(fn (array $day): array => self::day($day, $audit), $table['days']),
             totals: array_map(fn (array $total): array => self::total($total), $table['totals']),
             header: array_map(fn (string $key, array $cell): array => [
                 'label' => match (true) {
@@ -148,9 +149,10 @@ final readonly class PayAuditTableViewModel
 
     /**
      * @param  Day  $day
+     * @param  array<string, string>  $audit
      * @return array<string, mixed>
      */
-    private static function day(array $day): array
+    private static function day(array $day, array $audit): array
     {
         $date = CarbonImmutable::parse($day['date'], 'UTC');
         $sources = $day['sources'];
@@ -192,7 +194,7 @@ final readonly class PayAuditTableViewModel
                 'scheduled' => self::duration($activity['scheduled_seconds']),
                 'actual' => self::duration($activity['actual_seconds']),
                 'credit' => self::cell($activity['credit']),
-                'entryHref' => $activity['entry_public_id'] === null ? null : route('logbook.entries.show', $activity['entry_public_id']),
+                'entryHref' => $activity['entry_public_id'] === null ? null : route('logbook.entries.show', array_filter(['entry' => $activity['entry_public_id'], 'audit' => $audit])),
                 'revision' => $activity['revision_number'],
                 'notes' => $activity['notes'],
             ], $day['activities']),

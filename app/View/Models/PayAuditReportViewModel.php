@@ -124,6 +124,7 @@ final readonly class PayAuditReportViewModel
         $groups = ['needs_review' => [], 'included' => [], 'other' => [], 'context' => []];
         $inputEntries = collect($report['inputs'])->where('type', 'inclusion')->pluck('entry_id')->all();
         $carriers = collect($report['inputs'])->where('type', 'deadhead_carrier')->keyBy('leg_id');
+        $audit = self::selectionQueryFor($selection);
 
         foreach ($report['activities'] as $activity) {
             $group = match (true) {
@@ -150,7 +151,7 @@ final readonly class PayAuditReportViewModel
                 'revision' => $activity['revision_number'],
                 'amending' => $activity['amending'],
                 'completed' => $activity['completed'],
-                'entryHref' => route('logbook.entries.show', $activity['entry_public_id']),
+                'entryHref' => route('logbook.entries.show', ['entry' => $activity['entry_public_id'], 'audit' => $audit]),
                 'entryPublicId' => $activity['entry_public_id'],
                 'canReviewInclusion' => $activity['kind'] === 'flight' && $activity['leg_public_id'] === null,
                 'canConfirmBlock' => $activity['block_state'] === 'needs_evidence' && $activity['out_at'] === null && $activity['reported_total_seconds'] !== null,
@@ -193,7 +194,7 @@ final readonly class PayAuditReportViewModel
                 [...$groups['included'], ...$groups['other']],
                 fn (array $row): bool => $row['hasInclusionInput'] && ! $row['canConfirmBlock'],
             )),
-            table: $table === null ? null : PayAuditTableViewModel::make($table),
+            table: $table === null ? null : PayAuditTableViewModel::make($table, $audit),
             isCurrentFormat: $report['schema_version'] === PayAuditReportBuilder::SCHEMA_VERSION,
             versions: 'Schema '.$report['schema_version'].' · '.$versions,
             isEmpty: $report['activities'] === [] && ! $hasScheduledLegs,
@@ -256,9 +257,21 @@ final readonly class PayAuditReportViewModel
      */
     public function selectionQuery(): array
     {
-        return array_filter($this->selection['mode'] === PayAuditSelectionMode::PayrollMonth->value
-            ? ['mode' => $this->selection['mode'], 'month' => (string) $this->selection['label'], 'cutoff' => $this->selection['cutoff']]
-            : ['mode' => $this->selection['mode'], 'from' => $this->selection['starts_on'], 'to' => $this->selection['ends_on'], 'cutoff' => $this->selection['cutoff']]);
+        return self::selectionQueryFor($this->selection);
+    }
+
+    /**
+     * Query parameters that reproduce a report's selection. Logbook links carry them, so a
+     * pilot who leaves the audit for a logbook task can return to the same period and cutoff.
+     *
+     * @param  array<string, mixed>  $selection
+     * @return array<string, string>
+     */
+    public static function selectionQueryFor(array $selection): array
+    {
+        return array_filter(array_map(strval(...), $selection['mode'] === PayAuditSelectionMode::PayrollMonth->value
+            ? ['mode' => $selection['mode'], 'month' => $selection['label'] ?? '', 'cutoff' => $selection['cutoff'] ?? '']
+            : ['mode' => $selection['mode'], 'from' => $selection['starts_on'] ?? '', 'to' => $selection['ends_on'] ?? '', 'cutoff' => $selection['cutoff'] ?? '']));
     }
 
     /**

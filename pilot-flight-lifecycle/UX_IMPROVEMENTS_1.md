@@ -54,7 +54,7 @@ Deadheads should use a positioning/deadhead workflow rather than defaulting to o
 
 Add a period-aware “Flights needing logbook entries” view. Future assignments must not count as missing actuals.
 
-3. [ ] Improve the schedule-to-logbook handoff
+3. [x] Improve the schedule-to-logbook handoff
 Preserve prefilled identity and blank actual times.
 - Explain which fields are required to confirm an entry.
 - Distinguish information needed for pay calculations from optional logbook detail.

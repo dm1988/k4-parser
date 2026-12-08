@@ -20,11 +20,23 @@
                 Times are UTC on the flight date; a time earlier than the one before it rolls to the next day.
             </p>
         </div>
-        <a href="{{ route('logbook.index') }}" wire:navigate class="rounded text-sm font-semibold text-[#1B365D] underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200">Logbook</a>
+        <div class="flex flex-wrap items-center gap-4">
+            @if ($auditReturnHref)
+                <a href="{{ $auditReturnHref }}" wire:navigate data-audit-return class="inline-flex items-center gap-1 rounded text-sm font-semibold text-[#1B365D] underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200">
+                    <x-heroicon-o-arrow-uturn-left class="h-4 w-4" aria-hidden="true" />Return to audit preparation
+                </a>
+            @endif
+            <a href="{{ route('logbook.index') }}" wire:navigate class="rounded text-sm font-semibold text-[#1B365D] underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200">Logbook</a>
+        </div>
     </header>
 
     @if (session('status'))
-        <p role="status" class="rounded-lg border border-[#1B365D]/15 bg-white p-3 text-sm text-[#0B0E14] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{{ session('status') }}</p>
+        <div role="status" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#1B365D]/15 bg-white p-3 text-sm text-[#0B0E14] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+            <p>{{ session('status') }}</p>
+            @if ($auditReturnHref)
+                <a href="{{ $auditReturnHref }}" wire:navigate class="inline-flex min-h-9 items-center rounded-lg bg-[#1B365D] px-3 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-[#C5A059]">Return to audit preparation</a>
+            @endif
+        </div>
     @endif
     <x-input-error :messages="$errors->get('form')" />
 
@@ -74,10 +86,35 @@
     @endif
 
     <form wire:submit="confirm" class="flex flex-col gap-5" novalidate>
+        <section aria-labelledby="entry-needs-heading" class="rounded-xl border border-[#1B365D]/15 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-900" data-entry-needs>
+            <h2 id="entry-needs-heading" class="font-semibold text-[#1B365D] dark:text-slate-100">What this entry needs</h2>
+            <dl class="mt-2 grid gap-2 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                <dt class="text-xs font-semibold uppercase tracking-wide text-[#4A5568] dark:text-slate-400">To confirm</dt>
+                <dd class="text-[#0B0E14] dark:text-slate-200">Entry type and flight date (UTC).</dd>
+                <dt class="text-xs font-semibold uppercase tracking-wide text-[#4A5568] dark:text-slate-400">For the pay audit</dt>
+                <dd>
+                    <ul class="flex flex-col gap-1">
+                        @foreach ($payNeeds as $need)
+                            <li class="flex items-start gap-2 text-[#0B0E14] dark:text-slate-200">
+                                @if ($need['met'])
+                                    <x-heroicon-m-check-circle class="mt-0.5 h-4 w-4 shrink-0 text-[#1B365D] dark:text-blue-300" aria-hidden="true" /><span class="sr-only">Ready:</span>
+                                @else
+                                    <x-heroicon-o-exclamation-circle class="mt-0.5 h-4 w-4 shrink-0 text-[#C5A059]" aria-hidden="true" /><span class="sr-only">Missing:</span>
+                                @endif
+                                <span>{{ $need['text'] }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </dd>
+                <dt class="text-xs font-semibold uppercase tracking-wide text-[#4A5568] dark:text-slate-400">Optional</dt>
+                <dd class="text-[#4A5568] dark:text-slate-300">Everything else is logbook detail: roles, landings, night, instrument, approaches, and remarks.</dd>
+            </dl>
+        </section>
+
         <fieldset class="grid gap-3 rounded-xl border border-[#1B365D]/15 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-700 dark:bg-slate-900">
             <legend class="px-1 text-sm font-semibold text-[#1B365D] dark:text-slate-100">Flight</legend>
             <div>
-                <x-input-label for="entry-kind" value="Entry type" />
+                <x-input-label for="entry-kind">Entry type <span class="text-xs font-normal text-[#4A5568] dark:text-slate-400">· required</span></x-input-label>
                 <select id="entry-kind" wire:model.live.change="form.kind" class="mt-1 block w-full rounded-md border-gray-300 bg-white text-gray-900 shadow-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100">
                     @foreach ($kinds as $kind)
                         <option value="{{ $kind->value }}">{{ $kind->label() }}</option>
@@ -90,7 +127,7 @@
             </div>
             @foreach ($flightFields as $field => [$label, $type])
                 <div>
-                    <x-input-label for="entry-{{ $field }}" :value="$label" />
+                    <x-input-label for="entry-{{ $field }}">{{ $label }}@if ($field === 'flight_date') <span class="text-xs font-normal text-[#4A5568] dark:text-slate-400">· required</span>@endif</x-input-label>
                     <x-text-input id="entry-{{ $field }}" type="{{ $type }}" wire:model.live.blur="form.{{ $field }}" autocomplete="off" :class="$type === 'text' ? $inputClass.' uppercase' : $inputClass" aria-describedby="entry-{{ $field }}-hint" />
                     @if ($hint($field))<p id="entry-{{ $field }}-hint" class="mt-1 text-xs text-[#4A5568] dark:text-slate-400" data-prefilled="{{ $field }}">{{ $hint($field) }}</p>@endif
                     <x-input-error :messages="$errors->get('form.'.$field)" class="mt-1" />
@@ -102,11 +139,26 @@
             <legend class="px-1 text-sm font-semibold text-[#1B365D] dark:text-slate-100">Actual times (UTC)</legend>
             @foreach ($clockLabels as $field => $label)
                 <div>
-                    <x-input-label for="entry-{{ $field }}" :value="$label" />
+                    <x-input-label for="entry-{{ $field }}">{{ $label }}@if (in_array($field, ['out', 'in'], true)) <span class="text-xs font-normal text-[#4A5568] dark:text-slate-400">· for pay</span>@endif</x-input-label>
                     <x-text-input id="entry-{{ $field }}" wire:model.live.blur="form.{{ $field }}" inputmode="numeric" placeholder="HH:MM" autocomplete="off" :class="$inputClass" />
                     <x-input-error :messages="$errors->get('form.'.$field)" class="mt-1" />
                 </div>
             @endforeach
+            @if ($actualTimes !== [])
+                <div class="col-span-full flex flex-col gap-1 rounded-lg bg-[#F8F9FA] p-3 font-mono text-xs text-[#0B0E14] dark:bg-slate-800/60 dark:text-slate-200" data-actual-times aria-live="polite">
+                    <p class="flex flex-wrap gap-x-4 gap-y-1">
+                        @foreach ($actualTimes as $time)
+                            <span>{{ $time['label'] }} {{ $time['at'] }}@if ($time['nextDay']) <span class="font-sans text-[#4A5568] dark:text-slate-400">(next day)</span>@endif</span>
+                        @endforeach
+                    </p>
+                    @if ($calculatedTimes !== [])
+                        <p class="flex flex-wrap gap-x-4 gap-y-1" data-calculated-times>
+                            @isset($calculatedTimes['total'])<span>Block (OUT to IN) {{ $calculatedTimes['total'] }}</span>@endisset
+                            @isset($calculatedTimes['air'])<span>Air (OFF to ON) {{ $calculatedTimes['air'] }}</span>@endisset
+                        </p>
+                    @endif
+                </div>
+            @endif
         </fieldset>
 
         <fieldset class="grid grid-cols-2 gap-3 rounded-xl border border-[#1B365D]/15 bg-white p-4 sm:grid-cols-4 dark:border-slate-700 dark:bg-slate-900">

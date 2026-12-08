@@ -7,6 +7,7 @@ use App\Actions\Logbook\SaveLogbookDraft;
 use App\Enums\FlightParticipation;
 use App\Enums\LogbookEntryKind;
 use App\Enums\LogbookEntrySource;
+use App\Enums\PayAuditSelectionMode;
 use App\Enums\ScheduleDisposition;
 use App\Models\FlightReleaseRevision;
 use App\Models\LogbookEntry;
@@ -29,6 +30,10 @@ use Livewire\Component;
  * schedule or a saved release are labelled with their source and never become actual times.
  * A flight the schedule shows as proposed, cancelled, or removed is recorded only after the
  * pilot confirms flying it; the confirmed revision keeps that schedule status as evidence.
+ *
+ * Opened from the pay audit, the editor keeps the audit's period and cutoff through each save
+ * so the pilot can return to the same audit. A save is accepted once per page, so a repeated
+ * click or a queued retry cannot record the entry twice.
  */
 class LogbookEntryEditor extends Component
 {
@@ -44,8 +49,20 @@ class LogbookEntryEditor extends Component
     #[Url]
     public string $leg = '';
 
+    /**
+     * The pay audit selection to return to: `mode`, `month`, `from`, `to`, and `cutoff`.
+     *
+     * @var array<string, mixed>
+     */
+    #[Url]
+    public array $audit = [];
+
     #[Locked]
     public ?string $entryId = null;
+
+    /** Set once a save or confirmation succeeds; later submissions from this page are ignored. */
+    #[Locked]
+    public bool $submitted = false;
 
     #[Locked]
     public ?string $legId = null;
@@ -89,7 +106,7 @@ class LogbookEntryEditor extends Component
             $existing = $user->logbookEntries()->where('pilot_flight_leg_id', $leg->id)->value('public_id');
 
             if (is_string($existing)) {
-                $this->redirect(route('logbook.entries.show', $existing), navigate: true);
+                $this->redirect($this->entryUrl($existing), navigate: true);
 
                 return;
             }
@@ -102,6 +119,11 @@ class LogbookEntryEditor extends Component
     public function saveDraft(): void
     {
         $user = $this->authorizedUser();
+
+        if ($this->submitted) {
+            return;
+        }
+
         $form = $this->validatedForm();
 
         if (! $this->scheduleDiscrepancyResolved($user)) {
@@ -116,13 +138,19 @@ class LogbookEntryEditor extends Component
             return;
         }
 
+        $this->submitted = true;
         session()->flash('status', $entry->isConfirmed() ? 'Amendment draft saved. Your logbook keeps using the confirmed entry until you confirm it.' : 'Draft saved.');
-        $this->redirect(route('logbook.entries.show', $entry->public_id), navigate: true);
+        $this->redirect($this->entryUrl($entry->public_id), navigate: true);
     }
 
     public function confirm(): void
     {
         $user = $this->authorizedUser();
+
+        if ($this->submitted) {
+            return;
+        }
+
         $form = $this->validatedForm();
         $this->validate(['amendmentReason' => ['nullable', 'string', 'max:500']], [], ['amendmentReason' => 'amendment note']);
 
@@ -145,8 +173,9 @@ class LogbookEntryEditor extends Component
             return;
         }
 
+        $this->submitted = true;
         session()->flash('status', $revision->number === 1 ? 'Entry confirmed.' : 'Amendment confirmed as revision '.$revision->number.'. Earlier revisions are kept.');
-        $this->redirect(route('logbook.entries.show', $revision->entry->public_id), navigate: true);
+        $this->redirect($this->entryUrl($revision->entry->public_id), navigate: true);
     }
 
     public function useCalculatedTimes(): void
@@ -180,7 +209,7 @@ class LogbookEntryEditor extends Component
         }
 
         session()->flash('status', $remaining === null ? 'Draft discarded.' : 'Amendment discarded. The confirmed entry is unchanged.');
-        $this->redirect($remaining === null ? route('logbook.index') : route('logbook.entries.show', $remaining->public_id), navigate: true);
+        $this->redirect($remaining === null ? ($this->auditReturnUrl() ?? route('logbook.index')) : $this->entryUrl($remaining->public_id), navigate: true);
     }
 
     public function linkLeg(string $legId): void
@@ -228,6 +257,10 @@ class LogbookEntryEditor extends Component
             'kinds' => LogbookEntryKind::cases(),
             'scheduleDiscrepancy' => $this->scheduleDiscrepancy($user, $entry),
             'isPositioning' => ($this->form['kind'] ?? '') === LogbookEntryKind::Positioning->value,
+            'actualTimes' => $this->actualTimes($actuals),
+            'calculatedTimes' => array_map(LogbookDuration::clock(...), LogbookEntryFields::actualDurations($actuals)),
+            'payNeeds' => $this->payNeeds($actuals, $leg),
+            'auditReturnHref' => $this->auditReturnUrl(),
         ]);
     }
 
@@ -278,6 +311,101 @@ class LogbookEntryEditor extends Component
         }
 
         return $changes;
+    }
+
+    /**
+     * Each recorded actual time as a full UTC instant, flagging the times that rolled past the
+     * flight date, so an overnight arrival shows its own date.
+     *
+     * @param  array<string, mixed>  $actuals
+     * @return list<array{label: string, at: string, nextDay: bool}>
+     */
+    private function actualTimes(array $actuals): array
+    {
+        $times = [];
+
+        foreach (LogbookEntryFields::CLOCKS as $field => $attribute) {
+            $at = $actuals[$attribute] ?? null;
+
+            if ($at instanceof CarbonImmutable && ($actuals['flight_date'] ?? null) instanceof CarbonImmutable) {
+                $times[] = ['label' => strtoupper($field), 'at' => $at->utc()->format('D M j H:i').'Z', 'nextDay' => ! $at->utc()->isSameDay($actuals['flight_date'])];
+            }
+        }
+
+        return $times;
+    }
+
+    /**
+     * What the pay audit can use from this entry as entered, and what it still lacks. Only
+     * actual OUT and IN establish block; planned times are never used.
+     *
+     * @param  array<string, mixed>  $actuals
+     * @return list<array{met: bool, text: string}>
+     */
+    private function payNeeds(array $actuals, ?PilotFlightLeg $leg): array
+    {
+        $kind = LogbookEntryKind::tryFrom((string) ($this->form['kind'] ?? ''));
+
+        if ($kind === LogbookEntryKind::Simulator || $kind === LogbookEntryKind::Ground) {
+            return [['met' => true, 'text' => $kind->label().' entries are not used for flight block pay.']];
+        }
+
+        $block = LogbookEntryFields::actualDurations($actuals)['total'] ?? null;
+        $needs = [[
+            'met' => $block !== null,
+            'text' => $block !== null
+                ? 'Actual block '.LogbookDuration::clock($block).' from OUT and IN.'
+                : 'OUT and IN in UTC. Without them the pay audit cannot use this flight\'s block.',
+        ]];
+
+        if ($kind === LogbookEntryKind::Positioning) {
+            $needs[] = ['met' => $leg !== null, 'text' => $leg !== null
+                ? 'Linked to your schedule, so the pay audit can credit it as a deadhead.'
+                : 'Link to a deadhead leg on your schedule. Unlinked positioning is not credited as deadhead.'];
+        } else {
+            $needs[] = ['met' => $leg !== null, 'text' => $leg !== null
+                ? 'Linked to your schedule, so the pay audit counts it as Kalitta flying.'
+                : 'Link to your schedule, or confirm it in the pay audit, so it counts as Kalitta flying.'];
+        }
+
+        return $needs;
+    }
+
+    /**
+     * The pay audit selection carried from the audit, keeping only well-formed values.
+     *
+     * @return array<string, string>
+     */
+    private function auditQuery(): array
+    {
+        $query = [];
+
+        foreach (['mode', 'month', 'from', 'to', 'cutoff'] as $key) {
+            $value = $this->audit[$key] ?? null;
+            $valid = is_string($value) && match ($key) {
+                'mode' => PayAuditSelectionMode::tryFrom($value) !== null,
+                'month' => preg_match('/\A[\w \-]{1,40}\z/u', $value) === 1,
+                default => preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $value) === 1,
+            };
+
+            if ($valid) {
+                $query[$key] = $value;
+            }
+        }
+
+        return isset($query['mode']) ? $query : [];
+    }
+
+    private function auditReturnUrl(): ?string
+    {
+        $query = $this->auditQuery();
+
+        return $query === [] ? null : route('audits.pay', $query);
+    }
+
+    private function entryUrl(string $publicId): string
+    {
+        return route('logbook.entries.show', array_filter(['entry' => $publicId, 'audit' => $this->auditQuery()]));
     }
 
     /**
@@ -338,7 +466,7 @@ class LogbookEntryEditor extends Component
         }
 
         session()->flash('status', $message);
-        $this->redirect(route('logbook.entries.show', $entry->public_id), navigate: true);
+        $this->redirect($this->entryUrl($entry->public_id), navigate: true);
     }
 
     /**
