@@ -4,7 +4,7 @@ Give pilots one place to find their flights across **Schedule**, **Flight Brief*
 
 ## Search experience
 
-Add **Search flights** to the signed-in navigation on desktop and mobile. Provide a quick search for a flight number, airport code, or tail number and a full results page with combinable filters. A date or date range can also start a search on its own. Quick search shows a short list with a link to see all matches. The full page shows active filters, supports keyboard navigation, and restores the criteria when returning from a result. [Search layout](FEATURES_UI_UX.md#search-flights)
+Add a **Search flights** field to the signed-in navigation: always visible on desktop, opened from a search icon on mobile. One term searches a flight number, airport code, or tail number, and a date or date range can also start a search on its own. While typing, the field shows a short list of matches with a link to see all of them; Enter opens the full results page. The full page shows active filters as removable chips and offers **Advanced search** for the combinable filters below, open when no search has run, when nothing matched, or when an advanced filter is in use. It supports keyboard navigation and restores the criteria when returning from a result. [Search layout](FEATURES_UI_UX.md#search-flights)
 
 | Filter | Matching rule |
 | --- | --- |

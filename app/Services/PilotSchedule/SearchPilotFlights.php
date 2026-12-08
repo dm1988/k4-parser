@@ -8,6 +8,7 @@ use App\Models\LogbookEntryRevision;
 use App\Models\PilotFlightLeg;
 use App\Models\User;
 use App\ValueObjects\FlightDesignator;
+use App\ValueObjects\QuickFlightQuery;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -22,7 +23,7 @@ use Illuminate\Pagination\Paginator;
  */
 class SearchPilotFlights
 {
-    public const FILTERS = ['flight', 'from', 'to', 'tail', 'date_from', 'date_to'];
+    public const FILTERS = ['q', 'flight', 'from', 'to', 'tail', 'date_from', 'date_to'];
 
     public const SOURCE_SCHEDULE = 'schedule';
 
@@ -130,20 +131,74 @@ class SearchPilotFlights
         $dateTo = filled($criteria['date_to'] ?? null) ? CarbonImmutable::parse((string) $criteria['date_to'], 'UTC')->startOfDay() : $dateFrom;
         $tail = ScheduleObservationNormalizer::tail($criteria['tail'] ?? null);
         $column = static fn (string $name): string => $table.'.'.$name;
+        $quick = QuickFlightQuery::parse($criteria['q'] ?? null);
 
         return $query
-            ->when($flight !== null, function (Builder $query) use ($flight, $column): void {
-                $query->where($column('flight_number'), $flight->number)
-                    ->when($flight->suffix !== null, fn (Builder $query) => $query->where($column('flight_suffix'), $flight->suffix))
-                    ->when($flight->carrier !== null, fn (Builder $query) => $query->where(fn (Builder $carrier) => $carrier
-                        ->whereIn($column('carrier'), $this->carrierAliases->groups([$flight->carrier])[$flight->carrier])
-                        ->orWhereNull($column('carrier'))));
-            })
+            ->when($quick?->isDate(), fn (Builder $query) => $query
+                ->where($column($dateColumn), '>=', CarbonImmutable::parse((string) $quick->dateFrom, 'UTC')->startOfDay())
+                ->where($column($dateColumn), '<=', CarbonImmutable::parse((string) $quick->dateTo, 'UTC')->startOfDay()))
+            ->when($quick !== null && ! $quick->isDate(), fn (Builder $query) => $query->where(function (Builder $any) use ($quick, $column): void {
+                if ($quick->flight !== null) {
+                    $any->orWhere(fn (Builder $flight) => $this->whereFlight($flight, $quick->flight, $column));
+                }
+
+                if ($quick->airport !== null) {
+                    $airports = $this->airportAliases->for($quick->airport);
+                    $any->orWhereIn($column('origin'), $airports)->orWhereIn($column('destination'), $airports);
+                }
+
+                if ($quick->tail !== null) {
+                    $any->orWhere($column('tail_number'), $quick->tail);
+                }
+            }))
+            ->when($flight !== null, fn (Builder $query) => $this->whereFlight($query, $flight, $column))
             ->when(filled($criteria['from'] ?? null), fn (Builder $query) => $query->whereIn($column('origin'), $this->airportAliases->for((string) $criteria['from'])))
             ->when(filled($criteria['to'] ?? null), fn (Builder $query) => $query->whereIn($column('destination'), $this->airportAliases->for((string) $criteria['to'])))
             ->when(filled($criteria['tail'] ?? null), fn (Builder $query) => $query->where($column('tail_number'), $tail ?? ''))
             ->when($dateFrom !== null, fn (Builder $query) => $query->where($column($dateColumn), '>=', $dateFrom))
             ->when($dateTo !== null, fn (Builder $query) => $query->where($column($dateColumn), '<=', $dateTo));
+    }
+
+    /**
+     * The facts a record matched, for labeling each hit. Entered filters all matched; of the
+     * quick term's readings, only the ones this record's own facts satisfy are listed, so a
+     * single airport says whether it matched the departure or the destination.
+     *
+     * @param  array<string, ?string>  $criteria
+     * @return list<string>
+     */
+    public function matchedOn(PilotFlightLeg|FlightReleaseRevision|LogbookEntryRevision $record, array $criteria): array
+    {
+        $quick = QuickFlightQuery::parse($criteria['q'] ?? null);
+        $airports = $quick?->airport === null ? [] : $this->airportAliases->for($quick->airport);
+        $flight = $quick?->flight;
+
+        return array_values(array_unique(array_filter([
+            filled($criteria['flight'] ?? null) || ($flight !== null && $record->flight_number === $flight->number && ($flight->suffix === null || $record->flight_suffix === $flight->suffix)) ? 'flight number' : null,
+            filled($criteria['from'] ?? null) || in_array($record->origin, $airports, true) ? 'departure' : null,
+            filled($criteria['to'] ?? null) || in_array($record->destination, $airports, true) ? 'destination' : null,
+            filled($criteria['tail'] ?? null) || ($quick?->tail !== null && $record->tail_number === $quick->tail) ? 'tail' : null,
+            filled($criteria['date_from'] ?? null) || $quick?->isDate() ? 'date' : null,
+        ])));
+    }
+
+    /**
+     * Matches the number, any entered suffix, and the carrier through its known aliases. A
+     * record without a recorded carrier still matches a carrier-qualified search.
+     *
+     * @template TModel of PilotFlightLeg|FlightReleaseRevision|LogbookEntryRevision
+     *
+     * @param  Builder<TModel>  $query
+     * @param  callable(string): string  $column
+     * @return Builder<TModel>
+     */
+    private function whereFlight(Builder $query, FlightDesignator $flight, callable $column): Builder
+    {
+        return $query->where($column('flight_number'), $flight->number)
+            ->when($flight->suffix !== null, fn (Builder $query) => $query->where($column('flight_suffix'), $flight->suffix))
+            ->when($flight->carrier !== null, fn (Builder $query) => $query->where(fn (Builder $carrier) => $carrier
+                ->whereIn($column('carrier'), $this->carrierAliases->groups([$flight->carrier])[$flight->carrier])
+                ->orWhereNull($column('carrier'))));
     }
 
     /**

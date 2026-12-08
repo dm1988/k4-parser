@@ -28,17 +28,67 @@
         @endif
 
         <div class="col-start-2 row-start-1 flex items-center gap-1 justify-self-end lg:col-start-3 lg:gap-2">
-            @if ($navigation->searchHref)
-                <a href="{{ $navigation->searchHref }}" data-flight-search-link aria-current="{{ $navigation->searchActive ? 'page' : 'false' }}"
-                    aria-label="{{ __('Search flights') }}"
-                    @class([
-                        'flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md px-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C5A059]',
-                        'bg-[#E9F0F8] text-[#1B365D] dark:bg-slate-700 dark:text-slate-100' => $navigation->searchActive,
-                        'text-slate-600 hover:bg-slate-100 hover:text-[#1B365D] dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white' => ! $navigation->searchActive,
-                    ])>
-                    <x-heroicon-o-magnifying-glass class="h-5 w-5 shrink-0" />
-                    <span class="hidden whitespace-nowrap xl:inline">{{ __('Search flights') }}</span>
-                </a>
+            @if ($navigation->searchAction)
+                <div data-flight-search class="lg:relative"
+                    x-data="flightSearchField({ url: @js($navigation->searchSuggestionsUrl), query: @js($navigation->searchQuery), expanded: @js($navigation->searchActive) })"
+                    @click.outside="close()" @focusout="if (! $el.contains($event.relatedTarget)) close()">
+                    <button type="button" data-flight-search-toggle aria-label="{{ __('Search flights') }}" aria-controls="flight-search-form"
+                        aria-expanded="{{ $navigation->searchActive ? 'true' : 'false' }}" x-bind:aria-expanded="expanded"
+                        @click="expanded = ! expanded; if (expanded) $nextTick(() => $refs.input.focus())"
+                        @class([
+                            'flex min-h-11 min-w-11 items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C5A059] lg:hidden',
+                            'bg-[#E9F0F8] text-[#1B365D] dark:bg-slate-700 dark:text-slate-100' => $navigation->searchActive,
+                            'text-slate-600 hover:bg-slate-100 hover:text-[#1B365D] dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white' => ! $navigation->searchActive,
+                        ])>
+                        <x-heroicon-o-magnifying-glass class="h-5 w-5 shrink-0" />
+                    </button>
+
+                    <form id="flight-search-form" method="GET" action="{{ $navigation->searchAction }}" role="search" aria-label="{{ __('Search flights') }}"
+                        @class([
+                            'hidden border-slate-200 bg-white max-lg:absolute max-lg:inset-x-0 max-lg:top-full max-lg:border-b max-lg:px-4 max-lg:py-3 max-lg:shadow-sm sm:max-lg:px-6 lg:block dark:border-slate-800 dark:bg-slate-900',
+                            'max-lg:block' => $navigation->searchActive,
+                        ])
+                        x-bind:class="{ 'max-lg:block': expanded }">
+                        <label for="flight-search-input" class="sr-only">{{ __('Search flights') }}</label>
+                        <div class="relative">
+                            <x-heroicon-o-magnifying-glass class="pointer-events-none absolute start-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                            <input id="flight-search-input" x-ref="input" type="search" name="q" value="{{ $navigation->searchQuery }}" maxlength="40"
+                                placeholder="{{ __('Search flights') }}" autocomplete="off" spellcheck="false" enterkeyhint="search"
+                                role="combobox" aria-autocomplete="list" aria-controls="flight-search-listbox" aria-expanded="false" aria-describedby="flight-search-help"
+                                x-model="query" @input="changed()" @focus="reopen()"
+                                @keydown.arrow-down.prevent="move(1)" @keydown.arrow-up.prevent="move(-1)" @keydown.enter="choose($event)" @keydown.escape.stop="escape($el)"
+                                x-bind:aria-expanded="open" x-bind:aria-activedescendant="optionId(active)"
+                                class="block min-h-11 w-full rounded-md border border-slate-200 bg-slate-50 py-2 ps-8 pe-3 text-sm text-[#0B0E14] placeholder:text-slate-500 focus:border-[#1B365D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#C5A059]/40 lg:min-h-10 lg:w-40 xl:w-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus:bg-slate-900 [&::-webkit-search-cancel-button]:cursor-pointer">
+                            <span id="flight-search-help" class="sr-only">{{ __('Flight number, airport, tail number, or date. Press Enter for all results and advanced search.') }}</span>
+                        </div>
+
+                        <div id="flight-search-listbox" role="listbox" aria-label="{{ __('Matching flights') }}" hidden x-bind:hidden="! open"
+                            class="absolute inset-x-4 top-full z-50 mt-1 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg sm:inset-x-6 lg:inset-x-auto lg:end-0 lg:mt-2 lg:w-96 dark:border-slate-700 dark:bg-slate-900">
+                            <template x-for="(result, index) in results" :key="result.id">
+                                <a x-bind:id="optionId(index)" x-bind:href="result.href" role="option" tabindex="-1" x-bind:aria-selected="active === index"
+                                    @mouseenter="active = index"
+                                    x-bind:class="active === index ? 'bg-[#E9F0F8] dark:bg-slate-800' : ''"
+                                    class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 border-b border-slate-100 px-3 py-2 text-sm last:border-0 dark:border-slate-800">
+                                    <span class="flex min-w-0 items-baseline gap-2">
+                                        <span class="font-mono font-bold text-[#1B365D] dark:text-slate-100" x-text="result.designator"></span>
+                                        <span class="truncate font-mono text-[#0B0E14] dark:text-slate-200" x-text="result.route"></span>
+                                    </span>
+                                    <span class="font-mono text-xs text-[#4A5568] dark:text-slate-400" x-text="result.date"></span>
+                                    <span class="col-span-2 truncate text-xs text-[#4A5568] dark:text-slate-400" x-text="result.source + (result.matchedOn ? ' · Matched on ' + result.matchedOn : '')"></span>
+                                </a>
+                            </template>
+                            <a x-show="total > 0" x-bind:id="optionId(results.length)" x-bind:href="href" role="option" tabindex="-1" x-bind:aria-selected="active === results.length"
+                                @mouseenter="active = results.length"
+                                x-bind:class="active === results.length ? 'bg-[#E9F0F8] dark:bg-slate-800' : ''"
+                                class="flex items-center justify-between gap-2 px-3 py-2 text-sm font-semibold text-[#1B365D] dark:text-slate-100">
+                                <span x-text="total === 1 ? 'See the match and advanced search' : 'See all ' + total + ' matches'"></span>
+                                <x-heroicon-o-arrow-right class="h-4 w-4 shrink-0" aria-hidden="true" />
+                            </a>
+                            <p x-show="hint !== ''" x-text="hint" class="px-3 py-2 text-sm text-[#4A5568] dark:text-slate-300"></p>
+                        </div>
+                        <p class="sr-only" role="status" aria-live="polite" x-text="open ? (total > 0 ? total + ' matching flights' : hint) : ''"></p>
+                    </form>
+                </div>
             @endif
 
             <div class="relative" @click.outside="open = false" @focusout="if (!$el.contains($event.relatedTarget)) open = false"

@@ -13,14 +13,16 @@ final readonly class PrimaryNavigation
      */
     private function __construct(
         public array $destinations,
-        public ?string $searchHref,
+        public ?string $searchAction,
+        public ?string $searchSuggestionsUrl,
+        public string $searchQuery,
         public bool $searchActive,
     ) {}
 
     public static function for(?User $user, Request $request): self
     {
         if ($user === null) {
-            return new self([], null, false);
+            return new self([], null, null, '', false);
         }
 
         $is = static fn (string ...$patterns): bool => $request->routeIs(...$patterns);
@@ -51,10 +53,15 @@ final readonly class PrimaryNavigation
             $destinations[] = self::destination('reports', 'Reports', 'chart-bar', route($canUseLogbook ? 'reports.flight-time' : 'flight-delays.index'), $is('reports.*', 'flight-delays.*', 'audits.*'));
         }
 
+        $searchActive = $is('flights.search');
+        $searchQuery = $searchActive ? ($request->query('q') ?? $request->old('q')) : null;
+
         return new self(
             destinations: $destinations,
-            searchHref: $canUseSchedule ? route('flights.search') : null,
-            searchActive: $is('flights.search'),
+            searchAction: $canUseSchedule ? route('flights.search') : null,
+            searchSuggestionsUrl: $canUseSchedule ? route('flights.search.suggestions') : null,
+            searchQuery: is_string($searchQuery) ? $searchQuery : '',
+            searchActive: $searchActive,
         );
     }
 

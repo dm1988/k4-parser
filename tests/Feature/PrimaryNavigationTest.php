@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Js;
 use Tests\TestCase;
 
 class PrimaryNavigationTest extends TestCase
@@ -23,7 +24,8 @@ class PrimaryNavigationTest extends TestCase
                 'href="'.route('crew-bids.index').'" data-nav-destination="bids"',
                 'href="'.route('reports.flight-time').'" data-nav-destination="reports"',
             ], false)
-            ->assertSee('href="'.route('flights.search').'" data-flight-search-link', false);
+            ->assertSee('action="'.route('flights.search').'" role="search"', false)
+            ->assertSee('flightSearchField({ url: '.Js::from(route('flights.search.suggestions')), false);
     }
 
     public function test_delay_history_and_saved_releases_highlight_their_respective_destinations(): void
@@ -34,7 +36,7 @@ class PrimaryNavigationTest extends TestCase
         $this->get(route('flight-delays.index'))->assertOk()->assertSee('data-nav-destination="reports" aria-current="page"', false);
         $this->get(route('reports.flight-time'))->assertOk()->assertSee('data-nav-destination="reports" aria-current="page"', false);
         $this->get(route('flight-release.saved.index'))->assertOk()->assertSee('data-nav-destination="flight-brief" aria-current="page"', false);
-        $this->get(route('flights.search'))->assertOk()->assertSee('data-flight-search-link aria-current="page"', false);
+        $this->get(route('flights.search', ['q' => 'ANC']))->assertOk()->assertSee('name="q" value="ANC"', false);
     }
 
     public function test_schedule_falls_back_to_the_extractor_and_hides_unavailable_destinations(): void
@@ -46,7 +48,7 @@ class PrimaryNavigationTest extends TestCase
             ->assertDontSee('data-nav-destination="flight-brief"', false)
             ->assertDontSee('data-nav-destination="reports"', false)
             ->assertDontSee('data-nav-destination="logbook"', false)
-            ->assertDontSee('data-flight-search-link', false)
+            ->assertDontSee('data-flight-search', false)
             ->assertDontSee(route('crew-bids.index'));
     }
 

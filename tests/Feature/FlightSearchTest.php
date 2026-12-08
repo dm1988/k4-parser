@@ -173,4 +173,77 @@ class FlightSearchTest extends TestCase
             ->assertDontSee($confirmed->public_id)
             ->assertDontSee(route('logbook.index'), false);
     }
+
+    public function test_quick_search_matches_an_airport_at_either_end_and_labels_which_end_matched(): void
+    {
+        $user = User::factory()->create();
+        $outbound = PilotFlightLeg::factory()->for($user)->create(['origin' => 'ANC', 'destination' => 'YHM', 'service_date' => '2026-12-03', 'scheduled_departure_at' => '2026-12-03 10:00:00']);
+        $inbound = PilotFlightLeg::factory()->for($user)->create(['origin' => 'YHM', 'destination' => 'ANC', 'flight_number' => '256', 'service_date' => '2026-12-04', 'scheduled_departure_at' => '2026-12-04 10:00:00']);
+        $elsewhere = PilotFlightLeg::factory()->for($user)->create(['origin' => 'LAX', 'destination' => 'ORD', 'flight_number' => '257']);
+
+        $this->actingAs($user)->get(route('flights.search', ['q' => 'anc']))->assertOk()
+            ->assertSee('2 saved flights match')
+            ->assertSeeInOrder([$inbound->public_id, 'Matched on destination', $outbound->public_id, 'Matched on departure'])
+            ->assertDontSee($elsewhere->public_id);
+    }
+
+    #[TestWith(['K4 255-2', 'flight number'])]
+    #[TestWith(['n-773ck', 'tail'])]
+    public function test_quick_search_matches_a_flight_number_or_a_tail_number(string $term, string $matchedOn): void
+    {
+        $user = User::factory()->create();
+        $leg = PilotFlightLeg::factory()->for($user)->create(['flight_suffix' => '2', 'tail_number' => 'N773CK']);
+        $other = PilotFlightLeg::factory()->for($user)->create(['flight_number' => '300', 'tail_number' => 'N774CK']);
+
+        $this->actingAs($user)->get(route('flights.search', ['q' => $term]))->assertOk()
+            ->assertSee('data-search-result="'.$leg->public_id.'"', false)
+            ->assertSee('Matched on '.$matchedOn)
+            ->assertDontSee($other->public_id);
+    }
+
+    public function test_quick_search_accepts_a_date_range_on_its_own(): void
+    {
+        $user = User::factory()->create();
+        $first = PilotFlightLeg::factory()->for($user)->create(['service_date' => '2026-12-01', 'scheduled_departure_at' => '2026-12-01 10:00:00']);
+        $last = PilotFlightLeg::factory()->for($user)->create(['service_date' => '2026-12-02', 'scheduled_departure_at' => '2026-12-02 23:00:00']);
+        $after = PilotFlightLeg::factory()->for($user)->create(['service_date' => '2026-12-03', 'scheduled_departure_at' => '2026-12-03 01:00:00']);
+
+        $this->actingAs($user)->get(route('flights.search', ['q' => '2026-12-01 to 2026-12-02']))->assertOk()
+            ->assertSeeInOrder([$last->public_id, $first->public_id])
+            ->assertDontSee($after->public_id);
+    }
+
+    public function test_an_unrecognized_quick_search_returns_with_a_message(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->get(route('flights.search', ['q' => 'hello world']))
+            ->assertRedirect(route('flights.search'))
+            ->assertSessionHasErrors(['q' => 'Search for a flight number, airport, tail number, or date such as 2026-12-03.']);
+
+        $this->get(route('flights.search'))->assertOk()->assertSee('name="q" value="hello world"', false);
+        // Sessions use JSON serialization, so the error bag is seeded in its stored array shape.
+        $this->withSession(['errors' => ['default' => ['format' => ':message', 'messages' => ['q' => ['Search for a flight number, airport, tail number, or date such as 2026-12-03.']]]]])
+            ->get(route('flights.search'))->assertOk()
+            ->assertSee('Search for a flight number, airport, tail number, or date such as 2026-12-03.')
+            ->assertSee('data-advanced-search="open"', false);
+    }
+
+    public function test_advanced_filters_refine_a_quick_search_and_each_chip_removes_only_its_filter(): void
+    {
+        $user = User::factory()->create();
+        $assigned = PilotFlightLeg::factory()->for($user)->create(['origin' => 'ANC', 'tail_number' => 'N773CK']);
+        $other = PilotFlightLeg::factory()->for($user)->create(['origin' => 'ANC', 'tail_number' => 'N774CK', 'flight_number' => '256']);
+
+        $this->actingAs($user)->get(route('flights.search', ['q' => 'ANC']))->assertOk()
+            ->assertSee('data-advanced-search="closed"', false)
+            ->assertSee('data-search-result="'.$other->public_id.'"', false);
+
+        $this->get(route('flights.search', ['q' => 'ANC', 'tail' => 'N773CK']))->assertOk()
+            ->assertSee('data-advanced-search="open"', false)
+            ->assertSee('<input type="hidden" name="q" value="ANC">', false)
+            ->assertSee('data-search-result="'.$assigned->public_id.'"', false)
+            ->assertDontSee($other->public_id)
+            ->assertSee('href="'.e(route('flights.search', ['q' => 'ANC'])).'" data-remove-filter="Tail"', false)
+            ->assertSee('href="'.e(route('flights.search', ['tail' => 'N773CK'])).'" data-remove-filter="Search"', false);
+    }
 }

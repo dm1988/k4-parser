@@ -31,6 +31,7 @@ class PilotScheduleAccessTest extends TestCase
     #[TestWith(['schedule.index'])]
     #[TestWith(['schedule.calendar'])]
     #[TestWith(['flights.search'])]
+    #[TestWith(['flights.search.suggestions'])]
     public function test_guests_are_redirected_to_login(string $route): void
     {
         $this->get(route($route))->assertRedirect(route('login'));
@@ -43,6 +44,7 @@ class PilotScheduleAccessTest extends TestCase
 
         $this->get(route('schedule.index'))->assertForbidden();
         $this->get(route('flights.search'))->assertForbidden();
+        $this->getJson(route('flights.search.suggestions', ['q' => 'ANC']))->assertForbidden();
         $this->actingAs(User::factory()->admin()->create())->get(route('schedule.index'))->assertOk();
     }
 

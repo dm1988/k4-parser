@@ -10,6 +10,7 @@ use App\Http\Controllers\ExtractController;
 use App\Http\Controllers\FlightDelayController;
 use App\Http\Controllers\FlightReleaseController;
 use App\Http\Controllers\FlightSearchController;
+use App\Http\Controllers\FlightSearchSuggestionController;
 use App\Http\Controllers\FlightTimeReportController;
 use App\Http\Controllers\LogbookExportController;
 use App\Http\Controllers\OfflineFuelScoreController;
@@ -102,6 +103,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/flights/search', FlightSearchController::class)
             ->middleware('throttle:60,1')
             ->name('flights.search');
+        Route::get('/flights/search/suggestions', FlightSearchSuggestionController::class)
+            ->middleware('throttle:120,1')
+            ->name('flights.search.suggestions');
 
         Route::middleware(['feature:pilot_logbook', 'can:use-pilot-logbook'])->prefix('logbook')->name('logbook.')->group(function () {
             Route::livewire('/', Logbook::class)->name('index');

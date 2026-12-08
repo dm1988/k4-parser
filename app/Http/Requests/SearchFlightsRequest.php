@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\ValueObjects\FlightDesignator;
+use App\ValueObjects\QuickFlightQuery;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -22,6 +23,7 @@ class SearchFlightsRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'q' => ['nullable', 'string', 'max:40'],
             'flight' => ['nullable', 'string', 'max:16'],
             'from' => ['nullable', 'string', 'regex:/\A[A-Za-z]{3,4}\z/'],
             'to' => ['nullable', 'string', 'regex:/\A[A-Za-z]{3,4}\z/'],
@@ -52,6 +54,12 @@ class SearchFlightsRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
+                $quick = $this->input('q');
+
+                if (! $validator->errors()->has('q') && is_string($quick) && trim($quick) !== '' && QuickFlightQuery::parse($quick) === null) {
+                    $validator->errors()->add('q', 'Search for a flight number, airport, tail number, or date such as 2026-12-03.');
+                }
+
                 $flight = $this->input('flight');
 
                 if (! $validator->errors()->has('flight') && is_string($flight) && trim($flight) !== '' && FlightDesignator::parse($flight) === null) {
@@ -65,7 +73,7 @@ class SearchFlightsRequest extends FormRequest
     {
         $this->merge(array_map(
             static fn (mixed $value): mixed => is_string($value) && trim($value) === '' ? null : (is_string($value) ? trim($value) : $value),
-            $this->only(['flight', 'from', 'to', 'tail', 'date_from', 'date_to', 'source']),
+            $this->only(['q', 'flight', 'from', 'to', 'tail', 'date_from', 'date_to', 'source']),
         ));
     }
 }
