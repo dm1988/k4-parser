@@ -133,18 +133,22 @@ class LogbookImportTest extends TestCase
         $this->assertSame(24120, $entry->currentRevision->previousRevision->total_seconds);
     }
 
-    public function test_local_clock_times_convert_from_the_chosen_zone_and_daylight_saving_edges_stay_in_review(): void
+    public function test_local_clock_times_convert_from_the_chosen_zone_and_only_repeated_times_stay_in_review(): void
     {
         $user = User::factory()->create();
         $import = $this->preview($user, $this->export([
             $this->record(['flight_key' => 'L1', 'flight_flightDate' => '2026-11-01', 'flight_actualDepartureTime' => '10:00', 'flight_actualArrivalTime' => '12:30', 'flight_totalTime' => '2.5']),
             $this->record(['flight_key' => 'L2', 'flight_flightDate' => '2026-11-01', 'flight_actualDepartureTime' => '01:30', 'flight_totalTime' => '1.0']),
+            $this->record(['flight_key' => 'L3', 'flight_flightDate' => '2026-03-08', 'flight_actualDepartureTime' => '03:30', 'flight_actualArrivalTime' => '05:00', 'flight_totalTime' => '1.5']),
         ]), 'America/Anchorage');
 
         $this->assertSame('2026-11-01 19:00:00', $import->rows()->where('record_number', 1)->sole()->normalized['attributes']['out_at']);
         $ambiguous = $import->rows()->where('record_number', 2)->sole();
         $this->assertSame(LogbookImportOutcome::NeedsReview, $ambiguous->outcome);
-        $this->assertStringContainsString('daylight-saving change', $ambiguous->reasons[0]);
+        $this->assertStringContainsString('occurs twice on 2026-11-01', $ambiguous->reasons[0]);
+        $afterSpringForward = $import->rows()->where('record_number', 3)->sole();
+        $this->assertSame($import->rows()->where('record_number', 1)->sole()->outcome, $afterSpringForward->outcome);
+        $this->assertSame('2026-03-08 11:30:00', $afterSpringForward->normalized['attributes']['out_at']);
     }
 
     public function test_repeat_imports_start_with_the_last_preview_settings_and_can_change_them(): void

@@ -12,7 +12,8 @@ use Throwable;
 /**
  * Maps a saved brief payload to the indexed identity of a saved release. The fingerprint is
  * keyed by the application key so identical release content saves once per owner without
- * storing a reversible digest of private data.
+ * storing a reversible digest of private data. After a key rotation, the keys listed in
+ * `APP_PREVIOUS_KEYS` still recognize releases saved before it.
  */
 final class SavedReleaseFields
 {
@@ -30,7 +31,7 @@ final class SavedReleaseFields
         $flightDate = self::string($identity['flightDate'] ?? null);
 
         return [
-            'fingerprint' => hash_hmac('sha256', (string) json_encode(self::canonical($data)), (string) config('app.key')),
+            'fingerprint' => self::fingerprints($payload)[0],
             'carrier' => $designator?->carrier,
             'flight_number' => $designator?->number,
             'flight_suffix' => $designator?->suffix,
@@ -46,6 +47,25 @@ final class SavedReleaseFields
             'recall_number' => self::limited($identity['recallNumber'] ?? null, 8),
             'release_status' => ReleaseStatusData::fromArray($data['releaseStatus'] ?? null)->status,
         ];
+    }
+
+    /**
+     * The release's fingerprint under the current application key, then under each previous
+     * key, so a release saved before a key rotation is still found.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return non-empty-list<string>
+     */
+    public static function fingerprints(array $payload): array
+    {
+        $data = is_array($payload['flight_plan_data'] ?? null) ? $payload['flight_plan_data'] : [];
+        $content = (string) json_encode(self::canonical($data));
+        $previousKeys = array_values(array_filter((array) config('app.previous_keys', []), is_string(...)));
+
+        return array_values(array_unique(array_map(
+            static fn (string $key): string => hash_hmac('sha256', $content, $key),
+            [(string) config('app.key'), ...$previousKeys],
+        )));
     }
 
     /**

@@ -33,7 +33,8 @@ class SaveReleaseToTimeline
         }
 
         $fields = SavedReleaseFields::fromPayload($payload);
-        $existing = $this->existing($user, $fields['fingerprint']);
+        $fingerprints = SavedReleaseFields::fingerprints($payload);
+        $existing = $this->existing($user, $fingerprints);
 
         if ($existing !== null) {
             return new SavedReleaseOutcome($existing, replayed: true);
@@ -58,14 +59,28 @@ class SaveReleaseToTimeline
                 return $this->linker->autoLink($user, $release);
             }, 3);
         } catch (UniqueConstraintViolationException $exception) {
-            return new SavedReleaseOutcome($this->existing($user, $fields['fingerprint']) ?? throw $exception, replayed: true);
+            return new SavedReleaseOutcome($this->existing($user, $fingerprints) ?? throw $exception, replayed: true);
         }
 
         return new SavedReleaseOutcome($release->load('leg'), replayed: false);
     }
 
-    private function existing(User $user, string $fingerprint): ?FlightReleaseRevision
+    /**
+     * The owner's saved copy of this release under the current or a previous application key.
+     * A copy found under a previous key takes the current fingerprint, so later saves find it
+     * directly once the previous key is retired.
+     *
+     * @param  non-empty-list<string>  $fingerprints  The current key's fingerprint first.
+     */
+    private function existing(User $user, array $fingerprints): ?FlightReleaseRevision
     {
-        return $user->flightReleaseRevisions()->with('leg')->where('fingerprint', $fingerprint)->first();
+        $matches = $user->flightReleaseRevisions()->with('leg')->whereIn('fingerprint', $fingerprints)->get();
+        $existing = $matches->firstWhere('fingerprint', $fingerprints[0]) ?? $matches->first();
+
+        if ($existing !== null && $existing->fingerprint !== $fingerprints[0]) {
+            $existing->update(['fingerprint' => $fingerprints[0]]);
+        }
+
+        return $existing;
     }
 }

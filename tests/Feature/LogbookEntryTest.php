@@ -272,6 +272,19 @@ class LogbookEntryTest extends TestCase
         $this->assertStringContainsString("'=HYPERLINK(\"\"x\"\")", $this->get(route('logbook.export', ['remarks' => 1]))->streamedContent());
     }
 
+    public function test_the_logbook_download_keeps_its_filters_and_offers_remarks_as_an_option(): void
+    {
+        $user = User::factory()->create();
+        LogbookEntry::factory()->for($user)->confirmed(['tail_number' => 'N744CK'])->create();
+
+        Livewire::actingAs($user)->test(Logbook::class)
+            ->set('tail', 'n744ck')
+            ->assertSeeHtml('action="'.route('logbook.export').'"')
+            ->assertSeeHtml('<input type="hidden" name="tail" value="N744CK">')
+            ->assertSeeHtml('<input type="checkbox" name="remarks" value="1"')
+            ->assertDontSeeHtml('name="remarks" value="1" checked');
+    }
+
     public function test_pilots_cannot_read_edit_or_export_another_pilots_entries(): void
     {
         $theirs = LogbookEntry::factory()->confirmed(['remarks' => 'private'])->create();

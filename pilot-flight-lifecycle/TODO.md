@@ -32,10 +32,10 @@ Every phase checkpoint left these open. They apply to all of the work below.
 
 ## 3. Fly (Phase 2) follow-ups
 
-- [ ] Add a control for the logbook CSV **remarks** option. The export request accepts `remarks`, but the Logbook page offers no way to set it. *(verified open)* [Phase 2 known limits](FEATURES_IMPLEMENTATION.md#phase-2-fly)
-- [ ] Let an unmatched release create a leg of its own, or document why it never should. [Phase 2 known limits](FEATURES_IMPLEMENTATION.md#phase-2-fly)
-- [ ] Decide how release fingerprints survive an `APP_KEY` rotation (re-key, or accept duplicates with a notice). [Phase 2 known limits](FEATURES_IMPLEMENTATION.md#phase-2-fly)
-- [ ] Replace the ambiguous-DST heuristic in LogTen import with a deterministic check. [Phase 2 known limits](FEATURES_IMPLEMENTATION.md#phase-2-fly)
+- [x] Add a control for the logbook CSV **remarks** option. **Download CSV** now has an **Include remarks** checkbox, off by default, that keeps the kind and tail filters. [Phase 2 known limits](FEATURES_IMPLEMENTATION.md#phase-2-fly)
+- [x] Let an unmatched release create a leg of its own, or document why it never should. Documented: a release carries no proof that the pilot operated the flight, so legs come only from schedule sources. [Phase 2 known limits](FEATURES_IMPLEMENTATION.md#phase-2-fly)
+- [x] Decide how release fingerprints survive an `APP_KEY` rotation. Saving also checks fingerprints under `APP_PREVIOUS_KEYS` and re-keys a match. [Phase 2 known limits](FEATURES_IMPLEMENTATION.md#phase-2-fly)
+- [x] Replace the ambiguous-DST heuristic in LogTen import with a deterministic check. A time is ambiguous only when it occurs twice in the chosen zone. [Phase 2 known limits](FEATURES_IMPLEMENTATION.md#phase-2-fly)
 - [ ] Optional: one shared upload button that identifies the document from its PDF content and asks when uncertain. (Root TODO, "Unified upload".)
 
 ## 4. Global search

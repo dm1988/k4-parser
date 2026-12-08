@@ -6,8 +6,10 @@ use App\Enums\LogbookEntryKind;
 use App\Services\Logbook\LogbookDuration;
 use App\Services\PilotSchedule\ScheduleObservationNormalizer;
 use App\ValueObjects\FlightDesignator;
+use App\ValueObjects\FlightTime;
 use Carbon\CarbonImmutable;
 use Carbon\Exceptions\InvalidFormatException;
+use DateTimeZone;
 
 /**
  * Normalizes one LogTen Pro record into logbook revision facts. Clock times are interpreted
@@ -200,8 +202,8 @@ class LogTenRecordNormalizer
                 continue;
             }
 
-            if ($instant->subHour()->utcOffset() !== $instant->addHour()->utcOffset()) {
-                $reasons[] = 'Local time '.$clock.' is next to a daylight-saving change in '.$timeBasis.', so it may be ambiguous.';
+            if (count(FlightTime::localInstants($instant->format('Y-m-d\TH:i:s'), new DateTimeZone($timeBasis))) > 1) {
+                $reasons[] = 'Local time '.$clock.' occurs twice on '.$instant->format('Y-m-d').' in '.$timeBasis.' because clocks go back for daylight saving, so it is ambiguous.';
             }
 
             $previous = $instant;

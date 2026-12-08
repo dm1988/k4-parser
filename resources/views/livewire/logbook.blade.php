@@ -13,9 +13,17 @@
                 <a href="{{ route('reports.flight-time') }}" wire:navigate data-logbook-report class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#1B365D]/25 bg-white px-3 text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
                     <x-heroicon-o-chart-bar class="h-4 w-4" aria-hidden="true" />Period report
                 </a>
-                <a href="{{ route('logbook.export', $exportQuery) }}" data-logbook-export class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#1B365D]/25 bg-white px-3 text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
-                    <x-heroicon-o-arrow-down-tray class="h-4 w-4" aria-hidden="true" />Download CSV
-                </a>
+                <form method="GET" action="{{ route('logbook.export') }}" data-logbook-export class="inline-flex min-h-10 items-stretch overflow-hidden rounded-lg border border-[#1B365D]/25 bg-white dark:border-slate-600 dark:bg-slate-900">
+                    @foreach ($exportQuery as $name => $value)
+                        <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                    @endforeach
+                    <label class="inline-flex items-center gap-2 border-e border-[#1B365D]/15 px-3 text-xs font-medium text-[#4A5568] dark:border-slate-700 dark:text-slate-300">
+                        <input type="checkbox" name="remarks" value="1" class="rounded border-slate-300 text-[#1B365D] focus:ring-[#C5A059] dark:border-slate-600 dark:bg-slate-800">Include remarks
+                    </label>
+                    <button type="submit" class="inline-flex items-center gap-2 px-3 text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#C5A059] dark:text-slate-100">
+                        <x-heroicon-o-arrow-down-tray class="h-4 w-4" aria-hidden="true" />Download CSV
+                    </button>
+                </form>
             @endif
             <a href="{{ route('logbook.entries.create') }}" wire:navigate class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#1B365D] px-3 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-[#C5A059]">
                 <x-heroicon-o-plus class="h-4 w-4" aria-hidden="true" />New entry

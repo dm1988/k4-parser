@@ -14,11 +14,13 @@ use App\Models\FlightPlanResult;
 use App\Models\FlightReleaseRevision;
 use App\Models\PilotFlightLeg;
 use App\Models\User;
+use App\Services\FlightPlan\SavedReleaseFields;
 use App\Services\Infrastructure\AirportCodeCache;
 use App\Services\Infrastructure\FlightPlanResultStore;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Facade;
 use Livewire\Livewire;
 use RuntimeException;
 use Tests\TestCase;
@@ -83,6 +85,24 @@ class SavedFlightReleaseTest extends TestCase
         $this->assertTrue($first->release->is($second->release));
         $this->assertSame(1, $user->flightReleaseRevisions()->count());
         $this->assertStringStartsWith('This release is already saved to your timeline.', $second->message());
+    }
+
+    public function test_a_release_saved_before_an_app_key_rotation_is_found_and_takes_the_new_fingerprint(): void
+    {
+        $user = User::factory()->admin()->create();
+        $first = app(SaveReleaseToTimeline::class)->handle($user, $this->brief($user)->result_key)->release;
+        $previousFingerprint = $first->fingerprint;
+        config(['app.previous_keys' => [config('app.key')], 'app.key' => 'base64:'.base64_encode(random_bytes(32))]);
+        $this->app->forgetInstance('encrypter');
+        Facade::clearResolvedInstance('encrypter');
+
+        $second = app(SaveReleaseToTimeline::class)->handle($user, $this->brief($user)->result_key);
+
+        $this->assertTrue($second->replayed);
+        $this->assertTrue($first->is($second->release));
+        $this->assertSame(1, $user->flightReleaseRevisions()->count());
+        $this->assertNotSame($previousFingerprint, $first->fresh()->fingerprint);
+        $this->assertSame(SavedReleaseFields::fingerprints($first->fresh()->payload)[0], $first->fresh()->fingerprint);
     }
 
     public function test_the_database_rejects_a_second_copy_of_the_same_release_for_one_pilot(): void

@@ -144,22 +144,15 @@ final readonly class FlightTime implements JsonSerializable
         return $this->toArray();
     }
 
-    private static function parseString(string $value, DateTimeZone $timezone): CarbonImmutable
+    /**
+     * Every instant that shows the given local wall-clock time in the timezone: none inside a
+     * daylight-saving gap, two inside a fall-back overlap, and otherwise one.
+     *
+     * @param  string  $value  A local date and time formatted `Y-m-d\TH:i:s`.
+     * @return list<CarbonImmutable>
+     */
+    public static function localInstants(string $value, DateTimeZone $timezone): array
     {
-        $value = trim($value);
-
-        if (in_array($timezone->getName(), self::UTC_TIMEZONES, true)) {
-            if (preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|\+00:00)\z/', $value) !== 1) {
-                throw new InvalidArgumentException('Flight time value must be a complete ISO-8601 UTC date and time.');
-            }
-
-            return CarbonImmutable::parse($value)->setTimezone($timezone);
-        }
-
-        if (preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\z/', $value) !== 1) {
-            throw new InvalidArgumentException('Flight time value must be a valid date and time.');
-        }
-
         $wallClock = CarbonImmutable::createFromFormat('!Y-m-d\TH:i:s', $value, 'UTC');
         $transitions = $timezone->getTransitions(
             $wallClock->getTimestamp() - 86_400,
@@ -177,6 +170,27 @@ final readonly class FlightTime implements JsonSerializable
                 $candidates[] = $candidate;
             }
         }
+
+        return $candidates;
+    }
+
+    private static function parseString(string $value, DateTimeZone $timezone): CarbonImmutable
+    {
+        $value = trim($value);
+
+        if (in_array($timezone->getName(), self::UTC_TIMEZONES, true)) {
+            if (preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|\+00:00)\z/', $value) !== 1) {
+                throw new InvalidArgumentException('Flight time value must be a complete ISO-8601 UTC date and time.');
+            }
+
+            return CarbonImmutable::parse($value)->setTimezone($timezone);
+        }
+
+        if (preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\z/', $value) !== 1) {
+            throw new InvalidArgumentException('Flight time value must be a valid date and time.');
+        }
+
+        $candidates = self::localInstants($value, $timezone);
 
         if (count($candidates) !== 1) {
             throw new InvalidArgumentException(

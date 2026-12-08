@@ -104,10 +104,10 @@ Delivered on `pilot-flight-lifecycle`. All checks ran through Sail, one file at 
 - [ ] Check Saved releases, Logbook, the entry editor, import review, and search in a browser on desktop and mobile, in light and dark themes, with the keyboard.
 - [ ] Known limits:
   - Search combines its sources in memory, reading up to 500 records from each.
-  - Release fingerprints change if the application key rotates.
-  - Ambiguous DST times are detected by a heuristic.
-  - The CSV remarks option has no control in the UI yet.
-  - An unmatched release does not create a leg of its own.
+- [x] Release fingerprints survive an application key rotation. Saving checks the fingerprint under the current key and under each key in `APP_PREVIOUS_KEYS`. A release found under a previous key takes the current fingerprint, so later saves find it after the previous key is retired. Rotate by moving the old key to `APP_PREVIOUS_KEYS` and keeping it there until every pilot's saved releases have been re-keyed by a save or the payloads re-encrypted, because the encrypted payloads also need it. A key dropped without that step lets the same release save a second time.
+- [x] LogTen import flags a local time as ambiguous only when it occurs twice because clocks go back. It counts the instants that show that wall-clock time in the chosen zone, using the same check as `FlightTime`. Times that do not exist are still rejected, and times near a change that occur once are no longer held for review.
+- [x] The Logbook **Download CSV** control has an **Include remarks** option, off by default, and keeps the kind and tail filters.
+- [x] An unmatched release never creates a leg, by design. A release carries no proof that the pilot operated the flight ([Import, matching, and reconciliation](FEATURES_END_TO_END.md#import-matching-and-reconciliation)), and an unmatched release stays available to link later ([Storage and ownership](FEATURES_END_TO_END.md#storage-and-ownership)). Legs come only from schedule sources: a bid line, an award, or a roster. A pilot who flew a flight that is not on the schedule logs it with a manual logbook entry.
 
 ## Phase 3. Review
 
