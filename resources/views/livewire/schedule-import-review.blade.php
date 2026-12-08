@@ -52,7 +52,7 @@
         @if ($reviewItems !== [])
             <section aria-labelledby="review-heading" class="rounded-xl border border-[#C5A059]/60 bg-amber-50/60 p-4 dark:border-amber-700/60 dark:bg-amber-950/20">
                 <h2 id="review-heading" class="font-semibold text-[#1B365D] dark:text-amber-200">Needs review</h2>
-                <p class="mt-1 text-xs text-[#4A5568] dark:text-slate-300">These could match more than one assignment, or changed more than a confident match allows. Items you leave for review stay listed on your schedule.</p>
+                <p class="mt-1 text-xs text-[#4A5568] dark:text-slate-300">These could match more than one assignment, changed more than a confident match allows, or differ from a correction or removal you made. Items you leave for review stay listed on your schedule.</p>
                 <ul class="mt-3 flex flex-col gap-3">
                     @foreach ($reviewItems as $item)
                         @php($key = $item->observation->occurrenceKey)

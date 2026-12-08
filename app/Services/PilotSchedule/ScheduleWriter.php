@@ -7,6 +7,7 @@ use App\DTOs\ScheduleObservationData;
 use App\Enums\ObservationDecision;
 use App\Enums\ReconciliationAction;
 use App\Enums\ScheduleActivityKind;
+use App\Enums\ScheduleCorrectionAction;
 use App\Enums\ScheduleDisposition;
 use App\Enums\ScheduleSourceKind;
 use App\Models\Aircraft;
@@ -22,7 +23,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * Writes one reconciled observation to the owner's schedule inside the caller's transaction.
  * A created record keeps the observation as its baseline; later evidence becomes the current
- * observation. Calendar UIDs and public IDs are never rewritten.
+ * observation. Calendar UIDs and public IDs are never rewritten. Applying evidence settles
+ * each corrected field it reports; when the pilot chose to apply it over a correction or a
+ * removal, that choice is added to the record's correction history.
  */
 class ScheduleWriter
 {
@@ -32,7 +35,7 @@ class ScheduleWriter
 
     public const DECISION_SKIP = 'skip';
 
-    public function __construct(private ScheduleReconciler $reconciler) {}
+    public function __construct(private ScheduleReconciler $reconciler, private ScheduleCorrections $corrections) {}
 
     /**
      * Apply the planned action, or the reviewer's decision: `new`, `skip`, or a
@@ -203,10 +206,16 @@ class ScheduleWriter
                 'current_observation_id' => $leg->authority->outranks($kind) ? null : $record->id,
             ]));
 
+            if (! $leg->authority->outranks($kind)) {
+                $leg->update(['corrected_fields' => $this->corrections->remainingAfter($leg, $observation)]);
+            }
+
             return ['decision' => ObservationDecision::Unchanged, 'record' => $leg];
         }
 
-        $leg->update([...$attributes, 'revision' => $leg->revision + 1, 'baseline_observation_id' => $leg->baseline_observation_id ?? $record->id]);
+        $accepted = $this->acceptedOverPilot($leg, $observation, $kind);
+        $leg->update([...$attributes, 'corrected_fields' => $this->corrections->remainingAfter($leg, $observation), 'revision' => $leg->revision + 1, 'baseline_observation_id' => $leg->baseline_observation_id ?? $record->id]);
+        $this->recordAccepted($leg, $accepted, $record);
 
         return ['decision' => ObservationDecision::Updated, 'record' => $leg];
     }
@@ -253,12 +262,49 @@ class ScheduleWriter
                 'current_observation_id' => $activity->authority->outranks($kind) ? null : $record->id,
             ]));
 
+            if (! $activity->authority->outranks($kind)) {
+                $activity->update(['corrected_fields' => $this->corrections->remainingAfter($activity, $observation)]);
+            }
+
             return ['decision' => ObservationDecision::Unchanged, 'record' => $activity];
         }
 
-        $activity->update([...$attributes, 'revision' => $activity->revision + 1, 'baseline_observation_id' => $activity->baseline_observation_id ?? $record->id]);
+        $accepted = $this->acceptedOverPilot($activity, $observation, $kind);
+        $activity->update([...$attributes, 'corrected_fields' => $this->corrections->remainingAfter($activity, $observation), 'revision' => $activity->revision + 1, 'baseline_observation_id' => $activity->baseline_observation_id ?? $record->id]);
+        $this->recordAccepted($activity, $accepted, $record);
 
         return ['decision' => ObservationDecision::Updated, 'record' => $activity];
+    }
+
+    /**
+     * The pilot's corrections and removal that applying this observation overrides. The
+     * reconciler leaves such a match for review, so it is only applied by the pilot's choice.
+     *
+     * @return array<string, array{from: ?string, to: ?string}>
+     */
+    private function acceptedOverPilot(PilotFlightLeg|ScheduleActivity $target, ScheduleObservationData $observation, ScheduleSourceKind $kind): array
+    {
+        $changes = [];
+
+        foreach ($this->corrections->conflicts($target, $observation) as $field) {
+            $changes[$field] = ['from' => $this->corrections->current($target, $field), 'to' => $this->corrections->observed($observation, $field)];
+        }
+
+        if ($target->disposition === ScheduleDisposition::Removed) {
+            $changes['disposition'] = ['from' => ScheduleDisposition::Removed->value, 'to' => $kind->disposition()->value];
+        }
+
+        return $changes;
+    }
+
+    /**
+     * @param  array<string, array{from: ?string, to: ?string}>  $accepted
+     */
+    private function recordAccepted(PilotFlightLeg|ScheduleActivity $target, array $accepted, ScheduleObservation $record): void
+    {
+        if ($accepted !== []) {
+            $this->corrections->record($target, ScheduleCorrectionAction::ImportAccepted, $accepted, import: $record->import);
+        }
     }
 
     /**

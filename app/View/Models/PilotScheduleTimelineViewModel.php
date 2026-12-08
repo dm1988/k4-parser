@@ -4,18 +4,23 @@ namespace App\View\Models;
 
 use App\DTOs\ScheduleObservationData;
 use App\Enums\FlightParticipation;
+use App\Enums\ScheduleCorrectionAction;
 use App\Enums\ScheduleDisposition;
 use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
+use App\Models\ScheduleCorrection;
+use App\Services\PilotSchedule\ScheduleCorrections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
  * A month of the pilot's saved schedule grouped by UTC date, ordered by planned start with
- * the stable public ID as tie-breaker. Each entry shows its status, its source, and how
- * the current plan differs from the original bid or award baseline.
+ * the stable public ID as tie-breaker. Each entry shows its status, its source, how the
+ * current plan differs from the original bid or award baseline, which values the pilot
+ * corrected, and the history of those corrections.
  *
- * @phpstan-type Entry array{id: string, anchor: string, kind: string, time: string, title: string, subtitle: ?string, status: string, statusClasses: string, source: string, badges: list<string>, baseline: ?string, cancelled: bool, downloadHref: string, links: list<array{label: string, href: string}>}
+ * @phpstan-type HistoryItem array{when: string, summary: string, reason: ?string}
+ * @phpstan-type Entry array{id: string, anchor: string, reference: string, revision: int, kind: string, time: string, title: string, subtitle: ?string, status: string, statusClasses: string, source: string, badges: list<string>, baseline: ?string, cancelled: bool, removed: bool, corrected: list<string>, history: list<HistoryItem>, downloadHref: string, links: list<array{label: string, href: string}>}
  */
 final readonly class PilotScheduleTimelineViewModel
 {
@@ -34,11 +39,11 @@ final readonly class PilotScheduleTimelineViewModel
      * @param  Collection<int, PilotFlightLeg>  $legs
      * @param  Collection<int, ScheduleActivity>  $activities
      */
-    public static function build(CarbonImmutable $month, Collection $legs, Collection $activities, bool $canLog = false, bool $canOpenReleases = false): self
+    public static function build(CarbonImmutable $month, Collection $legs, Collection $activities, ScheduleCorrections $corrections, bool $canLog = false, bool $canOpenReleases = false): self
     {
         $entries = [
-            ...$legs->map(fn (PilotFlightLeg $leg): array => ['sort' => [$leg->scheduled_departure_at->getTimestamp(), $leg->public_id], 'date' => $leg->service_date->toDateString(), 'entry' => self::legEntry($leg, $canLog, $canOpenReleases)])->all(),
-            ...$activities->map(fn (ScheduleActivity $activity): array => ['sort' => [($activity->starts_at ?? $activity->service_date->startOfDay())->getTimestamp(), $activity->public_id], 'date' => $activity->service_date->toDateString(), 'entry' => self::activityEntry($activity)])->all(),
+            ...$legs->map(fn (PilotFlightLeg $leg): array => ['sort' => [$leg->scheduled_departure_at->getTimestamp(), $leg->public_id], 'date' => $leg->service_date->toDateString(), 'entry' => self::legEntry($leg, $corrections, $canLog, $canOpenReleases)])->all(),
+            ...$activities->map(fn (ScheduleActivity $activity): array => ['sort' => [($activity->starts_at ?? $activity->service_date->startOfDay())->getTimestamp(), $activity->public_id], 'date' => $activity->service_date->toDateString(), 'entry' => self::activityEntry($activity, $corrections)])->all(),
         ];
         usort($entries, static fn (array $left, array $right): int => $left['sort'] <=> $right['sort']);
         $days = [];
@@ -62,7 +67,7 @@ final readonly class PilotScheduleTimelineViewModel
     /**
      * @return Entry
      */
-    private static function legEntry(PilotFlightLeg $leg, bool $canLog, bool $canOpenReleases): array
+    private static function legEntry(PilotFlightLeg $leg, ScheduleCorrections $corrections, bool $canLog, bool $canOpenReleases): array
     {
         $entry = $canLog && $leg->relationLoaded('logbookEntry') ? $leg->logbookEntry : null;
         $release = $canOpenReleases && $leg->relationLoaded('selectedRelease') ? $leg->selectedRelease : null;
@@ -78,6 +83,8 @@ final readonly class PilotScheduleTimelineViewModel
         return [
             'id' => $leg->public_id,
             'anchor' => 'leg-'.$leg->public_id,
+            'reference' => 'leg:'.$leg->public_id,
+            'revision' => $leg->revision,
             'kind' => 'flight',
             'time' => $leg->scheduled_departure_at->utc()->format('H:i').'Z'.($leg->scheduled_arrival_at === null ? '' : ' – '.$leg->scheduled_arrival_at->utc()->format(
                 $leg->scheduled_arrival_at->utc()->isSameDay($leg->scheduled_departure_at->utc()) ? 'H:i' : 'M j H:i').'Z'),
@@ -92,13 +99,16 @@ final readonly class PilotScheduleTimelineViewModel
                 $flown ? 'Flown' : null,
             ])),
             'baseline' => $baselineNote,
-            'cancelled' => $leg->disposition === ScheduleDisposition::Cancelled,
+            'cancelled' => $leg->disposition->isOffSchedule(),
+            'removed' => $leg->disposition === ScheduleDisposition::Removed,
+            'corrected' => self::correctedNotes($leg, $corrections),
+            'history' => self::history($leg, $corrections),
             'downloadHref' => route('schedule.calendar.event', ['eventId' => $leg->public_id]),
             'links' => array_values(array_filter([
                 $leg->relationLoaded('duty') && $leg->duty !== null ? ['label' => 'Duty '.self::dutyTimes($leg->duty), 'href' => $leg->duty->scheduleUrl()] : null,
                 $release === null ? null : ['label' => 'Release'.($release->recall_number === null ? '' : ' · recall '.$release->recall_number), 'href' => route('flight-release.saved.index', ['release' => $release->public_id])],
                 ! $canLog ? null : ($entry === null
-                    ? ['label' => 'Log flight', 'href' => route('logbook.entries.create', ['leg' => $leg->public_id])]
+                    ? ($leg->disposition === ScheduleDisposition::Removed ? null : ['label' => 'Log flight', 'href' => route('logbook.entries.create', ['leg' => $leg->public_id])])
                     : ['label' => 'Logbook · '.$entry->statusLabel(), 'href' => route('logbook.entries.show', $entry->public_id)]),
             ])),
         ];
@@ -107,7 +117,7 @@ final readonly class PilotScheduleTimelineViewModel
     /**
      * @return Entry
      */
-    private static function activityEntry(ScheduleActivity $activity): array
+    private static function activityEntry(ScheduleActivity $activity, ScheduleCorrections $corrections): array
     {
         $time = $activity->all_day || $activity->starts_at === null ? 'All day'
             : $activity->starts_at->utc()->format('H:i').'Z'.($activity->ends_at === null ? '' : ' – '.$activity->ends_at->utc()->format(
@@ -116,6 +126,8 @@ final readonly class PilotScheduleTimelineViewModel
         return [
             'id' => $activity->public_id,
             'anchor' => 'activity-'.$activity->public_id,
+            'reference' => 'activity:'.$activity->public_id,
+            'revision' => $activity->revision,
             'kind' => 'activity',
             'time' => $time,
             'title' => (string) ($activity->details['title'] ?? $activity->kind->label()),
@@ -125,12 +137,55 @@ final readonly class PilotScheduleTimelineViewModel
             'source' => $activity->authority->label(),
             'badges' => [],
             'baseline' => null,
-            'cancelled' => $activity->disposition === ScheduleDisposition::Cancelled,
+            'cancelled' => $activity->disposition->isOffSchedule(),
+            'removed' => $activity->disposition === ScheduleDisposition::Removed,
+            'corrected' => self::correctedNotes($activity, $corrections),
+            'history' => self::history($activity, $corrections),
             'downloadHref' => route('schedule.calendar.event', ['eventId' => $activity->public_id]),
             'links' => ! $activity->relationLoaded('legs') ? [] : $activity->legs
                 ->map(fn (PilotFlightLeg $leg): array => ['label' => $leg->displayDesignator().' · '.$leg->routeLabel(), 'href' => $leg->scheduleUrl()])
                 ->values()->all(),
         ];
+    }
+
+    /**
+     * One note per corrected field, naming the value the import had saved.
+     *
+     * @return list<string>
+     */
+    private static function correctedNotes(PilotFlightLeg|ScheduleActivity $record, ScheduleCorrections $corrections): array
+    {
+        return array_map(
+            static fn (string $field, ?string $imported): string => $corrections->label($field).' corrected · imported '.$corrections->display($field, $imported),
+            array_keys($record->corrected_fields ?? []),
+            $record->corrected_fields ?? [],
+        );
+    }
+
+    /**
+     * @return list<HistoryItem>
+     */
+    private static function history(PilotFlightLeg|ScheduleActivity $record, ScheduleCorrections $corrections): array
+    {
+        if (! $record->relationLoaded('corrections')) {
+            return [];
+        }
+
+        return $record->corrections->map(static function (ScheduleCorrection $correction) use ($corrections): array {
+            $fields = collect($correction->changes)->except('disposition')
+                ->map(static fn (array $change, string $field): string => $corrections->label($field).' '.$corrections->display($field, $change['from'] ?? null).' → '.$corrections->display($field, $change['to'] ?? null))
+                ->implode('; ');
+
+            return [
+                'when' => ($correction->created_at?->utc()->format('M j H:i') ?? '').'Z',
+                'summary' => match ($correction->action) {
+                    ScheduleCorrectionAction::Corrected => $correction->action->label().' '.$fields,
+                    ScheduleCorrectionAction::ImportAccepted => $correction->action->label().($fields === '' ? '' : ': '.$fields),
+                    default => $correction->action->label(),
+                },
+                'reason' => $correction->reason,
+            ];
+        })->values()->all();
     }
 
     /**

@@ -3,7 +3,6 @@
 namespace App\Services\PilotSchedule;
 
 use App\Enums\ScheduleActivityKind;
-use App\Enums\ScheduleDisposition;
 use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
 use App\Models\User;
@@ -13,7 +12,7 @@ use Illuminate\Database\Eloquent\Collection;
 /**
  * Links each of the owner's flight legs to the duty period that contains it. A leg belongs to
  * a flight or general duty when its scheduled departure falls between the duty's report and
- * release and neither is cancelled; legs and duties on different trips never link. A leg that
+ * release and neither is off the schedule; legs and duties on different trips never link. A leg that
  * fits no duty, or fits more than one, stays unlinked. The link is derived from the schedule,
  * so it is recomputed for the affected time span after each change rather than stored as a
  * pilot decision.
@@ -51,7 +50,7 @@ class DutyLegLinker
         $changed = 0;
 
         foreach ($legs as $leg) {
-            $dutyId = $leg->disposition === ScheduleDisposition::Cancelled ? null : $this->containingDuty($leg, $duties)?->id;
+            $dutyId = $leg->disposition->isOffSchedule() ? null : $this->containingDuty($leg, $duties)?->id;
 
             if ($leg->schedule_activity_id !== $dutyId) {
                 $leg->update(['schedule_activity_id' => $dutyId]);

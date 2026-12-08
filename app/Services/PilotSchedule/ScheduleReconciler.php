@@ -20,6 +20,10 @@ use Illuminate\Database\Eloquent\Collection;
  * Matches parsed observations to the owner's schedule conservatively. A stable occurrence
  * reference or a unique strong match is applied; tied candidates, a changed city pair, a
  * large time shift, or a participation change is left for the pilot to review.
+ *
+ * The pilot's own changes outrank later evidence: a match to an assignment the pilot removed,
+ * or one that disagrees with a field the pilot corrected, is left for review rather than
+ * applied, and records the pilot removed are never offered for cancellation.
  */
 class ScheduleReconciler
 {
@@ -32,7 +36,7 @@ class ScheduleReconciler
     /** @var array<string, list<string>> */
     private array $carriers = [];
 
-    public function __construct(private CarrierAliases $carrierAliases) {}
+    public function __construct(private CarrierAliases $carrierAliases, private ScheduleCorrections $corrections) {}
 
     /**
      * @param  list<ScheduleObservationData>  $observations
@@ -71,7 +75,8 @@ class ScheduleReconciler
     }
 
     /**
-     * Load the owner's records inside the bounded window, plus any record sharing a stable
+     * Load the owner's records inside the bounded window, including those the pilot removed so a
+     * reimport finds them instead of adding a duplicate, plus any record sharing a stable
      * occurrence reference or calendar UID, including cancelled ones that can be reinstated.
      *
      * @param  list<ScheduleObservationData>  $observations
@@ -86,14 +91,14 @@ class ScheduleReconciler
 
         $legs = $user->pilotFlightLegs()->with('trip')
             ->where(fn (Builder $query) => $query
-                ->where(fn (Builder $window) => $window->active()->whereBetween('scheduled_departure_at', [$from, $until]))
+                ->where(fn (Builder $window) => $window->where('disposition', '!=', ScheduleDisposition::Cancelled)->whereBetween('scheduled_departure_at', [$from, $until]))
                 ->orWhereIn('calendar_uid', $uids)
                 ->orWhereHas('trip', fn (Builder $trip) => $trip->whereIn('occurrence_ref', $tripRefs)))
             ->orderBy('scheduled_departure_at')->orderBy('id')->get();
 
         $activities = $user->scheduleActivities()
             ->where(fn (Builder $query) => $query
-                ->where(fn (Builder $window) => $window->active()->whereBetween('service_date', [$from->subDay()->startOfDay(), $until->startOfDay()]))
+                ->where(fn (Builder $window) => $window->where('disposition', '!=', ScheduleDisposition::Cancelled)->whereBetween('service_date', [$from->subDay()->startOfDay(), $until->startOfDay()]))
                 ->orWhereIn('calendar_uid', $uids))
             ->orderBy('service_date')->orderBy('id')->get();
 
@@ -180,6 +185,10 @@ class ScheduleReconciler
 
     private function legOutcome(ScheduleObservationData $observation, ScheduleSourceKind $kind, PilotFlightLeg $leg): ReconciliationItem
     {
+        if (($guard = $this->pilotChangeGuard($observation, $kind, $leg)) !== null) {
+            return $guard;
+        }
+
         $changes = $this->legChanges($leg, $observation, $kind);
 
         return new ReconciliationItem($observation, $changes === [] ? ReconciliationAction::Unchanged : ReconciliationAction::Update, $leg, $changes,
@@ -188,10 +197,31 @@ class ScheduleReconciler
 
     private function activityOutcome(ScheduleObservationData $observation, ScheduleSourceKind $kind, ScheduleActivity $activity): ReconciliationItem
     {
+        if (($guard = $this->pilotChangeGuard($observation, $kind, $activity)) !== null) {
+            return $guard;
+        }
+
         $changes = $this->activityChanges($activity, $observation, $kind);
 
         return new ReconciliationItem($observation, $changes === [] ? ReconciliationAction::Unchanged : ReconciliationAction::Update, $activity, $changes,
             reason: $activity->authority->outranks($kind) ? 'Kept the '.strtolower($activity->authority->label()).' details, which take precedence.' : null);
+    }
+
+    /**
+     * A review item when applying the observation would undo the pilot's removal or overwrite
+     * a corrected field. Lower-authority evidence changes nothing, so it needs no review.
+     */
+    private function pilotChangeGuard(ScheduleObservationData $observation, ScheduleSourceKind $kind, PilotFlightLeg|ScheduleActivity $record): ?ReconciliationItem
+    {
+        if ($record->authority->outranks($kind)) {
+            return null;
+        }
+
+        $reason = $record->disposition === ScheduleDisposition::Removed
+            ? 'You removed this assignment from your schedule. Apply this item only to restore it.'
+            : $this->corrections->conflictReason($record, $observation);
+
+        return $reason === null ? null : new ReconciliationItem($observation, ReconciliationAction::Review, candidates: [$record], reason: $reason);
     }
 
     /**
@@ -208,7 +238,7 @@ class ScheduleReconciler
         $changes = [];
         $time = static fn (?CarbonImmutable $value): string => $value?->utc()->format('M j H:i') ?? 'unknown';
 
-        if ($leg->disposition === ScheduleDisposition::Cancelled) {
+        if ($leg->disposition->isOffSchedule()) {
             $changes[] = 'Reinstated';
         }
 
@@ -251,7 +281,7 @@ class ScheduleReconciler
         $changes = [];
         $time = static fn (?CarbonImmutable $value): string => $value?->utc()->format('M j H:i') ?? 'all day';
 
-        if ($activity->disposition === ScheduleDisposition::Cancelled) {
+        if ($activity->disposition->isOffSchedule()) {
             $changes[] = 'Reinstated';
         }
 
@@ -273,7 +303,7 @@ class ScheduleReconciler
     {
         $changes = [];
 
-        if ($record->disposition !== ScheduleDisposition::Cancelled && $record->disposition !== $kind->disposition()) {
+        if (! $record->disposition->isOffSchedule() && $record->disposition !== $kind->disposition()) {
             $changes[] = $record->disposition->label().' → '.$kind->disposition()->label();
         }
 

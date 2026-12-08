@@ -13,13 +13,14 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * One pilot's flight assignment. The public ID and calendar UID are assigned once and
  * survive time corrections; the planned times follow the highest accepted authority.
  */
-#[Fillable(['user_id', 'schedule_trip_id', 'schedule_activity_id', 'leg_sequence', 'carrier', 'flight_number', 'flight_suffix', 'flight_designator', 'origin', 'destination', 'service_date', 'scheduled_departure_at', 'scheduled_arrival_at', 'block_minutes', 'tail_number', 'aircraft_id', 'participation', 'disposition', 'authority', 'calendar_uid', 'revision', 'baseline_observation_id', 'current_observation_id'])]
+#[Fillable(['user_id', 'schedule_trip_id', 'schedule_activity_id', 'leg_sequence', 'carrier', 'flight_number', 'flight_suffix', 'flight_designator', 'origin', 'destination', 'service_date', 'scheduled_departure_at', 'scheduled_arrival_at', 'block_minutes', 'tail_number', 'aircraft_id', 'participation', 'disposition', 'authority', 'calendar_uid', 'revision', 'baseline_observation_id', 'current_observation_id', 'corrected_fields'])]
 class PilotFlightLeg extends Model
 {
     /** @use HasFactory<PilotFlightLegFactory> */
@@ -48,7 +49,8 @@ class PilotFlightLeg extends Model
      *     participation: 'App\Enums\FlightParticipation',
      *     disposition: 'App\Enums\ScheduleDisposition',
      *     authority: 'App\Enums\ScheduleSourceKind',
-     *     revision: 'integer'
+     *     revision: 'integer',
+     *     corrected_fields: 'array'
      * }
      */
     protected function casts(): array
@@ -63,6 +65,7 @@ class PilotFlightLeg extends Model
             'disposition' => ScheduleDisposition::class,
             'authority' => ScheduleSourceKind::class,
             'revision' => 'integer',
+            'corrected_fields' => 'array',
         ];
     }
 
@@ -97,6 +100,24 @@ class PilotFlightLeg extends Model
     }
 
     /**
+     * The pilot's corrections, removals, and restorations of this assignment, newest first.
+     *
+     * @return HasMany<ScheduleCorrection, $this>
+     */
+    public function corrections(): HasMany
+    {
+        return $this->hasMany(ScheduleCorrection::class)->latest('id');
+    }
+
+    /**
+     * Whether the pilot corrected the field, so a later import must not overwrite it silently.
+     */
+    public function isCorrected(string $field): bool
+    {
+        return array_key_exists($field, $this->corrected_fields ?? []);
+    }
+
+    /**
      * The duty period that contains this leg, derived from the schedule by `DutyLegLinker`.
      *
      * @return BelongsTo<ScheduleActivity, $this>
@@ -121,7 +142,7 @@ class PilotFlightLeg extends Model
     #[Scope]
     protected function active(Builder $query): void
     {
-        $query->where('disposition', '!=', ScheduleDisposition::Cancelled);
+        $query->whereNotIn('disposition', [ScheduleDisposition::Cancelled, ScheduleDisposition::Removed]);
     }
 
     public function routeLabel(): string

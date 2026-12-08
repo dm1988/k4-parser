@@ -218,15 +218,20 @@ class ScheduleImportReview extends Component
         return ['label' => 'Add '.$line['id'].' as a selected line', 'href' => route('schedule.imports.bid-line', ['package' => $report->bid_package_id, 'line' => $line['id']])];
     }
 
+    /**
+     * A saved assignment as the review lists it, noting when the pilot corrected it.
+     */
     private function describe(PilotFlightLeg|ScheduleActivity $record): string
     {
+        $corrected = ($record->corrected_fields ?? []) === [] ? '' : ' · corrected by you';
+
         if ($record instanceof PilotFlightLeg) {
-            return $record->displayDesignator().' '.$record->routeLabel().' · '.$record->scheduled_departure_at->utc()->format('M j H:i').'Z · '.$record->disposition->label();
+            return $record->displayDesignator().' '.$record->routeLabel().' · '.$record->scheduled_departure_at->utc()->format('M j H:i').'Z · '.$record->disposition->label().$corrected;
         }
 
         $when = $record->starts_at !== null ? $record->starts_at->utc()->format('M j H:i').'Z' : $record->service_date->format('M j').' all day';
 
-        return ($record->details['title'] ?? $record->kind->label()).' · '.$when.' · '.$record->disposition->label();
+        return ($record->details['title'] ?? $record->kind->label()).' · '.$when.' · '.$record->disposition->label().$corrected;
     }
 
     private function authorizedUser(): User

@@ -26,6 +26,10 @@
         <livewire:schedule-extractor :review-schedule="true" />
     @endif
 
+    @if (! $editing)
+        <x-input-error :messages="$errors->get('correction')" />
+    @endif
+
     @if ($pending !== [])
         <section aria-labelledby="schedule-review-heading" class="rounded-xl border border-[#C5A059]/60 bg-amber-50/60 p-4 dark:border-amber-700/60 dark:bg-amber-950/20">
             <h2 id="schedule-review-heading" class="font-semibold text-[#1B365D] dark:text-amber-200">Needs review · {{ $pendingCount }}</h2>
@@ -76,6 +80,13 @@
                                 {{ implode(' · ', array_filter([$entry['subtitle'], ...$entry['badges'], $entry['source']])) }}
                             </span>
                             @if ($entry['baseline'])<span class="block text-xs text-[#4A5568] dark:text-slate-400">{{ $entry['baseline'] }}</span>@endif
+                            @if ($entry['corrected'] !== [])
+                                <span class="mt-0.5 flex flex-wrap gap-x-3 text-xs text-[#4A5568] dark:text-slate-400" data-corrected-fields>
+                                    @foreach ($entry['corrected'] as $note)
+                                        <span class="inline-flex items-center gap-1"><x-heroicon-m-pencil class="h-3 w-3 text-[#C5A059]" aria-hidden="true" />{{ $note }}</span>
+                                    @endforeach
+                                </span>
+                            @endif
                             @if ($entry['links'] !== [])
                                 <span class="mt-1 flex flex-wrap gap-3 text-xs">
                                     @foreach ($entry['links'] as $link)
@@ -83,13 +94,70 @@
                                     @endforeach
                                 </span>
                             @endif
+                            @if ($entry['history'] !== [])
+                                <details class="mt-1 text-xs text-[#4A5568] dark:text-slate-400" data-correction-history>
+                                    <summary class="w-fit cursor-pointer rounded focus-visible:ring-2 focus-visible:ring-[#C5A059]">Your changes · {{ count($entry['history']) }}</summary>
+                                    <ol class="mt-1 flex flex-col gap-1 border-l border-[#1B365D]/15 pl-3 dark:border-slate-700">
+                                        @foreach ($entry['history'] as $item)
+                                            <li><span class="font-mono">{{ $item['when'] }}</span> · {{ $item['summary'] }}@if ($item['reason']) · “{{ $item['reason'] }}”@endif</li>
+                                        @endforeach
+                                    </ol>
+                                </details>
+                            @endif
                         </span>
                         <span class="flex items-center gap-2 sm:justify-end">
                             <span class="rounded-full px-2 py-0.5 text-xs {{ $entry['statusClasses'] }}">{{ $entry['status'] }}</span>
+                            @if ($entry['removed'])
+                                <button type="button" wire:click="restore(@js($entry['reference']), {{ $entry['revision'] }})" wire:loading.attr="disabled" wire:target="restore" aria-label="Restore {{ $entry['title'] }} to your schedule" title="Restore"
+                                    class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#4A5568] hover:bg-slate-100 hover:text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800">
+                                    <x-heroicon-o-arrow-uturn-left class="h-4 w-4" aria-hidden="true" />
+                                </button>
+                            @elseif (! $entry['cancelled'])
+                                <button type="button" wire:click="edit(@js($entry['reference']))" aria-label="Correct {{ $entry['title'] }}" title="Correct" aria-expanded="{{ $editing === $entry['reference'] ? 'true' : 'false' }}"
+                                    class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#4A5568] hover:bg-slate-100 hover:text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-400 dark:hover:bg-slate-800">
+                                    <x-heroicon-o-pencil-square class="h-4 w-4" aria-hidden="true" />
+                                </button>
+                                <button type="button" wire:click="remove(@js($entry['reference']), {{ $entry['revision'] }})" wire:confirm="Remove {{ $entry['title'] }} from your schedule? Its imported details, logbook entry and history are kept, and you can restore it." wire:loading.attr="disabled" wire:target="remove" aria-label="Remove {{ $entry['title'] }} from your schedule" title="Remove from schedule"
+                                    class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#4A5568] hover:bg-slate-100 hover:text-red-700 focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-red-300">
+                                    <x-heroicon-o-minus-circle class="h-4 w-4" aria-hidden="true" />
+                                </button>
+                            @endif
                             <a href="{{ $entry['downloadHref'] }}" aria-label="Download {{ $entry['title'] }} (.ics)" title="Download .ics" class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#4A5568] hover:bg-slate-100 hover:text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-400 dark:hover:bg-slate-800">
                                 <x-heroicon-o-arrow-down-tray class="h-4 w-4" aria-hidden="true" />
                             </a>
                         </span>
+                        @if ($editing === $entry['reference'])
+                            <form wire:submit="saveCorrection" class="mt-2 flex flex-col gap-3 border-t border-[#1B365D]/10 pt-3 sm:col-span-3 dark:border-slate-700" aria-label="Correct {{ $entry['title'] }}" data-correction-form>
+                                <p class="text-xs text-[#4A5568] dark:text-slate-400">Your correction is kept separately from the imported values. A later import that disagrees with it waits for your review.</p>
+                                <div class="grid gap-3 sm:grid-cols-2">
+                                    @foreach ($correctionFields as $field => $input)
+                                        <div>
+                                            <x-input-label for="correction-{{ $field }}" :value="$input['label']" />
+                                            @if ($input['type'] === 'participation')
+                                                <select id="correction-{{ $field }}" wire:model="correction.{{ $field }}" class="mt-1 block min-h-10 w-full rounded-md border-gray-300 text-sm shadow-xs focus:border-[#1B365D] focus:ring-[#C5A059] dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+                                                    @foreach ($participations as $participation)
+                                                        <option value="{{ $participation->value }}">{{ $participation->label() }}</option>
+                                                    @endforeach
+                                                </select>
+                                            @else
+                                                <x-text-input id="correction-{{ $field }}" :type="$input['type']" wire:model="correction.{{ $field }}" class="mt-1 block min-h-10 w-full font-mono text-sm" />
+                                            @endif
+                                            <x-input-error :messages="$errors->get('correction.'.$field)" class="mt-1" />
+                                        </div>
+                                    @endforeach
+                                </div>
+                                <div>
+                                    <x-input-label for="correction-reason" value="Reason (optional)" />
+                                    <x-text-input id="correction-reason" wire:model="correctionReason" maxlength="500" class="mt-1 block min-h-10 w-full text-sm" placeholder="e.g. Crew scheduling moved the departure" />
+                                    <x-input-error :messages="$errors->get('correctionReason')" class="mt-1" />
+                                </div>
+                                <x-input-error :messages="$errors->get('correction')" />
+                                <div class="flex flex-wrap items-center gap-3">
+                                    <button type="submit" wire:loading.attr="disabled" wire:target="saveCorrection" class="inline-flex min-h-10 items-center rounded-lg bg-[#1B365D] px-4 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:opacity-60">Save correction</button>
+                                    <button type="button" wire:click="cancelEdit" class="inline-flex min-h-10 items-center rounded-lg px-3 text-sm text-[#4A5568] underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-300">Cancel</button>
+                                </div>
+                            </form>
+                        @endif
                     </li>
                 @endforeach
             </ul>

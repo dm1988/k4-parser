@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * A pilot's duty period, reserve, layover, training, or other non-flight assignment.
  * All-day assignments keep their date in `service_date` without invented hours.
  */
-#[Fillable(['user_id', 'schedule_trip_id', 'kind', 'station', 'starts_at', 'ends_at', 'service_date', 'all_day', 'disposition', 'authority', 'calendar_uid', 'details', 'revision', 'baseline_observation_id', 'current_observation_id'])]
+#[Fillable(['user_id', 'schedule_trip_id', 'kind', 'station', 'starts_at', 'ends_at', 'service_date', 'all_day', 'disposition', 'authority', 'calendar_uid', 'details', 'revision', 'baseline_observation_id', 'current_observation_id', 'corrected_fields'])]
 #[Hidden(['details'])]
 class ScheduleActivity extends Model
 {
@@ -50,7 +50,8 @@ class ScheduleActivity extends Model
      *     disposition: 'App\Enums\ScheduleDisposition',
      *     authority: 'App\Enums\ScheduleSourceKind',
      *     details: 'encrypted:array',
-     *     revision: 'integer'
+     *     revision: 'integer',
+     *     corrected_fields: 'array'
      * }
      */
     protected function casts(): array
@@ -65,6 +66,7 @@ class ScheduleActivity extends Model
             'authority' => ScheduleSourceKind::class,
             'details' => 'encrypted:array',
             'revision' => 'integer',
+            'corrected_fields' => 'array',
         ];
     }
 
@@ -93,6 +95,24 @@ class ScheduleActivity extends Model
     }
 
     /**
+     * The pilot's corrections, removals, and restorations of this assignment, newest first.
+     *
+     * @return HasMany<ScheduleCorrection, $this>
+     */
+    public function corrections(): HasMany
+    {
+        return $this->hasMany(ScheduleCorrection::class)->latest('id');
+    }
+
+    /**
+     * Whether the pilot corrected the field, so a later import must not overwrite it silently.
+     */
+    public function isCorrected(string $field): bool
+    {
+        return array_key_exists($field, $this->corrected_fields ?? []);
+    }
+
+    /**
      * The flight legs this duty period contains, ordered by departure.
      *
      * @return HasMany<PilotFlightLeg, $this>
@@ -113,6 +133,6 @@ class ScheduleActivity extends Model
     #[Scope]
     protected function active(Builder $query): void
     {
-        $query->where('disposition', '!=', ScheduleDisposition::Cancelled);
+        $query->whereNotIn('disposition', [ScheduleDisposition::Cancelled, ScheduleDisposition::Removed]);
     }
 }

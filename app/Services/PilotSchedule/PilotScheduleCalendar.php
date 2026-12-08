@@ -5,7 +5,6 @@ namespace App\Services\PilotSchedule;
 use App\DTOs\ExtractedResultData;
 use App\Enums\DutyEventType;
 use App\Enums\FlightParticipation;
-use App\Enums\ScheduleDisposition;
 use App\Enums\ScheduleEventType;
 use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
@@ -49,7 +48,7 @@ class PilotScheduleCalendar
             return null;
         }
 
-        $cancelled = $leg->disposition === ScheduleDisposition::Cancelled;
+        $cancelled = $leg->disposition->isOffSchedule();
         $operating = $leg->participation === FlightParticipation::Operating;
         $metadata = array_filter([
             'origin' => $leg->origin,
@@ -67,7 +66,7 @@ class PilotScheduleCalendar
 
         return [
             'type' => $operating ? ScheduleEventType::Flight->value : ScheduleEventType::Duty->value,
-            'title' => ($cancelled ? 'Cancelled · ' : '').$leg->displayDesignator().' '.$leg->routeLabel().($leg->participation === FlightParticipation::Deadhead ? ' (DH)' : ''),
+            'title' => ($cancelled ? $leg->disposition->label().' · ' : '').$leg->displayDesignator().' '.$leg->routeLabel().($leg->participation === FlightParticipation::Deadhead ? ' (DH)' : ''),
             'start' => $leg->scheduled_departure_at->utc()->toIso8601String(),
             'end' => $leg->scheduled_arrival_at->utc()->toIso8601String(),
             'timezone' => 'UTC',
@@ -85,7 +84,7 @@ class PilotScheduleCalendar
      */
     private function activityEvent(ScheduleActivity $activity): array
     {
-        $cancelled = $activity->disposition === ScheduleDisposition::Cancelled;
+        $cancelled = $activity->disposition->isOffSchedule();
         $start = $activity->all_day || $activity->starts_at === null ? $activity->service_date->startOfDay() : $activity->starts_at;
         $end = $activity->all_day || $activity->ends_at === null ? $start->addDay() : $activity->ends_at;
         $title = (string) ($activity->details['title'] ?? $activity->kind->label());
@@ -98,7 +97,7 @@ class PilotScheduleCalendar
 
         $event = [
             'type' => $activity->kind->calendarType(),
-            'title' => ($cancelled ? 'Cancelled · ' : '').$title,
+            'title' => ($cancelled ? $activity->disposition->label().' · ' : '').$title,
             'start' => $start->utc()->toIso8601String(),
             'end' => $end->utc()->toIso8601String(),
             'timezone' => 'UTC',
