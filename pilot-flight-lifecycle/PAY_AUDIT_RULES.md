@@ -18,10 +18,19 @@ Use `verified`, `conditional`, `needs_contract`, `needs_evidence`, or `unsupport
 2. Prefer valid actual `out_at` and `in_at`, whose date and time basis are established. Their difference is actual block. Preserve `total_seconds`, `air_seconds`, PIC/SIC and source text independently. If reported total disagrees with OUT/IN, retain the discrepancy and chosen basis; do not hide it because the logbook editor uses a display threshold.
 3. A reported duration can supply block only when the pilot explicitly establishes that it represents actual payable block for that entry. Store that assertion and source. Missing OUT/IN plus an unclassified total is `needs_evidence`. Never subtract crew-rest/relief time or use PIC/SIC duration to calculate payroll block without an applicable rule.
 4. Keep exact seconds until the declared rule's rounding boundary. `4.38` decimal hours is 15,768 seconds, not 4:38. Logbook decimal rounding differences must remain distinguishable from missing flying.
-5. Prefer the same-owner leg/duty association when available. If matching is necessary, use source occurrence IDs, then flight number/suffix + route + dated departure/sequence; show ambiguous matches for review. Duration agreement alone is not identity proof. Never reuse one entry for multiple repeated sectors or merge them solely because the route matches.
+5. Prefer the same-owner leg/duty association when available: the logbook entry's linked leg, then that leg's duty link (see [Duty links](#duty-links)). If matching is necessary, use source occurrence IDs, then flight number/suffix + route + dated departure/sequence; show ambiguous matches for review. Duration agreement alone is not identity proof. Never reuse one entry for multiple repeated sectors or merge them solely because the route matches.
 6. Select enough neighboring-period evidence to establish complete transitioning duties. The report's date filter is not the contractual attribution algorithm. Keep flight date, actual departure day, duty dates and attributed compensation period separately.
 
 The adapter reads the existing logbook; it does not implement a second LogTen importer or edit flight facts. Changes to actuals use Logbook's confirmation/amendment workflow, then a new audit run.
+
+### Duty links
+
+Owner decision (2026-12-07): the pay audit ties flights to duties through the schedule's duty links. A confirmed logbook entry reaches its duty through two same-owner links: `logbook_entries.pilot_flight_leg_id` to the leg, then `pilot_flight_legs.schedule_activity_id` to the duty. Do not rebuild the grouping from times inside the audit.
+
+- **What the link establishes.** The leg's scheduled departure falls between the duty's scheduled report and release, and both are active and on the same trip. `DutyLegLinker` derives it after each schedule import and resolved review. The link is planned schedule evidence, not proof that the pilot reported, flew, or was released at those times. Actual block still comes only from the confirmed logbook revision.
+- **What it supports.** Grouping a day's flights into one duty period for daily minimums and overlap checks; complete duty boundaries for transition attribution (§5.M), so legs of one duty are attributed together; and the scheduled duty window as context for duty on a day off (§5.L.2), where the pilot's stated report and release remain the measured hours.
+- **When it is missing.** An unlinked leg, a standalone logbook entry, or a leg saved before the link existed has an unknown duty, not "no duty". Show it as needing evidence where a rule depends on the duty, and keep supported per-flight credits. A link can appear on the next schedule import; never infer one from a matching date alone.
+- **Reproducibility.** A saved run records the duty ID, revision and report/release it used for each flight. Reopening names a changed, added or removed duty link, like other changed schedule evidence, and never recomputes the run.
 
 ## Rule inventory
 

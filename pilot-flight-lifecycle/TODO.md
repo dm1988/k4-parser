@@ -51,6 +51,8 @@ Checkpoints 1 and 2 are complete, and checkpoint 3 is the current focus in the r
 
 ### Checkpoint 3: rules not yet calculated
 
+- [ ] Read each flight's duty through its leg's duty link in the confirmed-flight adapter and schedule evidence, record the duty in saved runs, and name changed links on reopening. Owner decision, 2026-12-07. [Duty links](PAY_AUDIT_RULES.md#duty-links)
+
 - [ ] Surface deadhead (§5.H.2).
 - [ ] Taxi and repositioning (§5.K), maintenance and drug/alcohol test pay (§5.O, §5.R), and Check Airman and instructor overrides (§5.Q).
 - [ ] Flying or R-4 combined with non-flight duty on a day off (§5.L.1 with §5.L.2).
