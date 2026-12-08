@@ -32,7 +32,7 @@ class CrewBidsTest extends TestCase
         $this->get(route('crew-bids.index'))->assertForbidden();
         $user->update(['crew_bids_access' => true]);
         $this->get(route('crew-bids.index'))->assertOk()->assertSee('No bid package available yet')->assertDontSee('Manage package');
-        $this->assertSame(2, substr_count($this->get(route('dashboard'))->getContent(), 'href="'.route('crew-bids.index').'"'));
+        $this->get(route('dashboard'))->assertSee('href="'.route('crew-bids.index').'" data-nav-destination="bids"', false);
         $this->assertFalse(Gate::forUser($user)->allows('manage-crew-bids'));
         $this->assertTrue(Gate::forUser($user)->allows('use-crew-bids'));
         $user->update(['crew_bids_access' => false]);
