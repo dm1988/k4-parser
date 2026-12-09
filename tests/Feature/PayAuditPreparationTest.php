@@ -16,6 +16,7 @@ use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
 use App\Models\ScheduleImport;
 use App\Models\User;
+use App\View\Models\PayAuditReportViewModel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -166,8 +167,8 @@ class PayAuditPreparationTest extends TestCase
         ScheduleImport::factory()->for($user)->create(['coverage_starts_on' => '2026-12-01', 'coverage_ends_on' => '2026-12-10']);
 
         $this->audit($user)
-            ->assertViewHas('preparation', fn (array $preparation): bool => $preparation['open'] === 0
-                && in_array('Gross pay', $preparation['results']['notCalculated'], true))
+            ->assertViewHas('preparation', fn (array $preparation): bool => $preparation['open'] === 0)
+            ->assertViewHas('report', fn (PayAuditReportViewModel $report): bool => in_array('Gross pay', array_column($report->resultStatus['notCalculated'], 'label'), true))
             ->assertSee('Partial preview')
             ->assertSee('This is still not a complete gross-pay audit');
     }

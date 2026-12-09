@@ -28,7 +28,7 @@ final class PayAuditColumnRegistry
 {
     public const VERSION = 'columns-10';
 
-    private const PER_DIEM = 'Not calculated yet. Needs per diem rates and travel intervals (checkpoint 4).';
+    private const PER_DIEM = 'Not calculated yet. Needs per diem rates and travel intervals.';
 
     /**
      * Grid columns in display order.
@@ -109,7 +109,7 @@ final class PayAuditColumnRegistry
                 self::item('TDOTPREM', 'Total overtime credits (also spelled TLOTPREM)', 'Used only with a verified mapping.', 'guide'),
                 self::item('TL200OT', '200% overtime credits', 'Weight and inclusion not verified.', 'guide'),
             ]],
-            ['key' => 'other', 'label' => 'Other Credits / Earnings', 'deferred' => false, 'note' => 'Needs per diem rates and travel intervals (checkpoint 4).', 'items' => [
+            ['key' => 'other', 'label' => 'Other Credits / Earnings', 'deferred' => false, 'note' => 'Not calculated yet. Needs per diem rates and travel intervals.', 'items' => [
                 self::item('PDTTL', 'Total Per Diem in Money', 'USD, separate from credit totals.', 'live', 'cents'),
             ]],
             ['key' => 'bid_period_pay', 'label' => 'Bid Period Pay Summary', 'deferred' => true, 'note' => 'Rainmaker payment-allocation fields. Not calculated: deferred with biweekly settlement.', 'items' => [

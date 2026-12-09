@@ -21,8 +21,8 @@ use Illuminate\Support\Collection;
 
 /**
  * The checklist a pilot works through before reading a pay audit: profile and bid context,
- * schedule coverage, flight actuals and non-flight facts, then what the results can and cannot
- * show. Every status is recomputed from saved records on each visit, so leaving the page, finishing
+ * schedule coverage, flight actuals and non-flight facts. What the results show comes from the
+ * report itself. Every status is recomputed from saved records on each visit, so leaving the page, finishing
  * a task elsewhere and coming back picks up where the pilot was. Nothing here is inferred: a planned
  * reserve or training day, a blank day, or a scheduled time only marks where a fact is needed.
  *
@@ -33,8 +33,7 @@ use Illuminate\Support\Collection;
  * @phpstan-type Task array{key: string, title: string, status: PayAuditTaskStatus, summary: string, why: string, items: list<Item>, inline: ?string, action: ?Action, bulk: ?string}
  * @phpstan-type BulkOption array{subject: string, label: string, detail: ?string, current: ?string}
  * @phpstan-type Step array{key: string, letter: string, title: string, status: PayAuditTaskStatus, note: ?string, tasks: list<Task>}
- * @phpstan-type Results array{calculated: list<string>, zero: list<string>, conditional: array<string, list<string>>, waiting: list<string>, unsupported: list<string>, guarantees: list<string>, notCalculated: list<string>}
- * @phpstan-type Preparation array{steps: list<Step>, open: int, complete: int, counted: int, unsupported: int, duplicates: int, results: Results}
+ * @phpstan-type Preparation array{steps: list<Step>, open: int, complete: int, counted: int, unsupported: int, duplicates: int}
  */
 class PayAuditPreparation
 {
@@ -84,7 +83,6 @@ class PayAuditPreparation
             'counted' => $counted->count(),
             'unsupported' => $counted->where('status', PayAuditTaskStatus::Unsupported)->count(),
             'duplicates' => count($pairs),
-            'results' => $this->results($report),
         ];
     }
 
@@ -495,41 +493,6 @@ class PayAuditPreparation
     private function hasDeadheads(array $report): bool
     {
         return collect($report['components'])->contains(fn (array $component): bool => $component['rule_id'] === PayRuleCatalog::AIR_DEADHEAD);
-    }
-
-    /**
-     * E. What the results can show: calculated, conditional, waiting on inputs, and not
-     * calculated by this version. Codes refer to the daily table's columns.
-     *
-     * @param  Report  $report
-     * @return Results
-     */
-    private function results(array $report): array
-    {
-        $table = $report['table'];
-        $results = ['calculated' => [], 'zero' => [], 'conditional' => [], 'waiting' => [], 'unsupported' => [], 'guarantees' => [], 'notCalculated' => []];
-
-        foreach ($table['totals'] as $code => $total) {
-            $conditionalDates = collect($table['days'])->filter(fn (array $day): bool => ($day['cells'][$code]['state'] ?? null) === 'known' && ($day['cells'][$code]['condition'] ?? null) !== null)->pluck('date')->all();
-
-            match (true) {
-                $total['state'] === 'unsupported' => $results['unsupported'][] = $code,
-                $total['state'] !== 'known' => $results['waiting'][] = $code,
-                $conditionalDates !== [] => $results['conditional'][$code] = $conditionalDates,
-                ExactSeconds::isPositive($total['value'] ?? 0) => $results['calculated'][] = $code,
-                default => $results['zero'][] = $code,
-            };
-        }
-
-        foreach (array_keys($table['header']) as $key) {
-            if (str_starts_with($key, 'line_guarantee:')) {
-                $results['guarantees'][] = $key;
-            }
-        }
-
-        $results['notCalculated'] = array_column(array_filter($report['coverage'], fn (array $item): bool => $item['state'] === 'unsupported'), 'label');
-
-        return $results;
     }
 
     /**

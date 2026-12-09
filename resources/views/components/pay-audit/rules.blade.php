@@ -2,7 +2,7 @@
 
 @if ($report->rules !== [])
     <details class="rounded-xl border border-[#1B365D]/15 bg-white p-3 text-xs dark:border-slate-700 dark:bg-slate-900 print:hidden" data-pay-audit-rules>
-        <summary class="cursor-pointer rounded font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-100">Pay rules used · {{ $report->rulesVersion }}</summary>
+        <summary class="cursor-pointer rounded font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-100">Pay rules, formulas and contract references · {{ count($report->rules) }}</summary>
         @if ($report->ruleSource)
             <p class="mt-2 text-[#4A5568] dark:text-slate-300">{{ $report->ruleSource['agreement'] }} ({{ $report->ruleSource['file'] }}, SHA-256 <span class="font-mono">{{ substr($report->ruleSource['sha256'], 0, 12) }}</span>). {{ $report->ruleSource['effective'] }}</p>
         @endif

@@ -22,7 +22,14 @@
             <dd data-pay-audit-position>@if ($report->position){{ $report->position }} <span class="text-xs {{ $dt }}">· from your profile</span>@else<span class="text-amber-900 dark:text-amber-200">Not set in your profile</span>@endif</dd>
             <dt class="{{ $dt }}">Fleet</dt>
             <dd data-pay-audit-fleet>@if ($report->fleet){{ $report->fleet }} <span class="text-xs {{ $dt }}">· from your profile</span>@else<span class="text-amber-900 dark:text-amber-200">Not set in your profile</span>@endif</dd>
-            <dt class="{{ $dt }}">Line type</dt><dd class="text-amber-900 dark:text-amber-200">Not recorded yet</dd>
+            <dt class="{{ $dt }}">Bid line</dt>
+            <dd data-pay-audit-lines>
+                @forelse ($report->lines as $line)
+                    <span class="block">{{ $line }}</span>
+                @empty
+                    <span class="text-amber-900 dark:text-amber-200">Not known for this saved audit</span>
+                @endforelse
+            </dd>
             <dt class="{{ $dt }}">Payroll months</dt>
             <dd data-pay-audit-periods>
                 @forelse ($report->officialPeriods as $period)
@@ -42,7 +49,7 @@
                 @foreach ($report->table->header as $item)
                     <dt class="{{ $dt }}">{{ $item['label'] }}</dt>
                     @if ($item['cell']['clock'] !== null)
-                        <dd title="{{ $item['cell']['condition'] ?? $item['cell']['reason'] }}" data-pay-audit-header-item="{{ $item['label'] }}"><span class="font-mono font-semibold"><x-pay-audit.cell :cell="$item['cell']" inline /></span> <span class="block text-xs {{ $dt }}">{{ $item['cell']['reason'] }}</span></dd>
+                        <dd title="{{ $item['cell']['condition'] ?? $item['cell']['reason'] }}" data-pay-audit-header-item="{{ $item['label'] }}">@if ($item['cell']['state'] !== 'known')<span class="block text-xs font-semibold text-amber-900 dark:text-amber-200">{{ $item['cell']['label'] }}</span>@endif<span class="font-mono font-semibold"><x-pay-audit.cell :cell="$item['cell']" inline /></span> <span class="block text-xs {{ $dt }}">{{ $item['cell']['reason'] }}</span></dd>
                     @else
                         <dd title="{{ $item['cell']['reason'] }}" data-pay-audit-header-item="{{ $item['label'] }}"><span class="text-amber-900 dark:text-amber-200">{{ $item['cell']['label'] }}</span><span class="sr-only">: {{ $item['cell']['reason'] }}</span></dd>
                     @endif
@@ -50,25 +57,20 @@
             @endif
         </dl>
         <div class="flex flex-col gap-1 border-t border-[#1B365D]/10 pt-3 lg:border-s lg:border-t-0 lg:ps-4 lg:pt-0 dark:border-slate-800" data-pay-audit-gross>
-            <p class="text-xs font-semibold uppercase tracking-wide {{ $dt }}">Gross pay · generated</p>
-            <p class="font-semibold text-amber-900 dark:text-amber-200">Incomplete</p>
-            <p class="text-xs {{ $dt }}">{{ $report->table ? $report->table->gross['reason'] : 'Not calculated.' }}</p>
+            <p class="text-xs font-semibold uppercase tracking-wide {{ $dt }}">Gross pay</p>
+            <p class="font-semibold text-[#0B0E14] dark:text-slate-100">{{ $report->table ? $report->table->gross['label'] : 'Not calculated' }}</p>
+            <p class="text-xs {{ $dt }}">{{ $report->table ? $report->table->gross['reason'] : 'Not calculated.' }} No value on this page is a payable total.</p>
             <p class="mt-1 text-xs {{ $dt }}">{{ $generatedLabel }}</p>
-            <p class="text-xs {{ $dt }}">{{ $report->versions }}</p>
         </div>
     </section>
 
-    <section aria-labelledby="pay-audit-coverage-heading" class="rounded-xl border border-amber-600/25 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-100" data-pay-audit-coverage>
-        <h2 id="pay-audit-coverage-heading" class="font-semibold">Incomplete audit</h2>
-        <p class="mt-1">This version totals actual flight block and shows scheduled block. Credits, guarantees, premiums, per diem, banks and gross pay are not calculated yet; compare them with Rainmaker yourself.</p>
-        <details class="mt-2">
-            <summary class="cursor-pointer rounded font-semibold focus-visible:ring-2 focus-visible:ring-[#C5A059]">What is not calculated ({{ count($report->coverage) }})</summary>
-            <ul class="mt-2 flex flex-col gap-1">
-                @foreach ($report->coverage as $item)
-                    <li data-pay-audit-missing="{{ $item['key'] }}"><span class="font-semibold">{{ $item['label'] }}:</span> {{ $item['note'] }}</li>
-                @endforeach
-            </ul>
-        </details>
+    <section aria-labelledby="pay-audit-status-heading" class="flex flex-col gap-2" data-pay-audit-status>
+        <h2 id="pay-audit-status-heading" class="text-sm font-semibold text-[#1B365D] dark:text-slate-100">What these results show</h2>
+        @if ($report->resultStatus)
+            <x-pay-audit.result-status :report="$report" :live="$live" />
+        @else
+            <p class="text-sm text-[#4A5568] dark:text-slate-300">This audit was saved before results were grouped. Only its flight block total is shown below.</p>
+        @endif
     </section>
 
     <p class="text-sm text-[#4A5568] dark:text-slate-300" data-pay-audit-counts>
@@ -158,6 +160,17 @@
             </ul>
         </section>
     @endif
+
+    <details class="rounded-xl border border-[#1B365D]/15 bg-white p-3 text-xs dark:border-slate-700 dark:bg-slate-900 print:hidden" data-pay-audit-technical>
+        <summary class="cursor-pointer rounded font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-100">Technical details</summary>
+        <dl class="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[#4A5568] dark:text-slate-300">
+            <dt class="font-semibold">Calculation versions</dt><dd class="font-mono" data-pay-audit-versions>{{ $report->versions }}</dd>
+            @if ($report->rulesVersion)
+                <dt class="font-semibold">Rule set</dt><dd class="font-mono">{{ $report->rulesVersion }}</dd>
+            @endif
+        </dl>
+        <p class="mt-1 text-[#4A5568] dark:text-slate-400">Saved with the audit so a run can be reproduced. They do not change any value.</p>
+    </details>
 
     @if ($report->isEmpty)
         <p class="rounded-xl bg-white p-5 text-sm text-[#4A5568] dark:bg-slate-900 dark:text-slate-300" data-pay-audit-empty>

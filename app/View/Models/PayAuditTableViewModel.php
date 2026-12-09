@@ -73,7 +73,7 @@ final readonly class PayAuditTableViewModel
             'isParent' => $column['role'] === 'composed_parent',
             'children' => array_values(array_map(fn (array $child): string => $child['code'], array_filter($table['columns'], fn (array $child): bool => $child['parent'] === $column['code']))),
             'supported' => $column['supported'],
-            'note' => $column['note'],
+            'note' => (string) PayAuditText::plain($column['note']),
         ], $table['columns']);
 
         $header = array_diff_key($table['header'], ['gross' => true]);
@@ -106,7 +106,7 @@ final readonly class PayAuditTableViewModel
                 'label' => $group['label'],
                 'deferred' => $group['deferred'],
                 'perMonth' => $group['per_month'] ?? false,
-                'note' => $group['note'],
+                'note' => (string) PayAuditText::plain($group['note']),
                 'items' => array_map(fn (array $item): array => [
                     'code' => $item['code'],
                     'label' => $item['label'],
@@ -222,7 +222,7 @@ final readonly class PayAuditTableViewModel
                 'not_applicable' => 'Not applicable',
                 default => 'Unknown',
             },
-            'reason' => $cell['reason'],
+            'reason' => PayAuditText::plain($cell['reason']),
             'condition' => $cell['condition'] ?? null,
         ];
     }
@@ -246,7 +246,7 @@ final readonly class PayAuditTableViewModel
                 $nothingKnown => 'Unknown',
                 default => 'Known subtotal',
             },
-            'reason' => $total['reason'],
+            'reason' => PayAuditText::plain($total['reason']),
             'condition' => null,
         ];
     }

@@ -72,7 +72,7 @@ class PayAuditTest extends TestCase
                 return true;
             })
             ->assertSeeText('Block unknown')
-            ->assertSeeText('Gross pay:');
+            ->assertSeeHtml('data-pay-audit-result="gross"');
     }
 
     public function test_exact_dates_matching_a_published_month_select_the_same_flights_and_part_of_a_month_is_partial(): void

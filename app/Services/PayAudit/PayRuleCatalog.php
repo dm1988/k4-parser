@@ -163,12 +163,12 @@ final class PayRuleCatalog
                 '$25 per hour or fraction, in addition to other pay.',
                 'The Day of the maintenance.',
                 'Maintenance hours performed.',
-                'Money rules arrive with the gross bridge (checkpoint 4).'),
+                'Money amounts are not calculated yet.'),
             self::rule('CBA21-5Q-OVERRIDES', 'Check Airman and simulator overrides', 'needs_evidence', false, '§5.Q', '29', '41', [],
                 'At least $15 per hour on hours flown or credited (Check Airman), or per simulator hour including brief and debrief.',
                 'The credited hours.',
                 'Appointment dates and simulator hours.',
-                'Money rules arrive with the gross bridge (checkpoint 4).'),
+                'Money amounts are not calculated yet.'),
             self::rule('CBA21-5R-DRUG-TEST', 'Random drug or alcohol test', 'needs_evidence', false, '§5.R', '29', '41', [],
                 '1 hour of pay above MBPG.',
                 'The Day of the test.',
@@ -178,7 +178,7 @@ final class PayRuleCatalog
                 'Per diem by qualifying time away, geography and dated rates.',
                 'The travel timeline.',
                 'The complete duty and travel timeline and the applicable rates.',
-                '§6 has not been fully reviewed. Arrives with checkpoint 4.'),
+                '§6 has not been fully reviewed, so per diem is not calculated yet.'),
         ];
     }
 

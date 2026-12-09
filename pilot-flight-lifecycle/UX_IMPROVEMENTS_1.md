@@ -125,7 +125,7 @@ Do not infer:
 
 Preserve existing contract rules. Any change to what qualifies as evidence must be supported by repository rules/documentation, not convenience.
 
-7. [ ] Make audit results accurate and readable
+7. [x] Make audit results accurate and readable
 Separate:
 - Missing information the pilot can supply
 - Conditional results

@@ -4,6 +4,7 @@ namespace App\View\Models;
 
 use App\Enums\PayAuditSelectionMode;
 use App\Services\Logbook\LogbookDuration;
+use App\Services\PayAudit\ExactSeconds;
 use App\Services\PayAudit\PayAuditReportBuilder;
 use App\Services\PayAudit\PayRuleCatalog;
 use Carbon\CarbonImmutable;
@@ -18,6 +19,12 @@ use Carbon\CarbonImmutable;
  * @phpstan-type DeadheadRow array{key: string, legPublicId: string, date: string, label: string, carrier: ?string, credit: ?string, creditDecimal: ?string, explanation: string, needsAction: bool}
  * @phpstan-type DayRow array{key: string, date: string, type: string, label: string, source: string}
  * @phpstan-type RuleRow array{id: string, title: string, status: string, enabled: bool, citation: string, formula: string, attribution: string, evidence: string, note: string}
+ *
+ * @phpstan-import-type DisplayCell from PayAuditTableViewModel
+ *
+ * @phpstan-type ResultLine array{key: string, label: string, cell: ?DisplayCell, note: ?string}
+ * @phpstan-type ResultStatus array{missing: list<ResultLine>, conditional: list<ResultLine>, calculated: list<ResultLine>, zero: list<string>, unknown: list<string>, notApplicable: list<string>, notCalculated: list<ResultLine>}
+ * @phpstan-type Category array{key: string, label: string, status: string, note: string}
  * @phpstan-type Row array{key: string, date: string, title: string, detail: string, block: ?string, blockDecimal: ?string, blockNote: ?string, totalNote: ?string, inclusion: string, inclusionLabel: string, inclusionReason: string, attributedPeriod: ?string, attributionNote: ?string, revision: int, amending: bool, completed: bool, entryHref: string, entryPublicId: string, canReviewInclusion: bool, canConfirmBlock: bool, hasInclusionInput: bool}
  */
 final readonly class PayAuditReportViewModel
@@ -55,6 +62,27 @@ final readonly class PayAuditReportViewModel
         'day_off_duty:not_reported' => 'Did not report for Duty on a day off',
     ];
 
+    /** The daily-table results each documented pay category is built from. */
+    private const CATEGORY_RESULTS = [
+        'credits' => ['BLKCR', 'DHD'],
+        'reserve' => ['RSRV'],
+        'training' => ['TRNG'],
+        'cbt' => ['CBT'],
+        'vacation' => ['VAC'],
+        'premiums' => ['OTBLK', 'OTRSRV', 'OTDUTY', '1N7'],
+        'guarantees' => ['line_guarantee'],
+        'sick' => ['line_guarantee'],
+    ];
+
+    /** What a category's status is called, from the state of the results it is built from. */
+    private const CATEGORY_STATUS = [
+        'calculated' => 'Calculated',
+        'conditional' => 'Calculated with assumptions',
+        'missing' => 'Waiting on your inputs',
+        'unsupported' => 'Not calculated',
+        'partial_view' => 'Partial view',
+    ];
+
     private const INCLUSION_LABELS = [
         'included' => 'Included',
         'needs_review' => 'Needs review',
@@ -76,6 +104,9 @@ final readonly class PayAuditReportViewModel
      * @param  list<DayRow>  $dayRows  The pilot's Day statements for these dates.
      * @param  list<RuleRow>  $rules  The rules saved with the audit, enabled ones first.
      * @param  ?array{agreement: string, file: string, sha256: string, effective: string}  $ruleSource
+     * @param  ?ResultStatus  $resultStatus  What the results show, grouped by what the pilot can do about each.
+     * @param  list<Category>  $categories  Each documented pay category and how far this audit calculates it.
+     * @param  list<string>  $lines  Each contract Month's awarded line and type, or why it is unknown.
      */
     private function __construct(
         public array $selection,
@@ -102,6 +133,9 @@ final readonly class PayAuditReportViewModel
         public array $rules,
         public ?array $ruleSource,
         public ?string $rulesVersion,
+        public ?array $resultStatus = null,
+        public array $categories = [],
+        public array $lines = [],
     ) {}
 
     /**
@@ -125,6 +159,8 @@ final readonly class PayAuditReportViewModel
         $inputEntries = collect($report['inputs'])->where('type', 'inclusion')->pluck('entry_id')->all();
         $carriers = collect($report['inputs'])->where('type', 'deadhead_carrier')->keyBy('leg_id');
         $audit = self::selectionQueryFor($selection);
+        $tableView = $table === null ? null : PayAuditTableViewModel::make($table, $audit);
+        $resultStatus = $table === null || $tableView === null ? null : self::resultStatus($table, $tableView, $report['coverage']);
 
         foreach ($report['activities'] as $activity) {
             $group = match (true) {
@@ -184,7 +220,7 @@ final readonly class PayAuditReportViewModel
                 'decimal' => LogbookDuration::decimal($seconds),
             ])->values()->all(),
             counts: $report['summary']['counts'],
-            coverage: $report['coverage'],
+            coverage: array_map(fn (array $item): array => [...$item, 'note' => (string) PayAuditText::plain($item['note'])], $report['coverage']),
             groups: $groups,
             actionRows: array_values(array_filter(
                 [...$groups['needs_review'], ...$groups['included'], ...$groups['other']],
@@ -194,7 +230,7 @@ final readonly class PayAuditReportViewModel
                 [...$groups['included'], ...$groups['other']],
                 fn (array $row): bool => $row['hasInclusionInput'] && ! $row['canConfirmBlock'],
             )),
-            table: $table === null ? null : PayAuditTableViewModel::make($table, $audit),
+            table: $tableView,
             isCurrentFormat: $report['schema_version'] === PayAuditReportBuilder::SCHEMA_VERSION,
             versions: 'Schema '.$report['schema_version'].' · '.$versions,
             isEmpty: $report['activities'] === [] && ! $hasScheduledLegs,
@@ -243,11 +279,120 @@ final readonly class PayAuditReportViewModel
                 'formula' => $rule['formula'],
                 'attribution' => $rule['attribution'],
                 'evidence' => $rule['evidence'],
-                'note' => $rule['note'],
+                'note' => (string) PayAuditText::plain($rule['note']),
             ])->values()->all(),
             ruleSource: $rules['source'] ?? null,
             rulesVersion: $rules['version'] ?? null,
+            resultStatus: $resultStatus,
+            categories: $table === null ? [] : self::categories($table, $report['coverage']),
+            lines: array_map(fn (array $month): string => $month['label'].': '.(($month['award']['line_id'] ?? null) !== null && ($month['award']['state'] ?? null) === 'known'
+                ? 'line '.$month['award']['line_id'].' · '.(($month['award']['line_type'] ?? null) === 'reserve' ? 'reserve line' : 'hard line')
+                : PayAuditText::plain($month['award']['reason'] ?? null) ?? 'not known'), is_array($report['bid_months'] ?? null) ? $report['bid_months'] : []),
         );
+    }
+
+    /**
+     * Groups the period's results by what the pilot can do about each: inputs the pilot can
+     * supply, values that rest on an assumption, values that are known, and what this version
+     * does not calculate. Unknown, known zero, not applicable and not calculated stay apart, and a
+     * known part of an incomplete value is never listed as a result.
+     *
+     * @param  array<string, mixed>  $table  The saved daily table.
+     * @param  list<array{key: string, label: string, state: string, note: string}>  $coverage
+     * @return ResultStatus
+     */
+    private static function resultStatus(array $table, PayAuditTableViewModel $view, array $coverage): array
+    {
+        $status = ['missing' => [], 'conditional' => [], 'calculated' => [], 'zero' => [], 'unknown' => [], 'notApplicable' => [], 'notCalculated' => []];
+        $labels = array_column($view->columns, 'label', 'code');
+        $unsupportedColumns = [];
+
+        foreach ($table['totals'] as $code => $total) {
+            $label = $labels[$code] ?? $code;
+            $cell = $view->totals[$code];
+            $conditions = collect($table['days'])->map(fn (array $day): ?string => ($day['cells'][$code]['state'] ?? null) === 'known' ? ($day['cells'][$code]['condition'] ?? null) : null)->filter();
+
+            $openDays = $total['state'] === 'unknown' ? (int) ($total['unknown_days'] ?? 0) : 0;
+            $known = $total['state'] === 'known' ? $total['value'] : ($total['known_subtotal'] ?? 0);
+            $open = $openDays === 0 ? null : trans_choice('{1} :count day has no value yet, such as a day after the actuals cutoff.|[2,*] :count days have no value yet, such as days after the actuals cutoff.', $openDays, ['count' => $openDays]);
+            $condition = $conditions->isEmpty() ? null : trans_choice('{1} On :count day: |[2,*] On :count days: ', $conditions->count(), ['count' => $conditions->count()]).$conditions->unique()->implode(' ');
+
+            match (true) {
+                $total['state'] === 'unsupported' => $unsupportedColumns[] = $label,
+                $total['state'] === 'needs_evidence' => $status['missing'][] = ['key' => $code, 'label' => $label, 'cell' => $cell, 'note' => PayAuditText::plain($total['reason'])],
+                $total['state'] === 'unknown' && $openDays >= count($table['days']) => $status['unknown'][] = $label,
+                $condition !== null && ExactSeconds::isPositive($known ?? 0) => $status['conditional'][] = ['key' => $code, 'label' => $label, 'cell' => $cell, 'note' => trim($condition.' '.$open)],
+                ExactSeconds::isPositive($known ?? 0) => $status['calculated'][] = ['key' => $code, 'label' => $label, 'cell' => $cell, 'note' => $open],
+                default => $status['zero'][] = $openDays === 0 ? $label : $label.' (so far)',
+            };
+        }
+
+        foreach ($view->header as $item) {
+            if (! str_starts_with($item['label'], 'Line Guarantee')) {
+                continue;
+            }
+
+            $line = ['key' => $item['label'], 'label' => $item['label'], 'cell' => $item['cell'], 'note' => $item['cell']['condition'] ?? null];
+
+            match ($item['cell']['state']) {
+                'known' => $status[$line['note'] === null ? 'calculated' : 'conditional'][] = $line,
+                'not_applicable' => $status['notApplicable'][] = $item['label'],
+                'unsupported' => $status['notCalculated'][] = [...$line, 'cell' => null, 'note' => $item['cell']['reason']],
+                default => $status['missing'][] = [...$line, 'note' => $item['cell']['reason']],
+            };
+        }
+
+        foreach ($coverage as $item) {
+            if ($item['state'] === 'unsupported') {
+                $status['notCalculated'][] = ['key' => $item['key'], 'label' => $item['label'], 'cell' => null, 'note' => null];
+            }
+        }
+
+        $status['notCalculated'][] = ['key' => 'credit_hours_due', 'label' => 'Credit Hours Due', 'cell' => null, 'note' => PayAuditText::plain($table['header']['credit_hours_due']['reason'] ?? null)];
+
+        if ($unsupportedColumns !== []) {
+            $status['notCalculated'][] = ['key' => 'columns', 'label' => 'Daily table columns', 'cell' => null, 'note' => implode(', ', $unsupportedColumns)];
+        }
+
+        return $status;
+    }
+
+    /**
+     * Each documented pay category with how far this audit calculates it, from the state of the
+     * results it is built from rather than a fixed description.
+     *
+     * @param  array<string, mixed>  $table
+     * @param  list<array{key: string, label: string, state: string, note: string}>  $coverage
+     * @return list<Category>
+     */
+    private static function categories(array $table, array $coverage): array
+    {
+        return array_map(function (array $item) use ($table): array {
+            $codes = self::CATEGORY_RESULTS[$item['key']] ?? [];
+            $cells = [];
+
+            foreach ($codes as $code) {
+                if ($code === 'line_guarantee') {
+                    $cells = [...$cells, ...array_values(array_filter($table['header'], fn (string $key): bool => str_starts_with($key, 'line_guarantee'), ARRAY_FILTER_USE_KEY))];
+                } elseif (isset($table['totals'][$code])) {
+                    $cells[] = $table['totals'][$code];
+                }
+            }
+
+            $states = array_column($cells, 'state');
+            $conditional = collect($codes)->contains(fn (string $code): bool => collect($table['days'])->contains(fn (array $day): bool => ($day['cells'][$code]['state'] ?? null) === 'known' && ($day['cells'][$code]['condition'] ?? null) !== null))
+                || collect($cells)->contains(fn (array $cell): bool => ($cell['condition'] ?? null) !== null);
+            $status = match (true) {
+                $item['state'] === 'unsupported' => 'unsupported',
+                $codes === [] => 'partial_view',
+                in_array('needs_evidence', $states, true) => 'missing',
+                in_array('unsupported', $states, true) => 'unsupported',
+                $conditional => 'conditional',
+                default => 'calculated',
+            };
+
+            return ['key' => $item['key'], 'label' => $item['label'], 'status' => self::CATEGORY_STATUS[$status], 'note' => (string) PayAuditText::plain($item['note'])];
+        }, $coverage);
     }
 
     /**

@@ -123,7 +123,7 @@ class PayAuditTableBuilder
             'header' => [
                 'credit_hours_due' => $this->unsupported('CDHRS', 'seconds', 'Not calculated yet. Needs day-off credits and premiums.'),
                 ...$months->mapWithKeys(fn (array $month): array => ['line_guarantee:'.$month['label'] => $month['guarantee']])->all(),
-                'gross' => $this->unsupported('GROSS', 'cents', 'Not calculated yet. Needs credits, guarantees, premiums and dated pay rates (checkpoint 4).'),
+                'gross' => $this->unsupported('GROSS', 'cents', 'Not calculated yet. Needs complete credits, guarantees and premiums, and dated pay rates.'),
             ],
             'bid_months' => $months->map(fn (array $month): array => [
                 'label' => $month['label'],

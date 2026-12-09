@@ -7,8 +7,6 @@
     $inclusionRows = array_values(array_filter($report->actionRows, fn (array $row): bool => $row['inclusion'] === 'needs_review'));
     $deadheadActions = array_values(array_filter($report->deadheadRows, fn (array $row): bool => $row['needsAction']));
     $deadheadConfirmed = array_values(array_filter($report->deadheadRows, fn (array $row): bool => ! $row['needsAction']));
-    $results = $preparation['results'];
-    $columnLabels = $report->table ? collect($report->table->columns)->pluck('label', 'code')->all() : [];
     $bulkType = $bulk['type'] ?? null;
     $otherBulkTypes = ['vacation_status' => 'Vacation or Personal Days', 'sick_status' => 'Sick leave', 'cbt_status' => 'Computer Based Training', 'one_in_seven' => 'One-in-sevens'];
 @endphp
@@ -172,59 +170,7 @@
 
                 <x-logbook.duplicates-notice :count="$preparation['duplicates']" />
 
-                @if ($report->table)
-                    <dl class="grid gap-3 text-sm sm:grid-cols-2" data-pay-audit-results>
-                        <div>
-                            <dt class="font-semibold text-[#1B365D] dark:text-slate-100">Calculated</dt>
-                            <dd class="mt-1 flex flex-col gap-0.5" data-pay-audit-results-group="calculated">
-                                @forelse ($results['calculated'] as $code)
-                                    <span><span class="font-mono font-semibold">{{ $code }}</span> <span class="font-mono"><x-pay-audit.cell :cell="$report->table->totals[$code]" inline /></span> <span class="text-xs {{ $muted }}">{{ $columnLabels[$code] ?? '' }}</span></span>
-                                @empty
-                                    <span class="{{ $muted }}">No calculated values yet.</span>
-                                @endforelse
-                                @if ($results['zero'] !== [])
-                                    <span class="text-xs {{ $muted }}">Known zero: <span class="font-mono">{{ implode(', ', $results['zero']) }}</span></span>
-                                @endif
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="font-semibold text-[#1B365D] dark:text-slate-100">Conditional</dt>
-                            <dd class="mt-1 flex flex-col gap-0.5" data-pay-audit-results-group="conditional">
-                                @forelse ($results['conditional'] as $code => $dates)
-                                    <span><span class="font-mono font-semibold">{{ $code }}</span> <span class="font-mono"><x-pay-audit.cell :cell="$report->table->totals[$code]" inline /></span> <span class="text-xs {{ $muted }}">rests on an assumption on {{ count($dates) }} {{ \Illuminate\Support\Str::plural('day', count($dates)) }}</span></span>
-                                @empty
-                                    <span class="{{ $muted }}">No value rests on an assumption.</span>
-                                @endforelse
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="font-semibold text-[#1B365D] dark:text-slate-100">Waiting on inputs</dt>
-                            <dd class="mt-1 flex flex-col gap-0.5" data-pay-audit-results-group="waiting">
-                                @forelse ($results['waiting'] as $code)
-                                    <span><span class="font-mono font-semibold">{{ $code }}</span> <span class="text-xs text-amber-900 dark:text-amber-200">{{ $report->table->totals[$code]['label'] }}</span> <span class="text-xs {{ $muted }}">{{ $report->table->totals[$code]['reason'] }}</span></span>
-                                @empty
-                                    <span class="{{ $muted }}">Nothing is waiting on an input.</span>
-                                @endforelse
-                                @foreach ($report->table->header as $item)
-                                    @if (str_starts_with($item['label'], 'Line Guarantee') && $item['cell']['state'] !== 'known')
-                                        <span><span class="font-semibold">{{ $item['label'] }}</span> <span class="text-xs text-amber-900 dark:text-amber-200">{{ $item['cell']['label'] }}</span></span>
-                                    @endif
-                                @endforeach
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="font-semibold text-[#1B365D] dark:text-slate-100">Not calculated by this version</dt>
-                            <dd class="mt-1 flex flex-col gap-0.5" data-pay-audit-results-group="unsupported">
-                                @foreach ($results['notCalculated'] as $label)
-                                    <span>{{ $label }}</span>
-                                @endforeach
-                                @if ($results['unsupported'] !== [])
-                                    <span class="text-xs {{ $muted }}">Columns: <span class="font-mono">{{ implode(', ', $results['unsupported']) }}</span></span>
-                                @endif
-                            </dd>
-                        </div>
-                    </dl>
-                @endif
+                <x-pay-audit.result-status :report="$report" :live="true" />
 
                 <div>
                     <button type="button" wire:click="$toggle('showDetails')" aria-expanded="{{ $showDetails ? 'true' : 'false' }}" data-pay-audit-details-toggle
