@@ -22,6 +22,8 @@ class DutyTypeResolverTest extends TestCase
             ['R1 LAX', DutyEventType::ReserveR1],
             ['5 6 7 ® ° 10 #311 © R2 Stn Vv"', DutyEventType::ReserveR2],
             ['r4 lax', DutyEventType::ReserveR4],
+            ['FDR1 ANC', DutyEventType::ReserveR1],
+            ['fdr 1 Flight Duty', DutyEventType::ReserveR1],
             ['SIM LAX', DutyEventType::Training],
             ['RECURRING', DutyEventType::Training],
             ['GROUND', DutyEventType::Training],
@@ -35,7 +37,7 @@ class DutyTypeResolverTest extends TestCase
             ['Flight Info', DutyEventType::FlightDuty],
             ['', DutyEventType::GeneralDuty],
             ['LAX', DutyEventType::GeneralDuty],
-            ['R20 XR2 R4X CLASSIC SIM123 DHCP', DutyEventType::GeneralDuty],
+            ['R20 XR2 R4X CLASSIC SIM123 DHCP FDR10 XFDR1', DutyEventType::GeneralDuty],
         ];
     }
 

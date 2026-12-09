@@ -6,8 +6,15 @@ use App\Enums\DutyEventType;
 
 class DutyTypeResolver
 {
+    /**
+     * FDR 1 (Flight Duty Reserve, one-hour call-out) is an R1 assignment, not a flight.
+     */
     public function resolve(string $text): DutyEventType
     {
+        if (preg_match('/\bFDR\s*1\b/i', $text) === 1) {
+            return DutyEventType::ReserveR1;
+        }
+
         if (preg_match('/\b(R1|R2|R4)\b/i', $text, $matches) === 1) {
             return DutyEventType::fromValue($matches[1]) ?? DutyEventType::GeneralDuty;
         }

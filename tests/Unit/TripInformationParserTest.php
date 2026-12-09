@@ -35,6 +35,7 @@ class TripInformationParserTest extends TestCase
     {
         return [
             ['R1', DutyEventType::ReserveR1],
+            ['FDR1', DutyEventType::ReserveR1],
             ['R2', DutyEventType::ReserveR2],
             ['R4', DutyEventType::ReserveR4],
             ['SIM', DutyEventType::Training],
