@@ -174,7 +174,7 @@ class PayAudit extends Component
     {
         $this->authorizedUser();
         $this->resetErrorBag();
-        $this->cancelReview();
+        $this->closeReview();
         $this->cancelBulk();
     }
 
@@ -193,7 +193,8 @@ class PayAudit extends Component
         $entry = $user->logbookEntries()->where('public_id', $entryPublicId)->first();
         abort_unless(in_array($inputType, [PayAuditInputType::Inclusion, PayAuditInputType::BlockBasis], true) && $entry !== null, 404);
 
-        $this->cancelReview();
+        $this->keepReportUnlessErrorsShown();
+        $this->closeReview();
         $this->resetErrorBag();
         $this->reviewEntry = $entry->public_id;
         $this->reviewType = $inputType->value;
@@ -214,7 +215,8 @@ class PayAudit extends Component
         $leg = $user->pilotFlightLegs()->active()->where('public_id', $legPublicId)->first();
         abort_if($leg === null, 404);
 
-        $this->cancelReview();
+        $this->keepReportUnlessErrorsShown();
+        $this->closeReview();
         $this->resetErrorBag();
         $this->reviewLeg = $leg->public_id;
         $this->reviewType = PayAuditInputType::DeadheadCarrier->value;
@@ -242,7 +244,8 @@ class PayAudit extends Component
             return;
         }
 
-        $this->cancelReview();
+        $this->keepReportUnlessErrorsShown();
+        $this->closeReview();
         $this->resetErrorBag();
         $this->dayDate = $date;
         $this->dayQuestion = $inputType->value;
@@ -305,7 +308,7 @@ class PayAudit extends Component
             return;
         }
 
-        $this->cancelReview();
+        $this->closeReview();
     }
 
     /**
@@ -318,7 +321,7 @@ class PayAudit extends Component
         abort_unless(RecordPayAuditBatch::supports($inputType), 404);
         $selection = $resolve->handle($this->selectionInput());
 
-        $this->cancelReview();
+        $this->closeReview();
         $this->cancelBulk();
         $this->resetErrorBag();
         $this->bulkStatus = null;
@@ -400,6 +403,26 @@ class PayAudit extends Component
     }
 
     public function cancelReview(): void
+    {
+        $this->authorizedUser();
+        $this->keepReportUnlessErrorsShown();
+        $this->closeReview();
+    }
+
+    /**
+     * The review forms are always on the page and shown on the client from the review properties,
+     * so opening or closing one changes nothing the report is built from. Skipping the render
+     * avoids rebuilding the report; it still runs when errors from an earlier attempt are on the
+     * page, so the next render clears them.
+     */
+    private function keepReportUnlessErrorsShown(): void
+    {
+        if ($this->getErrorBag()->isEmpty()) {
+            $this->skipRender();
+        }
+    }
+
+    private function closeReview(): void
     {
         $this->reviewEntry = null;
         $this->reviewLeg = null;

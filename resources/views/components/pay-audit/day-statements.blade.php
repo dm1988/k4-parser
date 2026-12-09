@@ -1,4 +1,4 @@
-@props(['report', 'reviewDate' => null, 'reviewType' => null])
+@props(['report'])
 
 @php
     $choices = [
@@ -37,38 +37,37 @@
     </div>
     <x-input-error :messages="$errors->get('dayDate')" />
 
-    @if ($reviewDate !== null && isset($choices[$reviewType]))
-        <form wire:submit="submitReview" class="flex flex-col gap-2 rounded-lg border border-[#1B365D]/15 bg-[#F8F9FA] p-3 dark:border-slate-700 dark:bg-slate-800" aria-label="Statement for {{ $reviewDate }}" data-pay-audit-review="{{ $reviewType }}">
-            <fieldset class="flex flex-col gap-1 text-sm">
-                <legend class="mb-1 font-semibold"><span class="font-mono">{{ $reviewDate }}</span> · {{ $choices[$reviewType]['legend'] }}</legend>
-                @foreach ($choices[$reviewType]['values'] as $value => $label)
+    {{-- Rendered hidden and shown on the client, so opening or cancelling it does not rebuild the report. --}}
+    <form wire:show="reviewDate !== null" wire:cloak wire:submit="submitReview" x-data x-bind:aria-label="'Statement for ' + $wire.reviewDate" class="flex flex-col gap-2 rounded-lg border border-[#1B365D]/15 bg-[#F8F9FA] p-3 dark:border-slate-700 dark:bg-slate-800" aria-label="Day statement" data-pay-audit-review>
+        @foreach ($choices as $type => $choice)
+            <fieldset wire:show="reviewType === @js($type)" class="flex flex-col gap-1 text-sm" data-pay-audit-review-question="{{ $type }}">
+                <legend class="mb-1 font-semibold"><span class="font-mono" wire:text="reviewDate"></span> · {{ $choice['legend'] }}</legend>
+                @foreach ($choice['values'] as $value => $label)
                     <label class="inline-flex items-center gap-2"><input type="radio" wire:model="reviewValue" value="{{ $value }}" class="text-[#1B365D] focus:ring-[#C5A059]">{{ $label }}</label>
                 @endforeach
             </fieldset>
-            @if ($reviewType === 'day_off_duty')
-                <div class="grid gap-2 sm:grid-cols-2" x-data x-show="$wire.reviewValue === 'reported'" x-cloak>
-                    <div>
-                        <x-input-label for="day-duty-start" value="Reported (UTC)" />
-                        <x-text-input id="day-duty-start" type="datetime-local" wire:model="reviewStartsAt" class="mt-1 block w-full" />
-                        <x-input-error :messages="$errors->get('reviewStartsAt')" class="mt-1" />
-                    </div>
-                    <div>
-                        <x-input-label for="day-duty-end" value="Released (UTC)" />
-                        <x-text-input id="day-duty-end" type="datetime-local" wire:model="reviewEndsAt" class="mt-1 block w-full" />
-                        <x-input-error :messages="$errors->get('reviewEndsAt')" class="mt-1" />
-                    </div>
-                </div>
-            @endif
-            <x-pay-audit.review-evidence id="day" :sources="['Scheduling Portal', 'Awarded line', 'Crew scheduling message']" />
-            <x-input-error :messages="$errors->get('review')" />
-            <x-input-error :messages="$errors->get('reviewValue')" />
-            <x-input-error :messages="$errors->get('date')" />
-            <div class="flex flex-wrap gap-2">
-                <x-primary-button class="min-h-10">Save statement</x-primary-button>
-                <x-secondary-button type="button" wire:click="cancelReview" class="min-h-10">Cancel</x-secondary-button>
+        @endforeach
+        <div class="grid gap-2 sm:grid-cols-2" wire:show="reviewType === 'day_off_duty' && reviewValue === 'reported'">
+            <div>
+                <x-input-label for="day-duty-start" value="Reported (UTC)" />
+                <x-text-input id="day-duty-start" type="datetime-local" wire:model="reviewStartsAt" class="mt-1 block w-full" />
+                <x-input-error :messages="$errors->get('reviewStartsAt')" class="mt-1" />
             </div>
-        </form>
-    @endif
+            <div>
+                <x-input-label for="day-duty-end" value="Released (UTC)" />
+                <x-text-input id="day-duty-end" type="datetime-local" wire:model="reviewEndsAt" class="mt-1 block w-full" />
+                <x-input-error :messages="$errors->get('reviewEndsAt')" class="mt-1" />
+            </div>
+        </div>
+        <x-pay-audit.review-evidence id="day" :sources="['Scheduling Portal', 'Awarded line', 'Crew scheduling message']" />
+        <x-input-error :messages="$errors->get('review')" />
+        <x-input-error :messages="$errors->get('reviewValue')" />
+        <x-input-error :messages="$errors->get('date')" />
+        <div class="flex flex-wrap gap-2">
+            <x-primary-button class="min-h-10">Save statement</x-primary-button>
+            <x-secondary-button type="button" wire:click="cancelReview" class="min-h-10">Cancel</x-secondary-button>
+        </div>
+    </form>
 
     @if ($report->dayRows !== [])
         <ul class="flex flex-col divide-y divide-[#1B365D]/10 rounded-xl border border-[#1B365D]/15 bg-white px-3 text-sm dark:divide-slate-800 dark:border-slate-700 dark:bg-slate-900">

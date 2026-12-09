@@ -1,4 +1,4 @@
-@props(['row', 'reviewEntry' => null, 'reviewType' => null])
+@props(['row'])
 
 @php
     $badge = [
@@ -32,42 +32,37 @@
         <p class="text-xs text-amber-900 dark:text-amber-200">{{ $note }}</p>
     @endforeach
 
-    @if ($reviewEntry === $row['entryPublicId'])
-        <form wire:submit="submitReview" class="flex flex-col gap-2 rounded-lg border border-[#1B365D]/15 bg-[#F8F9FA] p-3 dark:border-slate-700 dark:bg-slate-800" aria-label="Confirm {{ $row['title'] }} for the audit" data-pay-audit-review>
-            @if ($reviewType === 'inclusion')
-                <fieldset class="flex flex-wrap gap-4 text-sm">
-                    <legend class="sr-only">Does this flight count?</legend>
-                    <label class="inline-flex items-center gap-2"><input type="radio" wire:model="reviewValue" value="include" class="text-[#1B365D] focus:ring-[#C5A059]">Count as Kalitta flying</label>
-                    <label class="inline-flex items-center gap-2"><input type="radio" wire:model="reviewValue" value="exclude" class="text-[#1B365D] focus:ring-[#C5A059]">Exclude</label>
-                </fieldset>
-            @else
-                <p class="text-sm">Confirm that this entry's reported total is its actual OUT–IN block.</p>
-            @endif
-            <x-pay-audit.review-evidence id="review-{{ $row['key'] }}" :sources="['Company roster', 'ACARS', 'Scheduling Portal']" :can-exclude="$reviewType === 'inclusion'" />
-            <x-input-error :messages="$errors->get('review')" />
-            <x-input-error :messages="$errors->get('reviewValue')" />
-            <div class="flex flex-wrap gap-2">
-                <x-primary-button class="min-h-10">Save confirmation</x-primary-button>
-                <x-secondary-button type="button" wire:click="cancelReview" class="min-h-10">Cancel</x-secondary-button>
-            </div>
-        </form>
-    @else
+    {{-- Rendered hidden and shown on the client, so opening or cancelling it does not rebuild the report. --}}
+    <form wire:show="reviewEntry === @js($row['entryPublicId'])" wire:cloak wire:submit="submitReview" class="flex flex-col gap-2 rounded-lg border border-[#1B365D]/15 bg-[#F8F9FA] p-3 dark:border-slate-700 dark:bg-slate-800" aria-label="Confirm {{ $row['title'] }} for the audit" data-pay-audit-review>
+        <fieldset wire:show="reviewType === 'inclusion'" class="flex flex-wrap gap-4 text-sm">
+            <legend class="sr-only">Does this flight count?</legend>
+            <label class="inline-flex items-center gap-2"><input type="radio" wire:model="reviewValue" value="include" class="text-[#1B365D] focus:ring-[#C5A059]">Count as Kalitta flying</label>
+            <label class="inline-flex items-center gap-2"><input type="radio" wire:model="reviewValue" value="exclude" class="text-[#1B365D] focus:ring-[#C5A059]">Exclude</label>
+        </fieldset>
+        <p wire:show="reviewType === 'block_basis'" class="text-sm">Confirm that this entry's reported total is its actual OUT–IN block.</p>
+        <x-pay-audit.review-evidence id="review-{{ $row['key'] }}" :sources="['Company roster', 'ACARS', 'Scheduling Portal']" :can-exclude="true" />
+        <x-input-error :messages="$errors->get('review')" />
+        <x-input-error :messages="$errors->get('reviewValue')" />
         <div class="flex flex-wrap gap-2">
-            @if ($row['canReviewInclusion'])
-                <button type="button" wire:click="startReview('{{ $row['entryPublicId'] }}', 'inclusion')" class="inline-flex min-h-9 items-center rounded-lg border border-[#1B365D]/25 px-3 text-xs font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:text-slate-100">
-                    {{ $row['inclusion'] === 'needs_review' ? 'Confirm for this audit' : 'Change confirmation' }}
-                </button>
-            @endif
-            @if ($row['canConfirmBlock'])
-                <button type="button" wire:click="startReview('{{ $row['entryPublicId'] }}', 'block_basis')" class="inline-flex min-h-9 items-center rounded-lg border border-[#1B365D]/25 px-3 text-xs font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:text-slate-100">
-                    Reported total is actual block
-                </button>
-            @endif
-            @if ($row['completed'] && $row['block'] === null && ! $row['canConfirmBlock'])
-                <a href="{{ $row['entryHref'] }}" wire:navigate class="inline-flex min-h-9 items-center rounded-lg border border-[#1B365D]/25 px-3 text-xs font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:text-slate-100">
-                    Add OUT and IN<span class="sr-only"> for {{ $row['title'] }} on {{ $row['date'] }}</span>
-                </a>
-            @endif
+            <x-primary-button class="min-h-10">Save confirmation</x-primary-button>
+            <x-secondary-button type="button" wire:click="cancelReview" class="min-h-10">Cancel</x-secondary-button>
         </div>
-    @endif
+    </form>
+    <div wire:show="reviewEntry !== @js($row['entryPublicId'])" class="flex flex-wrap gap-2">
+        @if ($row['canReviewInclusion'])
+            <button type="button" wire:click="startReview('{{ $row['entryPublicId'] }}', 'inclusion')" class="inline-flex min-h-9 items-center rounded-lg border border-[#1B365D]/25 px-3 text-xs font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:text-slate-100">
+                {{ $row['inclusion'] === 'needs_review' ? 'Confirm for this audit' : 'Change confirmation' }}
+            </button>
+        @endif
+        @if ($row['canConfirmBlock'])
+            <button type="button" wire:click="startReview('{{ $row['entryPublicId'] }}', 'block_basis')" class="inline-flex min-h-9 items-center rounded-lg border border-[#1B365D]/25 px-3 text-xs font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:text-slate-100">
+                Reported total is actual block
+            </button>
+        @endif
+        @if ($row['completed'] && $row['block'] === null && ! $row['canConfirmBlock'])
+            <a href="{{ $row['entryHref'] }}" wire:navigate class="inline-flex min-h-9 items-center rounded-lg border border-[#1B365D]/25 px-3 text-xs font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:text-slate-100">
+                Add OUT and IN<span class="sr-only"> for {{ $row['title'] }} on {{ $row['date'] }}</span>
+            </a>
+        @endif
+    </div>
 </li>

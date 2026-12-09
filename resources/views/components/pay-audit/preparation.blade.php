@@ -102,7 +102,7 @@
                                     @if ($inclusionRows !== [])
                                         <ul class="flex flex-col gap-2">
                                             @foreach ($inclusionRows as $row)
-                                                <x-pay-audit.review-row :row="$row" :review-entry="$reviewEntry" :review-type="$reviewType" />
+                                                <x-pay-audit.review-row :row="$row" />
                                             @endforeach
                                         </ul>
                                     @endif
@@ -111,7 +111,7 @@
                                             <summary class="cursor-pointer rounded text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-100">Your confirmations · {{ count($report->confirmedRows) }}</summary>
                                             <ul class="mt-2 flex flex-col gap-2">
                                                 @foreach ($report->confirmedRows as $row)
-                                                    <x-pay-audit.review-row :row="$row" :review-entry="$reviewEntry" :review-type="$reviewType" />
+                                                    <x-pay-audit.review-row :row="$row" />
                                                 @endforeach
                                             </ul>
                                         </details>
@@ -119,14 +119,14 @@
                                 @elseif ($task['inline'] === 'block' && $blockRows !== [])
                                     <ul class="flex flex-col gap-2">
                                         @foreach ($blockRows as $row)
-                                            <x-pay-audit.review-row :row="$row" :review-entry="$reviewEntry" :review-type="$reviewType" />
+                                            <x-pay-audit.review-row :row="$row" />
                                         @endforeach
                                     </ul>
                                 @elseif ($task['inline'] === 'deadhead' && $report->deadheadRows !== [])
                                     @if ($deadheadActions !== [])
                                         <ul class="flex flex-col gap-2">
                                             @foreach ($deadheadActions as $row)
-                                                <x-pay-audit.deadhead-row :row="$row" :review-leg="$reviewLeg" />
+                                                <x-pay-audit.deadhead-row :row="$row" />
                                             @endforeach
                                         </ul>
                                     @endif
@@ -135,13 +135,13 @@
                                             <summary class="cursor-pointer rounded text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-100">Credited deadheads · {{ count($deadheadConfirmed) }}</summary>
                                             <ul class="mt-2 flex flex-col gap-2">
                                                 @foreach ($deadheadConfirmed as $row)
-                                                    <x-pay-audit.deadhead-row :row="$row" :review-leg="$reviewLeg" />
+                                                    <x-pay-audit.deadhead-row :row="$row" />
                                                 @endforeach
                                             </ul>
                                         </details>
                                     @endif
                                 @elseif ($task['inline'] === 'days' && $report->table)
-                                    <x-pay-audit.day-statements :report="$report" :review-date="$reviewDate" :review-type="$reviewType" />
+                                    <x-pay-audit.day-statements :report="$report" />
                                 @endif
 
                                 @if ($task['action'])

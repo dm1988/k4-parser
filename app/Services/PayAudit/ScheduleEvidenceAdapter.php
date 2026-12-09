@@ -7,6 +7,7 @@ use App\Enums\ScheduleActivityKind;
 use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -39,23 +40,39 @@ class ScheduleEvidenceAdapter
     public const VERSION = 'schedule-legs-2';
 
     /**
-     * @param  list<int>  $loggedLegIds  Legs already represented by a confirmed logbook activity.
-     * @return list<ScheduledLeg>
+     * The pilot's active legs departing in a range, in departure order. Read once for the widest
+     * range an audit needs, they serve every range inside it.
+     *
+     * @return Collection<int, PilotFlightLeg>
      */
-    public function legs(User $user, PayAuditSelection $selection, array $loggedLegIds): array
+    public function legModels(User $user, CarbonImmutable $from, CarbonImmutable $to): Collection
     {
-        $from = $selection->startsOn;
-        $to = $selection->endsOn;
-
         return $user->pilotFlightLegs()
             ->active()
-            ->whereNotIn('id', $loggedLegIds)
             ->where('scheduled_departure_at', '>=', $from->toDateTimeString())
             ->where('scheduled_departure_at', '<', $to->addDay()->toDateTimeString())
             ->with('trip')
             ->orderBy('scheduled_departure_at')
             ->orderBy('id')
-            ->get()
+            ->get();
+    }
+
+    /**
+     * @param  list<int>  $loggedLegIds  Legs already represented by a confirmed logbook activity.
+     * @param  Collection<int, PilotFlightLeg>|null  $legs  From legModels() for a range that contains the selection; read for the selection when null.
+     * @return list<ScheduledLeg>
+     */
+    public function legs(User $user, PayAuditSelection $selection, array $loggedLegIds, ?Collection $legs = null): array
+    {
+        $from = $selection->startsOn->toDateTimeString();
+        $until = $selection->endsOn->addDay()->toDateTimeString();
+
+        return ($legs ?? $this->legModels($user, $selection->startsOn, $selection->endsOn))
+            ->filter(function (PilotFlightLeg $leg) use ($loggedLegIds, $from, $until): bool {
+                $departure = $leg->scheduled_departure_at->utc()->toDateTimeString();
+
+                return ! in_array($leg->id, $loggedLegIds, true) && $departure >= $from && $departure < $until;
+            })
             ->map(fn (PilotFlightLeg $leg): array => $this->leg($leg, $selection))
             ->values()
             ->all();
@@ -66,11 +83,17 @@ class ScheduleEvidenceAdapter
      * covers inside it. A planned reserve is not evidence that reserve was performed; the audit uses
      * these only to keep reserve days visibly incomplete.
      *
+     * @param  Collection<int, ScheduleActivity>|null  $activities  From activityModels() for reserve over a range that contains the selection; read for the selection when null.
      * @return list<ReserveActivity>
      */
-    public function reserveActivities(User $user, PayAuditSelection $selection): array
+    public function reserveActivities(User $user, PayAuditSelection $selection, ?Collection $activities = null): array
     {
-        return $this->activities($user, $selection, ScheduleActivityKind::Reserve);
+        return ($activities ?? $this->activityModels($user, $selection->startsOn, $selection->endsOn, ScheduleActivityKind::Reserve))
+            ->filter(fn (ScheduleActivity $activity): bool => $this->touches($activity, $selection))
+            ->map(fn (ScheduleActivity $activity): array => ['activity_id' => $activity->id, 'activity_revision' => $activity->revision, 'dates' => $this->datesOf($activity, $selection)])
+            ->filter(fn (array $activity): bool => $activity['dates'] !== [])
+            ->values()
+            ->all();
     }
 
     /**
@@ -84,7 +107,7 @@ class ScheduleEvidenceAdapter
     {
         $titles = [];
 
-        foreach ($this->activityModels($user, $selection, $kind) as $activity) {
+        foreach ($this->activityModels($user, $selection->startsOn, $selection->endsOn, $kind) as $activity) {
             $title = trim((string) ($activity->details['title'] ?? '')) ?: $kind->label();
 
             foreach ($this->datesOf($activity, $selection) as $date) {
@@ -98,25 +121,12 @@ class ScheduleEvidenceAdapter
     }
 
     /**
-     * @return list<ReserveActivity>
-     */
-    private function activities(User $user, PayAuditSelection $selection, ScheduleActivityKind $kind): array
-    {
-        return $this->activityModels($user, $selection, $kind)
-            ->map(fn (ScheduleActivity $activity): array => ['activity_id' => $activity->id, 'activity_revision' => $activity->revision, 'dates' => $this->datesOf($activity, $selection)])
-            ->filter(fn (array $activity): bool => $activity['dates'] !== [])
-            ->values()
-            ->all();
-    }
-
-    /**
+     * The pilot's active activities of a kind that touch a range, timed or all-day.
+     *
      * @return Collection<int, ScheduleActivity>
      */
-    private function activityModels(User $user, PayAuditSelection $selection, ScheduleActivityKind $kind): Collection
+    public function activityModels(User $user, CarbonImmutable $from, CarbonImmutable $to, ScheduleActivityKind $kind): Collection
     {
-        $from = $selection->startsOn;
-        $to = $selection->endsOn;
-
         return $user->scheduleActivities()
             ->active()
             ->where('kind', $kind)
@@ -126,6 +136,21 @@ class ScheduleEvidenceAdapter
                 ->orWhere(fn (Builder $allDay) => $allDay->whereNull('starts_at')->whereBetween('service_date', [$from->toDateString(), $to->toDateString()])))
             ->orderBy('id')
             ->get();
+    }
+
+    /**
+     * Matches activityModels() for one range.
+     */
+    private function touches(ScheduleActivity $activity, PayAuditSelection $selection): bool
+    {
+        if ($activity->starts_at === null) {
+            $date = $activity->service_date->toDateString();
+
+            return $date >= $selection->startsOn->toDateString() && $date <= $selection->endsOn->toDateString();
+        }
+
+        return $activity->starts_at->utc()->toDateTimeString() < $selection->endsOn->addDay()->toDateTimeString()
+            && ($activity->ends_at === null || $activity->ends_at->utc()->toDateTimeString() > $selection->startsOn->toDateTimeString());
     }
 
     /**

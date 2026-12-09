@@ -4,9 +4,13 @@ namespace App\Services\PayAudit;
 
 use App\Enums\PayAuditInputType;
 use App\Enums\PayAuditSelectionMode;
+use App\Enums\ScheduleActivityKind;
 use App\Models\CompensationPeriodRevision;
+use App\Models\LogbookEntryRevision;
 use App\Models\PayAuditInput;
 use App\Models\PayCalendarDocument;
+use App\Models\PilotFlightLeg;
+use App\Models\ScheduleActivity;
 use App\Models\User;
 use App\Services\CrewBids\CrewPayPeriod;
 use Carbon\CarbonImmutable;
@@ -27,6 +31,7 @@ use Illuminate\Support\Collection;
  * @phpstan-import-type BidMonth from PayGuaranteeBuilder
  * @phpstan-import-type ReserveActivity from ScheduleEvidenceAdapter
  *
+ * @phpstan-type Records array{revisions: Collection<int, LogbookEntryRevision>, legs: Collection<int, PilotFlightLeg>, reserve: Collection<int, ScheduleActivity>}
  * @phpstan-type Evidence array{activities: list<Activity>, scheduled: list<ScheduledLeg>, reserve: list<ReserveActivity>, components: list<Component>}
  * @phpstan-type Input array{id: int, type: string, value: string, entry_id: ?int, revision_id: ?int, leg_id: ?int, leg_revision: ?int, date?: ?string, duty_started_at?: ?string, duty_ended_at?: ?string, source: string, reason: string}
  * @phpstan-type OfficialPeriod array{revision_id: int, period_id: int, label: string, revision: int, starts_on: string, ends_on: string, date_basis: string, coverage: 'full'|'partial'}
@@ -98,21 +103,27 @@ class PayAuditReportBuilder
             ...PayCreditBuilder::cbtStatuses($inputs)->map(fn (PayAuditInput $input): string => $input->value)->all(),
             ...PayCreditBuilder::dutyStatements($inputs)->map(fn (PayAuditInput $input): string => $input->value)->all(),
         ];
-        ['activities' => $activities, 'scheduled' => $scheduled, 'reserve' => $reserve, 'components' => $components] = $evidence = $this->evidence($user, $selection, $nearby, $inputs);
+        $periods = $this->contractMonths($from, $to);
+        $windowStart = $from->min($periods[0]->start);
+        $windowEnd = $to->max(end($periods)->end);
+        $records = [
+            'revisions' => $this->adapter->revisions($user, $windowStart, $windowEnd),
+            'legs' => $this->schedule->legModels($user, $windowStart, $windowEnd),
+            'reserve' => $this->schedule->activityModels($user, $windowStart, $windowEnd, ScheduleActivityKind::Reserve),
+        ];
+        ['activities' => $activities, 'scheduled' => $scheduled, 'reserve' => $reserve, 'components' => $components] = $evidence = $this->evidence($user, $selection, $nearby, $inputs, $records);
         $sources = [$evidence];
         $bidMonths = [];
 
-        $periods = $this->contractMonths($from, $to);
-
         foreach ($periods as $period) {
             $monthSelection = new PayAuditSelection($selection->context, PayAuditSelectionMode::ExactDates, $period->start, $period->end, $selection->cutoff);
-            $sources[] = $month = $this->evidence($user, $monthSelection, $nearby, $inputs);
+            $sources[] = $month = $this->evidence($user, $monthSelection, $nearby, $inputs, $records);
             $totals = $this->table->build($monthSelection, $month['activities'], $month['scheduled'], $month['components'], $month['reserve'], [], $dayStatuses, $reserveStatuses, $otherStatements)['totals'];
             $bidMonths[] = $this->guarantees->month($period, $this->awards->forMonth($user, $period->label), ['REG' => $totals['REG'], '1N7' => $totals['1N7'], 'TRNG' => $totals['TRNG'], 'VAC' => $totals['VAC'], 'CBT' => $this->towardGuarantee($totals['CBT'], $month['components'])], $totals['DOFF'], PayCreditBuilder::sickDays($inputs, $period->start->toDateString(), $period->end->toDateString()));
         }
 
-        $rangeStart = min($from->toDateString(), $periods[0]->start->toDateString());
-        $rangeEnd = max($to->toDateString(), end($periods)->end->toDateString());
+        $rangeStart = $windowStart->toDateString();
+        $rangeEnd = $windowEnd->toDateString();
         $dayInputIds = $inputs->filter(fn (PayAuditInput $input): bool => in_array($input->type, [PayAuditInputType::DayStatus, PayAuditInputType::OneInSeven, PayAuditInputType::ReserveStatus, PayAuditInputType::VacationStatus, PayAuditInputType::TrainingStatus, PayAuditInputType::SickStatus, PayAuditInputType::CbtStatus, PayAuditInputType::DayOffDuty], true)
             && $input->subject_date !== null && $input->subject_date->toDateString() >= $rangeStart && $input->subject_date->toDateString() <= $rangeEnd)
             ->pluck('id')->all();
@@ -224,18 +235,20 @@ class PayAuditReportBuilder
     }
 
     /**
-     * The confirmed flights, schedule legs, reserve days and credit components for one range.
+     * The confirmed flights, schedule legs, reserve days and credit components for one range,
+     * taken from records already read for every range the audit covers.
      *
      * @param  Collection<int, CompensationPeriodRevision>  $nearby
      * @param  Collection<int, PayAuditInput>  $inputs
+     * @param  Records  $records
      * @return Evidence
      */
-    private function evidence(User $user, PayAuditSelection $selection, Collection $nearby, Collection $inputs): array
+    private function evidence(User $user, PayAuditSelection $selection, Collection $nearby, Collection $inputs, array $records): array
     {
-        $activities = $this->adapter->activities($user, $selection, $nearby, $inputs);
-        $scheduled = $this->schedule->legs($user, $selection, array_values(array_filter(array_column($activities, 'leg_id'))));
+        $activities = $this->adapter->activities($user, $selection, $nearby, $inputs, $records['revisions']);
+        $scheduled = $this->schedule->legs($user, $selection, array_values(array_filter(array_column($activities, 'leg_id'))), $records['legs']);
 
-        $reserve = $this->schedule->reserveActivities($user, $selection);
+        $reserve = $this->schedule->reserveActivities($user, $selection, $records['reserve']);
 
         return [
             'activities' => $activities,

@@ -9,6 +9,7 @@ use App\Models\LogbookEntryRevision;
 use App\Models\PayAuditInput;
 use App\Models\User;
 use App\Services\Logbook\LogbookTotals;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -65,14 +66,13 @@ class ConfirmedFlightAdapter
     public const VERSION = 'confirmed-logbook-3';
 
     /**
-     * @param  Collection<int, CompensationPeriodRevision>  $periods  Published months around the selection.
-     * @param  Collection<int, PayAuditInput>  $inputs  The pilot's active assertions for the context.
-     * @return list<Activity>
+     * The current confirmed revisions dated in a range, and the others on their schedule trips.
+     * Read once for the widest range an audit needs, they serve every range inside it.
+     *
+     * @return Collection<int, LogbookEntryRevision>
      */
-    public function activities(User $user, PayAuditSelection $selection, Collection $periods, Collection $inputs): array
+    public function revisions(User $user, CarbonImmutable $from, CarbonImmutable $to): Collection
     {
-        $from = $selection->startsOn;
-        $to = $selection->endsOn;
         $selected = LogbookTotals::confirmedRevisions($user)
             ->select('logbook_entry_revisions.*')
             ->where(fn (Builder $query) => $query
@@ -83,13 +83,33 @@ class ConfirmedFlightAdapter
             ->with(['entry.leg.trip'])
             ->get();
 
-        $tripIds = $selected->map(fn (LogbookEntryRevision $revision): ?int => $revision->entry->leg?->schedule_trip_id)->filter()->unique()->values();
-        $context = $tripIds->isEmpty() ? collect() : LogbookTotals::confirmedRevisions($user)
+        $tripIds = $this->tripIds($selected);
+        $context = $tripIds === [] ? collect() : LogbookTotals::confirmedRevisions($user)
             ->select('logbook_entry_revisions.*')
             ->whereNotIn('logbook_entry_revisions.id', $selected->modelKeys())
             ->whereHas('entry.leg', fn (Builder $leg) => $leg->whereIn('schedule_trip_id', $tripIds))
             ->with(['entry.leg.trip'])
             ->get();
+
+        return $selected->toBase()->concat($context);
+    }
+
+    /**
+     * @param  Collection<int, CompensationPeriodRevision>  $periods  Published months around the selection.
+     * @param  Collection<int, PayAuditInput>  $inputs  The pilot's active assertions for the context.
+     * @param  Collection<int, LogbookEntryRevision>|null  $revisions  From revisions() for a range that contains the selection; read for the selection when null.
+     * @return list<Activity>
+     */
+    public function activities(User $user, PayAuditSelection $selection, Collection $periods, Collection $inputs, ?Collection $revisions = null): array
+    {
+        $from = $selection->startsOn;
+        $to = $selection->endsOn;
+        $revisions ??= $this->revisions($user, $from, $to);
+        $selected = $revisions->filter(fn (LogbookEntryRevision $revision): bool => $this->isDatedIn($revision, $from, $to));
+        $selectedIds = $selected->map(fn (LogbookEntryRevision $revision): int => $revision->id)->all();
+        $tripIds = $this->tripIds($selected);
+        $context = $revisions->filter(fn (LogbookEntryRevision $revision): bool => ! in_array($revision->id, $selectedIds, true)
+            && in_array($revision->entry->leg?->schedule_trip_id, $tripIds, true));
 
         $inputsByEntry = $inputs->groupBy('logbook_entry_id');
         $activities = $selected->concat($context)
@@ -99,6 +119,41 @@ class ConfirmedFlightAdapter
             ->all();
 
         return $activities;
+    }
+
+    /**
+     * Matches revisions() for one range: the flight date falls in it, or OUT falls in its UTC Days.
+     */
+    private function isDatedIn(LogbookEntryRevision $revision, CarbonImmutable $from, CarbonImmutable $to): bool
+    {
+        $date = $revision->flight_date->toDateString();
+
+        if ($date >= $from->toDateString() && $date <= $to->toDateString()) {
+            return true;
+        }
+
+        return $revision->out_at !== null
+            && $revision->out_at->utc()->toDateTimeString() >= $from->toDateTimeString()
+            && $revision->out_at->utc()->toDateTimeString() < $to->addDay()->toDateTimeString();
+    }
+
+    /**
+     * @param  iterable<LogbookEntryRevision>  $revisions
+     * @return list<int>
+     */
+    private function tripIds(iterable $revisions): array
+    {
+        $tripIds = [];
+
+        foreach ($revisions as $revision) {
+            $tripId = $revision->entry->leg?->schedule_trip_id;
+
+            if ($tripId !== null) {
+                $tripIds[$tripId] = $tripId;
+            }
+        }
+
+        return array_values($tripIds);
     }
 
     /**
