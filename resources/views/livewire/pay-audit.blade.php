@@ -1,4 +1,4 @@
-<div class="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-6 sm:px-6" data-pay-audit>
+<div class="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6 sm:px-6" data-pay-audit>
     <x-reports.tabs current="pay-audit" />
 
     <header class="flex flex-wrap items-end justify-between gap-3">

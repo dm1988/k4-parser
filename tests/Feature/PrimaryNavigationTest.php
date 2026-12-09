@@ -61,13 +61,18 @@ class PrimaryNavigationTest extends TestCase
             ->assertDontSee('data-report-tabs', false);
     }
 
-    public function test_reports_offer_flight_time_and_delay_history_tabs_when_both_are_available(): void
+    public function test_reports_show_flight_time_then_pay_audit_then_delay_history_when_all_are_available(): void
     {
-        config(['features.flight_release.for_all_users' => true, 'features.pilot_schedule.for_all_users' => true]);
+        config([
+            'features.flight_release.for_all_users' => true,
+            'features.pilot_schedule.for_all_users' => true,
+            'features.pay_audit.for_all_users' => true,
+        ]);
 
         $this->actingAs(User::factory()->create())->get(route('flight-delays.index'))->assertOk()
             ->assertSeeInOrder([
                 'href="'.route('reports.flight-time').'" wire:navigate data-report-tab="flight-time" aria-current="false"',
+                'href="'.route('audits.pay').'" wire:navigate data-report-tab="pay-audit" aria-current="false"',
                 'href="'.route('flight-delays.index').'" wire:navigate data-report-tab="delays" aria-current="page"',
             ], false);
     }

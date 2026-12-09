@@ -424,6 +424,14 @@ I'd make page segmentation mode configurable per extraction call.
 
 # Completed Tasks
 
+## [x] Completed: Align Reports page margins and tab order
+
+Outcome (2026-12-08). Pay Audit now uses the same centered width and responsive padding as Flight Time and Delay History. The shared tabs appear in this order when available: Flight Time, Pay Audit, Delay History.
+
+Validation. All 43 focused tests passed in an isolated Sail run, and Pint passed for the navigation test. Larastan reported four errors in concurrent Pay Audit preparation work.
+
+Commit message `fix: align report page margins and tab order`
+
 ## [x] Completed: Replace grouped pilot navigation with direct destinations
 
 Outcome (2026-12-03). Schedule, Flight Brief, Logbook, Bids, and Delay Reports have direct links in the signed-in header. On narrow screens, the same links appear in a compact row beneath Search and Account. Theme, profile, bid preferences, pay adjustments, administration, support, and sign-out share the Account menu. The Demo label now appears on Flight Plan Brief. Existing route permissions, saved-release links, delay history, and the legacy extractor fallback continue to work. Updated the lifecycle navigation and UI references. [Pilot navigation](pilot-flight-lifecycle/FEATURES_NAVIGATION.md)

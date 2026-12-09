@@ -2,8 +2,8 @@
 
 @php($tabs = array_filter([
     'flight-time' => auth()->user()?->canUsePilotLogbook() ? ['label' => 'Flight time', 'href' => route('reports.flight-time')] : null,
-    'delays' => auth()->user()?->canUseFlightRelease() ? ['label' => 'Delay history', 'href' => route('flight-delays.index')] : null,
     'pay-audit' => auth()->user()?->canUsePayAudit() ? ['label' => 'Pay audit', 'href' => route('audits.pay')] : null,
+    'delays' => auth()->user()?->canUseFlightRelease() ? ['label' => 'Delay history', 'href' => route('flight-delays.index')] : null,
 ]))
 
 @if (count($tabs) > 1)
