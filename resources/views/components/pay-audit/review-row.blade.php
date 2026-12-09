@@ -63,6 +63,11 @@
                     Reported total is actual block
                 </button>
             @endif
+            @if ($row['completed'] && $row['block'] === null && ! $row['canConfirmBlock'])
+                <a href="{{ $row['entryHref'] }}" wire:navigate class="inline-flex min-h-9 items-center rounded-lg border border-[#1B365D]/25 px-3 text-xs font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:text-slate-100">
+                    Add OUT and IN<span class="sr-only"> for {{ $row['title'] }} on {{ $row['date'] }}</span>
+                </a>
+            @endif
         </div>
     @endif
 </li>

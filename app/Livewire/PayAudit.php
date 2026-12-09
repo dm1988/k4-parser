@@ -13,7 +13,7 @@ use App\Enums\PayAuditSelectionMode;
 use App\Models\CompensationPeriodRevision;
 use App\Models\PayAuditInput;
 use App\Models\User;
-use App\Services\Logbook\LogbookDuplicateFinder;
+use App\Services\PayAudit\PayAuditPreparation;
 use App\Services\PayAudit\PayAuditReportBuilder;
 use App\Services\PayAudit\PayPeriodCatalog;
 use App\View\Models\PayAuditReportViewModel;
@@ -29,6 +29,9 @@ use Livewire\Component;
  * Review → Audits → Pay: generates the audit from confirmed logbook revisions for a published
  * payroll month or exact UTC dates, lets the pilot confirm flights the logbook cannot place, and
  * saves an immutable run. It reads the logbook and never writes to it.
+ *
+ * Preparation comes first: its tasks are recomputed from saved records on every render, and the
+ * last selection is kept in the session, so opening the page again resumes the same period.
  */
 class PayAudit extends Component
 {
@@ -46,6 +49,13 @@ class PayAudit extends Component
 
     #[Url]
     public string $cutoff = '';
+
+    /** Whether the daily table, summary and rules are shown below the preparation steps. */
+    #[Url(as: 'details', except: false)]
+    public bool $showDetails = false;
+
+    /** The session key holding the last selection that resolved. */
+    public const SESSION_SELECTION = 'pay_audit.selection';
 
     #[Locked]
     public ?string $reviewEntry = null;
@@ -84,6 +94,13 @@ class PayAudit extends Component
         $this->authorizedUser();
         $today = CarbonImmutable::now('UTC');
         $months = $catalog->months(CompensationContext::Kalitta);
+        $remembered = session(self::SESSION_SELECTION);
+
+        if ($this->mode === '' && $this->month === '' && $this->from === '' && $this->to === '' && $this->cutoff === '' && is_array($remembered)) {
+            foreach (['mode', 'month', 'from', 'to', 'cutoff'] as $field) {
+                $this->{$field} = is_string($remembered[$field] ?? null) ? $remembered[$field] : '';
+            }
+        }
 
         if ($this->mode === '') {
             $this->mode = $months->isEmpty() ? PayAuditSelectionMode::ExactDates->value : PayAuditSelectionMode::PayrollMonth->value;
@@ -270,10 +287,11 @@ class PayAudit extends Component
         $this->reviewEndsAt = '';
     }
 
-    public function render(PayPeriodCatalog $catalog, ResolvePayAuditSelection $resolve, PayAuditReportBuilder $builder, LogbookDuplicateFinder $duplicates): View
+    public function render(PayPeriodCatalog $catalog, ResolvePayAuditSelection $resolve, PayAuditReportBuilder $builder, PayAuditPreparation $preparation): View
     {
         $user = $this->authorizedUser();
         $selection = null;
+        $payload = null;
 
         try {
             $selection = $resolve->handle($this->selectionInput());
@@ -281,11 +299,16 @@ class PayAudit extends Component
             $this->setErrorBag($exception->errors());
         }
 
+        if ($selection !== null) {
+            session()->put(self::SESSION_SELECTION, $this->selectionInput());
+            $payload = $builder->build($user, $selection);
+        }
+
         return view('livewire.pay-audit', [
             'months' => $catalog->months(CompensationContext::Kalitta),
             'resolved' => $selection,
-            'report' => $selection === null ? null : PayAuditReportViewModel::make($builder->build($user, $selection)),
-            'duplicateCount' => $selection === null ? 0 : count($duplicates->pairs($user, $selection->startsOn, $selection->endsOn)),
+            'report' => $payload === null ? null : PayAuditReportViewModel::make($payload),
+            'preparation' => $selection === null ? null : $preparation->build($user, $selection, $payload),
             'runs' => $user->payAuditRuns()->latest('id')->limit(10)->get(),
             'modes' => PayAuditSelectionMode::cases(),
             'pilotName' => $user->name,

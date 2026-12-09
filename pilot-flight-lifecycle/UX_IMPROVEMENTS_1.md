@@ -79,7 +79,7 @@ Present candidates with differences and provenance. Let the pilot link an import
 Do not silently merge conflicting actual times or delete existing records.
 Unresolved likely duplicates must be visible before totals are presented as ready.
 
-5. [ ] Add a resumable audit-preparation flow
+5. [x] Add a resumable audit-preparation flow
 Keep Pay audit under Reports, and add contextual links from Schedule and Logbook.
 
 After selecting payroll month or exact dates and an actuals cutoff, show preparation first:

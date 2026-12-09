@@ -61,7 +61,7 @@ class PayAuditGuaranteeTest extends TestCase
         $this->assertSame(['known', 234000], [$report['table']['header']['line_guarantee:2026-11']['state'], $report['table']['header']['line_guarantee:2026-11']['value']]);
         $this->assertSame([['known', 7800]], collect($report['table']['days'])->map(fn (array $day): array => [$day['cells']['DYMBG']['state'], $day['cells']['DYMBG']['value']])->unique()->values()->all());
 
-        Livewire::actingAs($user)->withQueryParams(self::MONTH)->test(PayAudit::class)
+        Livewire::actingAs($user)->withQueryParams(self::MONTH)->test(PayAudit::class)->set('showDetails', true)
             ->assertSeeText('Line Guarantee · 2026-11')
             ->assertSeeText('65:00')
             ->assertSeeText('2026-11 (2026-11-01 to 2026-11-30): line F1');

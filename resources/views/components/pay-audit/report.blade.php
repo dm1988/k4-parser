@@ -1,4 +1,4 @@
-@props(['report', 'pilotName' => null, 'generatedLabel' => 'Generated now · not saved', 'live' => false, 'reviewEntry' => null, 'reviewLeg' => null, 'reviewDate' => null, 'reviewType' => null])
+@props(['report', 'pilotName' => null, 'generatedLabel' => 'Generated now · not saved', 'live' => false, 'reviews' => true, 'reviewEntry' => null, 'reviewLeg' => null, 'reviewDate' => null, 'reviewType' => null])
 
 @php
     $dt = 'text-[#4A5568] dark:text-slate-400';
@@ -75,7 +75,7 @@
         {{ $report->counts['included'] }} included · {{ $report->counts['needs_review'] }} need review · {{ $report->counts['needs_block'] }} missing block times · {{ $report->counts['excluded'] + $report->counts['separate_rule'] }} excluded or under another rule · {{ $report->counts['prospective'] }} after the cutoff
     </p>
 
-    @if ($live && ($report->actionRows !== [] || $report->confirmedRows !== []))
+    @if ($live && $reviews && ($report->actionRows !== [] || $report->confirmedRows !== []))
         <section aria-labelledby="pay-audit-review-heading" class="flex flex-col gap-2 print:hidden" data-pay-audit-group="needs_review">
             <h2 id="pay-audit-review-heading" class="sr-only">Review</h2>
             @if ($report->actionRows !== [])
@@ -102,7 +102,7 @@
         </section>
     @endif
 
-    @if ($live && $report->deadheadRows !== [])
+    @if ($live && $reviews && $report->deadheadRows !== [])
         @php
             $deadheadActions = array_values(array_filter($report->deadheadRows, fn (array $row): bool => $row['needsAction']));
             $deadheadConfirmed = array_values(array_filter($report->deadheadRows, fn (array $row): bool => ! $row['needsAction']));
@@ -132,7 +132,7 @@
         </section>
     @endif
 
-    @if ($live && $report->table)
+    @if ($live && $reviews && $report->table)
         <x-pay-audit.day-statements :report="$report" :review-date="$reviewDate" :review-type="$reviewType" />
     @endif
 

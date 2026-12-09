@@ -25,6 +25,11 @@
                     </button>
                 </form>
             @endif
+            @if ($canUsePayAudit)
+                <a href="{{ route('audits.pay') }}" wire:navigate data-logbook-pay-audit class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#1B365D]/25 bg-white px-3 text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+                    <x-heroicon-o-clipboard-document-check class="h-4 w-4" aria-hidden="true" />Pay audit preparation
+                </a>
+            @endif
             <a href="{{ route('logbook.entries.create') }}" wire:navigate class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#1B365D] px-3 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-[#C5A059]">
                 <x-heroicon-o-plus class="h-4 w-4" aria-hidden="true" />New entry
             </a>

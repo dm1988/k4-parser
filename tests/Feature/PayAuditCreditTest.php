@@ -54,7 +54,7 @@ class PayAuditCreditTest extends TestCase
         $this->assertSame([[PayRuleCatalog::FLIGHT, 'BLKCR', '2026-11-02', '1', 7800]], array_map(fn (array $component): array => [$component['rule_id'], $component['code'], $component['date'], $component['weight'], $component['credit']], $report['components']));
         $this->assertSame([PayRuleCatalog::FLIGHT, PayRuleCatalog::AIR_DEADHEAD, PayRuleCatalog::RESERVE, PayRuleCatalog::MBPG, PayRuleCatalog::MONTHLY_PAY, PayRuleCatalog::LINE_GUARANTEE, PayRuleCatalog::ONE_IN_SEVEN, PayRuleCatalog::OPEN_TIME_SDFDO, PayRuleCatalog::NONFLIGHT_SDFDO, PayRuleCatalog::VACATION, PayRuleCatalog::SICK, PayRuleCatalog::TRAINING, PayRuleCatalog::CBT], array_column(array_filter($report['rules']['rules'], fn (array $rule): bool => $rule['enabled']), 'id'));
 
-        Livewire::actingAs($user)->withQueryParams(self::WEEK)->test(PayAudit::class)
+        Livewire::actingAs($user)->withQueryParams(self::WEEK)->test(PayAudit::class)->set('showDetails', true)
             ->assertSeeText('§5.E · printed p. 26 / PDF p. 38')
             ->assertSeeText('Credit: K4 255: actual block 2:10 × 1 (§5.E).');
     }

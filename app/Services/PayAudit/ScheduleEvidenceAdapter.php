@@ -69,12 +69,34 @@ class ScheduleEvidenceAdapter
      */
     public function reserveActivities(User $user, PayAuditSelection $selection): array
     {
+        return $this->activities($user, $selection, ScheduleActivityKind::Reserve);
+    }
+
+    /**
+     * Every UTC Day in the selection that one of the pilot's active activities of a kind touches.
+     * Like reserve, a planned activity is never evidence that it happened.
+     *
+     * @return list<string>
+     */
+    public function activityDates(User $user, PayAuditSelection $selection, ScheduleActivityKind $kind): array
+    {
+        $dates = array_values(array_unique(array_merge([], ...array_column($this->activities($user, $selection, $kind), 'dates'))));
+        sort($dates);
+
+        return $dates;
+    }
+
+    /**
+     * @return list<ReserveActivity>
+     */
+    private function activities(User $user, PayAuditSelection $selection, ScheduleActivityKind $kind): array
+    {
         $from = $selection->startsOn;
         $to = $selection->endsOn;
 
         return $user->scheduleActivities()
             ->active()
-            ->where('kind', ScheduleActivityKind::Reserve)
+            ->where('kind', $kind)
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $timed) => $timed->where('starts_at', '<', $to->addDay()->toDateTimeString())
                     ->where(fn (Builder $end) => $end->whereNull('ends_at')->orWhere('ends_at', '>', $from->toDateTimeString())))

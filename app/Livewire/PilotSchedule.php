@@ -7,11 +7,14 @@ use App\Actions\PilotSchedule\RemoveScheduleAssignment;
 use App\Actions\PilotSchedule\ResolvePendingObservation;
 use App\Actions\PilotSchedule\RestoreScheduleAssignment;
 use App\DTOs\ScheduleObservationData;
+use App\Enums\CompensationContext;
 use App\Enums\FlightParticipation;
+use App\Enums\PayAuditSelectionMode;
 use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
 use App\Models\ScheduleObservation;
 use App\Models\User;
+use App\Services\PayAudit\PayPeriodCatalog;
 use App\Services\PilotSchedule\FlightsNeedingLogbookEntries;
 use App\Services\PilotSchedule\ScheduleCorrections;
 use App\Services\PilotSchedule\ScheduleObservationNormalizer;
@@ -187,7 +190,7 @@ class PilotSchedule extends Component
         session()->flash('status', 'Restored to your schedule.');
     }
 
-    public function render(FlightsNeedingLogbookEntries $flightsNeedingEntries): View
+    public function render(FlightsNeedingLogbookEntries $flightsNeedingEntries, PayPeriodCatalog $payPeriods): View
     {
         $user = $this->authorizedUser();
         $month = $this->monthStart();
@@ -213,6 +216,7 @@ class PilotSchedule extends Component
             'hasSchedule' => $user->pilotFlightLegs()->exists() || $user->scheduleActivities()->exists(),
             'canImportRoster' => $user->canUseScheduleExtractor(),
             'canUseBids' => $user->canUseCrewBids(),
+            'payAuditHref' => $user->canUsePayAudit() ? $this->payAuditHref($payPeriods, $month) : null,
         ]);
     }
 
@@ -307,6 +311,19 @@ class PilotSchedule extends Component
             }],
             'correction.participation' => ['required', Rule::enum(FlightParticipation::class)],
         ];
+    }
+
+    /**
+     * The pay audit preparation for the month on screen: its published payroll month when there is
+     * one, otherwise the same calendar dates.
+     */
+    private function payAuditHref(PayPeriodCatalog $payPeriods, CarbonImmutable $month): string
+    {
+        $label = $month->format('Y-m');
+
+        return route('audits.pay', $payPeriods->month(CompensationContext::Kalitta, $label) !== null
+            ? ['mode' => PayAuditSelectionMode::PayrollMonth->value, 'month' => $label]
+            : ['mode' => PayAuditSelectionMode::ExactDates->value, 'from' => $month->toDateString(), 'to' => $month->endOfMonth()->toDateString()]);
     }
 
     private function monthStart(): CarbonImmutable

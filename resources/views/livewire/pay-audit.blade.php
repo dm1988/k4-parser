@@ -9,7 +9,7 @@
                     <span class="font-semibold text-[#0B0E14] dark:text-slate-100" data-pay-audit-title>{{ $report->title }}</span>
                     · <span class="font-mono" data-pay-audit-period>{{ $report->periodLabel }}</span>
                 @else
-                    From your confirmed logbook. Compare it with Rainmaker in another window.
+                    Choose dates and an actuals cutoff, then work through preparation before reading the results.
                 @endif
             </p>
         </div>
@@ -67,9 +67,14 @@
         <x-input-error :messages="$errors->get('mode')" />
     </form>
 
-    @if ($report)
-        <x-logbook.duplicates-notice :count="$duplicateCount" />
-        <x-pay-audit.report :report="$report" :pilot-name="$pilotName" :live="true" :review-entry="$reviewEntry" :review-leg="$reviewLeg" :review-date="$reviewDate" :review-type="$reviewType" />
+    @if ($report && $preparation)
+        <x-pay-audit.preparation :preparation="$preparation" :report="$report" :show-details="$showDetails" :review-entry="$reviewEntry" :review-leg="$reviewLeg" :review-date="$reviewDate" :review-type="$reviewType" />
+
+        @if ($showDetails)
+            <div id="pay-audit-details" data-pay-audit-details>
+                <x-pay-audit.report :report="$report" :pilot-name="$pilotName" :live="true" :reviews="false" :review-entry="$reviewEntry" :review-leg="$reviewLeg" :review-date="$reviewDate" :review-type="$reviewType" />
+            </div>
+        @endif
     @endif
 
     @if ($runs->isNotEmpty())

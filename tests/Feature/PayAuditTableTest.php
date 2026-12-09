@@ -95,8 +95,8 @@ class PayAuditTableTest extends TestCase
         $user = User::factory()->create();
         $this->loggedFlight($user, '2026-11-02', '10:00', '12:00', $this->leg($user, '2026-11-02', '10:00', '12:10'));
 
-        $month = Livewire::actingAs($user)->withQueryParams(['mode' => 'payroll_month', 'month' => '2026-11'])->test(PayAudit::class);
-        $week = Livewire::actingAs($user)->withQueryParams(['mode' => 'exact_dates', 'from' => '2026-11-01', 'to' => '2026-11-07'])->test(PayAudit::class);
+        $month = Livewire::actingAs($user)->withQueryParams(['mode' => 'payroll_month', 'month' => '2026-11'])->test(PayAudit::class)->set('showDetails', true);
+        $week = Livewire::actingAs($user)->withQueryParams(['mode' => 'exact_dates', 'from' => '2026-11-01', 'to' => '2026-11-07'])->test(PayAudit::class)->set('showDetails', true);
 
         $this->assertSame(30, substr_count($month->html(), 'data-pay-audit-day="'));
         $month->assertSeeHtml('data-pay-audit-totals="bottom"')
@@ -115,7 +115,7 @@ class PayAuditTableTest extends TestCase
         $week = ['mode' => 'exact_dates', 'from' => '2026-11-01', 'to' => '2026-11-07'];
         $this->loggedFlight($user, '2026-11-02', '10:00', '12:00', $this->leg($user, '2026-11-02', '10:00', '12:10'));
 
-        $page = Livewire::actingAs($user)->withQueryParams($week)->test(PayAudit::class)
+        $page = Livewire::actingAs($user)->withQueryParams($week)->test(PayAudit::class)->set('showDetails', true)
             ->assertSeeHtml('data-pay-audit-column="REG"')
             ->assertSeeText('Hidden because every day is 0 or blank: DOFF, 1N7, TRNG, CBT, VAC.');
 
@@ -127,7 +127,7 @@ class PayAuditTableTest extends TestCase
         $this->dayStatement($user, '2026-11-04', PayAuditInputType::DayStatus, 'day_off');
         $this->leg($user, '2026-11-04', '08:00', '11:00', ['participation' => FlightParticipation::Deadhead]);
 
-        Livewire::actingAs($user)->withQueryParams($week)->test(PayAudit::class)
+        Livewire::actingAs($user)->withQueryParams($week)->test(PayAudit::class)->set('showDetails', true)
             ->assertSeeHtml('data-pay-audit-column="VAC"')
             ->assertSeeHtml('data-pay-audit-column="DOFF"')
             ->assertSeeHtml('data-pay-audit-column="OTDUTY"')

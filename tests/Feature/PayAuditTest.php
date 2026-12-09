@@ -54,7 +54,7 @@ class PayAuditTest extends TestCase
         $this->flight(User::factory()->create(), '2026-11-11', '10:00', '20:00', linked: true);
         $this->flight($user, '2026-10-31', '10:00', '20:00', linked: true);
 
-        Livewire::actingAs($user)->withQueryParams(['mode' => 'payroll_month', 'month' => '2026-11'])->test(PayAudit::class)
+        Livewire::actingAs($user)->withQueryParams(['mode' => 'payroll_month', 'month' => '2026-11'])->test(PayAudit::class)->set('showDetails', true)
             ->assertHasNoErrors()
             ->assertViewHas('report', function (PayAuditReportViewModel $report) use ($linked, $unlinked, $otherOwnersLeg, $untimed, $amending, $simulator): bool {
                 $this->assertSame(['2026-11 payroll month', '2026-11-01 to 2026-11-30 (UTC) · Actuals through 2026-11-30'], [$report->title, $report->periodLabel]);
@@ -181,7 +181,7 @@ class PayAuditTest extends TestCase
 
     public function test_a_daily_table_statement_prefills_the_date_and_reuses_the_saved_answer(): void
     {
-        Livewire::actingAs(User::factory()->create())->withQueryParams(['mode' => 'payroll_month', 'month' => '2026-12'])->test(PayAudit::class)
+        Livewire::actingAs(User::factory()->create())->withQueryParams(['mode' => 'payroll_month', 'month' => '2026-12'])->test(PayAudit::class)->set('showDetails', true)
             ->assertSeeHtml('data-day-statement-date="2026-12-03"')
             ->assertDontSeeHtml('data-day-statement-date="2026-12-05"')
             ->call('startDayReview', 'day_status', '2026-12-03')

@@ -85,6 +85,7 @@ class Logbook extends Component
             'duplicates' => $matches->duplicatePairs($duplicates->pairs($user)),
             'kinds' => LogbookEntryKind::cases(),
             'exportQuery' => array_filter(['kind' => $kind?->value, 'tail' => $tail]),
+            'canUsePayAudit' => $user->canUsePayAudit(),
         ]);
     }
 
