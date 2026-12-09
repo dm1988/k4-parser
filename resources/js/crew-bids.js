@@ -46,6 +46,38 @@ export function createBidAction() {
     };
 }
 
+export function createBidDisclosure(fetchDetails) {
+    return {
+        ...createBidAction(),
+        html: null,
+        failed: false,
+        async load() {
+            if (this.html !== null || this.pending) return;
+            this.failed = false;
+            const html = await this.run(fetchDetails);
+            if (typeof html === 'string') this.html = html;
+            else this.failed = true;
+        },
+    };
+}
+
+export function createBidPredictions() {
+    let stopIntercepting;
+
+    return {
+        init() {
+            stopIntercepting = this.$wire.intercept(({ action }) => {
+                if (action.metadata.type !== 'poll') return;
+                const poll = new CustomEvent('bid-predictions-poll', { bubbles: true, cancelable: true });
+                if (!this.$el.dispatchEvent(poll)) action.cancel();
+            });
+        },
+        destroy() {
+            stopIntercepting?.();
+        },
+    };
+}
+
 export function createBidSaveStatus({ now = Date.now } = {}) {
     let stopIntercepting;
 
@@ -130,7 +162,6 @@ export function createBidSaveStatus({ now = Date.now } = {}) {
 export function createCrewBidsHeader({ ResizeObserverClass = globalThis.ResizeObserver, windowObject = globalThis.window } = {}) {
     let observer;
     let destroyed = false;
-    let stopRefreshGuard;
     let updateOnScroll;
     let frame;
 
@@ -139,6 +170,16 @@ export function createCrewBidsHeader({ ResizeObserverClass = globalThis.ResizeOb
         filtersOpen: false,
         statusOpen: false,
         listReturnFocus: null,
+        bidProjections: null,
+        lineProjection(id, initial) {
+            const empty = { state: 'none', description: '' };
+            const current = this.bidProjections;
+            if (current && current.packageId === this.$wire.packageId && current.seat === this.$wire.seat
+                && current.selections.join(',') === this.$wire.selections.join(',')) {
+                return current.lines[id] ?? empty;
+            }
+            return initial ?? empty;
+        },
         shouldPauseRefresh() {
             if (this.statusOpen || this.filtersOpen || this.pending > 0 || this.$wire.showList
                 || this.$wire.showPreferences || this.$wire.showPayEditor || this.$wire.showImport
@@ -183,9 +224,6 @@ export function createCrewBidsHeader({ ResizeObserverClass = globalThis.ResizeOb
             windowObject.scrollTo({ top: windowObject.scrollY + this.$refs.headerStart.getBoundingClientRect().top, behavior: 'instant' });
         },
         init() {
-            stopRefreshGuard = this.$wire.intercept(({ action }) => {
-                if (action.metadata.type === 'poll' && this.shouldPauseRefresh()) action.cancel();
-            });
             this.initSaveStatus();
             this.$nextTick(() => {
                 if (destroyed) return;
@@ -223,7 +261,6 @@ export function createCrewBidsHeader({ ResizeObserverClass = globalThis.ResizeOb
             });
         },
         destroy() {
-            stopRefreshGuard?.();
             this.destroySaveStatus();
             destroyed = true;
             observer?.disconnect();
@@ -278,7 +315,8 @@ export function createBidLineCard({ selectionText = () => globalThis.getSelectio
         toggleFromCard(event) {
             if (event.defaultPrevented || selectionText() || event.target.closest('a, button, input, select, textarea, summary, details, [role="button"], [contenteditable]')) return;
 
-            this.$refs.primaryDetails.open = !this.$refs.primaryDetails.open;
+            const primaryDetails = this.$el.querySelector('[data-bid-primary]');
+            primaryDetails.open = !primaryDetails.open;
         },
     };
 }
@@ -339,6 +377,8 @@ export default function initializeCrewBids() {
         window.Alpine.data('bidTripDetails', createBidTripDetails);
         window.Alpine.data('bidGoalPreferences', createBidGoalPreferences);
         window.Alpine.data('bidAction', createBidAction);
+        window.Alpine.data('bidDisclosure', createBidDisclosure);
+        window.Alpine.data('bidPredictions', createBidPredictions);
         window.Alpine.data('bidPayMenu', createBidPayMenu);
     };
     if (window.Alpine) {

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Livewire\CrewBidPredictions;
 use App\Livewire\CrewBids;
 use App\Models\BidPackage;
 use App\Models\BidWorkspace;
@@ -183,6 +184,9 @@ class CrewBidPredictionTest extends TestCase
         @$document->loadHTML('<?xml encoding="UTF-8">'.$component->html());
         $xpath = new DOMXPath($document);
         $this->assertSame(1, $xpath->query('//header//button[@aria-controls="bid-predictions"]')->length);
+        $poll = $xpath->query('//header//button[@aria-controls="bid-predictions"]')->item(0);
+        $this->assertTrue($poll->hasAttribute('wire:poll.60s.visible'));
+        $this->assertSame('crew-bid-predictions', json_decode($poll->parentNode->getAttribute('wire:snapshot'), true)['memo']['name']);
         $this->assertSame(1, $xpath->query('//dialog[@id="bid-predictions"]//table')->length);
         $this->assertSame(3, $xpath->query('//dialog[@id="bid-predictions"]//tbody/tr')->length);
         $this->assertSame(0, $xpath->query('//article//p[contains(., "positions remain after senior projections")]')->length);
@@ -194,6 +198,33 @@ class CrewBidPredictionTest extends TestCase
         $this->assertSame(3, $workspace->fresh()->revision);
         $this->assertDatabaseCount('bid_submissions', 0);
         $this->assertSame($snapshot->id, CrewBidSnapshot::query()->sole()->id);
+    }
+
+    public function test_predictions_refresh_uses_the_latest_snapshot_and_returns_only_prediction_content(): void
+    {
+        $this->freezeTime();
+        $user = User::factory()->crewBidsAccess()->create([
+            'crew_bid_employee_number' => '910003',
+            'crew_bid_employee_verified_at' => now(),
+        ]);
+        PilotSeniorityList::factory()->create();
+        $package = $this->package();
+        $snapshot = CrewBidSnapshot::factory()->create(['retrieved_at' => now()->subMinutes(16)]);
+        $predictions = Livewire::actingAs($user)->test(CrewBidPredictions::class, [
+            'packageId' => $package->id,
+            'seat' => 'FO',
+            'selections' => ['R2', 'F1'],
+        ])->assertSee('Update submitted bids');
+
+        $snapshot->update(['retrieved_at' => now()]);
+        $predictions->call('$refresh')
+            ->assertDontSee('Update submitted bids')
+            ->assertSeeText('Likely hold R2')
+            ->assertDispatched('bid-projections-updated')
+            ->assertDontSee('Inspect UTC dates');
+
+        $user->update(['crew_bids_access' => false]);
+        $predictions->call('$refresh')->assertForbidden();
     }
 
     public function test_prediction_pill_keeps_missing_link_and_stale_data_feedback_accessible_in_the_modal(): void

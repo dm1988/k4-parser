@@ -1,4 +1,4 @@
-<div class="mx-auto max-w-7xl px-3 py-6 sm:px-6" data-crew-bids data-dirty="{{ $dirty ? 'true' : 'false' }}" x-data="crewBidsHeader" @bid-action-failed="$refs.networkError.hidden = false; if ($refs.preferencesNetworkError) $refs.preferencesNetworkError.hidden = false" :data-preferences-dirty="$wire.$dirty(['goals', 'daysOff', 'startCity'])" @keydown.escape.window="if (statusOpen) { $event.preventDefault(); closeStatus(true) } else if ($wire.showPreferences) { $wire.showPreferences = false } else if ($wire.showList) { $event.preventDefault(); closeList() } else if (filtersOpen) { filtersOpen = false; $refs.filtersTrigger?.focus() }">
+<div class="mx-auto max-w-7xl px-3 py-6 sm:px-6" data-crew-bids data-dirty="{{ $dirty ? 'true' : 'false' }}" x-data="crewBidsHeader" @bid-predictions-poll="if (shouldPauseRefresh()) $event.preventDefault()" @bid-projections-updated="bidProjections = $event.detail" @bid-action-failed="$refs.networkError.hidden = false; if ($refs.preferencesNetworkError) $refs.preferencesNetworkError.hidden = false" :data-preferences-dirty="$wire.$dirty(['goals', 'daysOff', 'startCity'])" @keydown.escape.window="if (statusOpen) { $event.preventDefault(); closeStatus(true) } else if ($wire.showPreferences) { $wire.showPreferences = false } else if ($wire.showList) { $event.preventDefault(); closeList() } else if (filtersOpen) { filtersOpen = false; $refs.filtersTrigger?.focus() }">
     <div x-ref="headerStart" aria-hidden="true"></div>
     <header x-ref="workspaceHeader" @focusin="revealHeaderControl($event)" class="sticky top-[var(--crew-bids-mobile-header-top,0px)] z-30 -mx-3 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-slate-200 bg-gray-100 px-3 py-2 shadow-sm dark:border-slate-800 dark:bg-gray-950 sm:-mx-6 sm:px-6 lg:top-0 lg:block lg:py-0">
         <div class="contents lg:flex lg:flex-wrap lg:items-center lg:gap-3 lg:py-3" data-bid-command-bar>
@@ -92,12 +92,7 @@
                         <button type="button" x-ref="filtersTrigger" @click="filtersOpen = ! filtersOpen" :aria-expanded="filtersOpen" aria-controls="bid-filters" class="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-3 font-semibold text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-slate-300 dark:hover:bg-slate-800 lg:min-h-9"><x-heroicon-o-funnel class="h-4 w-4" aria-hidden="true" /><span>Filters</span><span class="rounded-full bg-[#C5A059]/15 px-1.5 font-mono">{{ $activeFilterCount }}<span class="sr-only"> active browsing filters</span></span></button>
                     @endif
                 </div>
-                <button type="button" x-ref="predictionsTrigger" @click="$refs.predictions.showModal()" wire:poll.60s.visible aria-haspopup="dialog" aria-controls="bid-predictions" title="Bid predictions{{ $prediction['stale'] ? ' · Stale shared bids; refresh recommended' : '' }}" class="order-4 col-start-2 inline-flex min-h-11 min-w-0 max-w-full shrink-0 items-center gap-1 justify-self-start rounded-full border border-slate-300 bg-white px-2 text-xs font-medium text-[#1B365D] hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 lg:gap-1.5 lg:px-3">
-                    <x-heroicon-o-chart-bar class="h-4 w-4 shrink-0 text-[#C5A059]" aria-hidden="true" />
-                    <span class="sr-only">Bid predictions: </span>
-                    <span class="truncate">@if (! $prediction['available'])Unavailable @elseif ($prediction['likely'])<span class="font-mono font-semibold">{{ $prediction['likely'] }}</span> · Likely hold @else No hold @endif</span>
-                    @if ($prediction['stale'])<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500 dark:bg-amber-400" aria-hidden="true"></span><span class="sr-only"> · Stale shared bids; refresh recommended.</span>@endif
-                </button>
+                <livewire:crew-bid-predictions :package-id="$packageId" :seat="$seat" :selections="$selections" :initial-prediction="$prediction" :key="'bid-predictions-'.$packageId.'-'.$seat.'-'.md5(implode(',', $selections))" />
                 @if ($tab !== 'trips')
                     <button type="button" wire:click="addMatching" wire:loading.attr="disabled" @disabled($lines === []) aria-label="Add all {{ count($lines) }} matching {{ $tab === 'reserve' ? 'reserve' : 'flying' }} lines to My bid list" class="order-4 col-start-3 ms-auto inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg bg-[#1B365D] px-3 text-xs font-semibold text-white focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50">
                         <x-heroicon-o-plus wire:loading.remove wire:target="addMatching" class="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -156,51 +151,6 @@
     @endif
 
     <x-crew-bids.pay-editor :editor="$payEditor" />
-
-    @if ($package)
-        <dialog id="bid-predictions" x-ref="predictions" wire:ignore.self aria-labelledby="bid-predictions-title" aria-describedby="bid-predictions-reason" @keydown.escape.stop @click="if ($event.target === $el) $el.close()" @close="$refs.predictionsTrigger.focus()" class="fixed inset-0 m-auto max-h-[80dvh] w-[calc(100%_-_2rem)] max-w-2xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
-            <section class="space-y-4 p-5">
-                <div class="flex items-center justify-between gap-3">
-                    <h2 id="bid-predictions-title" class="text-lg font-semibold">Bid predictions</h2>
-                    <button type="button" autofocus @click="$refs.predictions.close()" aria-label="Close bid predictions" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 dark:hover:bg-slate-800"><x-heroicon-o-x-mark class="h-5 w-5" aria-hidden="true" /></button>
-                </div>
-                <p class="text-sm font-semibold">{{ $monthLabel }} · B{{ $package->fleet }} · {{ $seat }}</p>
-                @if ($prediction['likely'])<p class="font-semibold text-amber-800 dark:text-amber-200">Likely hold <span class="font-mono">{{ $prediction['likely'] }}</span></p>@endif
-                <p id="bid-predictions-reason" class="text-sm">{{ $prediction['reason'] }}</p>
-                @if ($prediction['employee_seniority'] !== null)<p class="font-mono text-xs">Your seniority: {{ $prediction['employee_seniority'] }}</p>@endif
-                @if ($prediction['checked_at'])<p class="font-mono text-xs">Shared bids: {{ $prediction['checked_at'] }}{{ $prediction['stale'] ? ' · Stale—refresh recommended' : '' }}</p>@endif
-                @if ($prediction['stale'])
-                    <div class="space-y-2">
-                        <a href="{{ route('crew-bids.employees.index', ['package' => $package, 'seat' => $seat]) }}#refresh-shared-bids" class="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#1B365D] px-4 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-amber-500 dark:bg-slate-800"><x-heroicon-o-arrow-path class="h-4 w-4 shrink-0" aria-hidden="true" />Update submitted bids</a>
-                        <p class="text-xs text-slate-600 dark:text-slate-300">Refresh shared bids from Kalitta for this package and position.</p>
-                    </div>
-                @endif
-                @if ($prediction['seniority_date'])<p class="font-mono text-xs">Seniority list: {{ $prediction['seniority_date'] }}</p>@endif
-                @if ($prediction['available'])
-                    <ul class="flex flex-wrap gap-x-4 gap-y-2 text-xs" aria-label="Prediction color key">
-                        <li class="flex items-center gap-1.5"><x-heroicon-o-check-circle class="h-4 w-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />Green: positions remain</li>
-                        <li class="flex items-center gap-1.5"><x-heroicon-o-exclamation-circle class="h-4 w-4 text-amber-700 dark:text-amber-300" aria-hidden="true" />Amber: likely hold or one position of multiple remains</li>
-                        <li class="flex items-center gap-1.5"><x-heroicon-o-no-symbol class="h-4 w-4 text-slate-600 dark:text-slate-400" aria-hidden="true" />Slate: no positions remain</li>
-                    </ul>
-                    <div class="overflow-x-auto rounded-lg border border-slate-200 focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-slate-700" tabindex="0" role="region" aria-label="Senior projection breakdown">
-                        <table class="w-full text-left text-xs">
-                            <caption class="p-3 text-left font-semibold">Remaining {{ $seat }} positions after senior projections · all package lines</caption>
-                            <thead class="bg-slate-50 dark:bg-slate-800"><tr><th scope="col" class="px-3 py-2">Line</th><th scope="col" class="px-3 py-2">Projection</th><th scope="col" class="px-3 py-2">Remaining / capacity</th><th scope="col" class="px-3 py-2">Senior holds</th></tr></thead>
-                            <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
-                                @foreach ($prediction['lines'] as $id => $projection)
-                                    <tr><th scope="row" class="px-3 py-2 font-mono">{{ $id }}</th><td class="px-3 py-2">{{ $projection['label'] }}</td><td class="px-3 py-2 font-mono">{{ $projection['remaining'] !== null ? $projection['remaining'].' / '.$projection['capacity'] : 'Unknown' }}</td><td class="px-3 py-2 font-mono">{{ $projection['remaining'] !== null ? count($projection['occupants']) : 'Unknown' }}</td></tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                @endif
-                <div class="flex flex-wrap items-end gap-3">
-                    <a href="{{ route('crew-bids.employees.index', ['package' => $package, 'seat' => $seat]) }}" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-slate-700">Employee link / shared data</a>
-                </div>
-                <p class="text-xs text-slate-500 dark:text-slate-400">{{ $prediction['basis'] }}. Projections use your verified employee number, the dated seniority list and {{ $seat }} capacity. These are estimates, not official awards.</p>
-            </section>
-        </dialog>
-    @endif
 
     @if ($dirty)
     <div class="mt-2 flex flex-wrap gap-3 text-sm" role="status" aria-live="polite">
@@ -353,7 +303,7 @@
             </div>
             <p wire:loading.delay wire:target="tab,sort,daysOff,goals,startCity,minimumCredit,minimumDaysOff,layoverCity,extendedLayoversOnly,avoidShortLayovers,selectedOnly,changeContext,resetFilters,clearCreditFilters,clearWorkPatternFilters,clearLayoverFilters,clearDates,addRange" role="status" class="mb-2 text-xs text-slate-500 dark:text-slate-400">Updating matching lines…</p>
             <section class="space-y-3 pt-3" aria-label="Available lines" wire:loading.class="opacity-60" wire:target="tab,sort,daysOff,goals,startCity,minimumCredit,minimumDaysOff,layoverCity,extendedLayoversOnly,avoidShortLayovers,selectedOnly,changeContext,resetFilters,clearCreditFilters,clearWorkPatternFilters,clearLayoverFilters,clearDates,addRange">
-                @forelse ($lineCards as $line)<x-crew-bids.line :line="$line" :prediction="$prediction['lines'][$line->id] ?? null" wire:key="bid-line-{{ $packageId }}-{{ $line->id }}" />
+                @forelse ($lineCards as $line)<x-crew-bids.line :line="$line" :prediction="$cardProjections[$line->id] ?? null" :pay-breakdown-version="$payBreakdownVersion" :timeline-version="$timelineVersion" wire:key="bid-line-{{ $packageId }}-{{ $seat }}-{{ $line->id }}" />
                 @empty<div class="rounded-xl border border-slate-200 p-5 dark:border-slate-700"><p>No lines match these filters.</p><button type="button" wire:click="resetFilters" class="min-h-11 font-semibold underline" wire:loading.attr="disabled" wire:target="resetFilters"><span wire:loading.remove wire:target="resetFilters">Reset filters</span><span wire:loading wire:target="resetFilters" role="status">Resetting…</span></button></div>@endforelse
             </section>
         @endif

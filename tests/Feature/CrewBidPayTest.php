@@ -269,8 +269,10 @@ class CrewBidPayTest extends TestCase
         $scenarios[$package->id.':FO']['check_airman'] = true;
         $profile->update(['settings' => ['longevity_date' => '2000-01-01', 'show_compact' => true], 'scenarios' => $scenarios]);
 
-        Livewire::actingAs($user)->test(CrewBids::class)->call('loadPayDetails', 'F1')->assertSee('Saved Check Airman scenarios disagree')
-            ->assertViewHas('allLines', fn (array $lines): bool => $lines['F1']['pay_estimate']->cents === null);
+        Livewire::actingAs($user)->test(CrewBids::class)
+            ->assertViewHas('allLines', fn (array $lines): bool => $lines['F1']['pay_estimate']->cents === null)
+            ->call('loadPayDetails', 'F1')
+            ->assertReturned(fn (string $html): bool => str_contains($html, 'Saved Check Airman scenarios disagree'));
         $this->patch(route('profile.update'), ['name' => $user->name, 'email' => $user->email,
             'crew_pay_settings' => ['longevity_date' => '2026-01-01', 'check_airman' => '0']])->assertSessionHasNoErrors();
 

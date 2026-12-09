@@ -1,30 +1,26 @@
-@props(['line', 'prediction' => null])
-<article x-data="bidLineCard" @click="toggleFromCard($event)" {{ $attributes->class([
+@props(['line', 'prediction' => null, 'payBreakdownVersion', 'timelineVersion'])
+<article x-data="bidLineCard" @click="toggleFromCard($event)"
+    data-prediction-state="{{ $prediction['state'] ?? 'none' }}"
+    :data-prediction-state="lineProjection(@js($line->id), @js($prediction)).state" {{ $attributes->class([
     'cc-bid-line group/bid-line cursor-pointer rounded-xl border border-l-4 border-slate-200 bg-white p-3 shadow-[0_1px_3px_0_rgb(15_23_42/0.08),0_1px_2px_-1px_rgb(15_23_42/0.06)] transition-[border-color,box-shadow,translate,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:shadow-[0_8px_20px_-6px_rgb(15_23_42/0.18),0_2px_6px_-2px_rgb(15_23_42/0.10)] motion-safe:hover:-translate-y-0.5 motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-900 dark:shadow-[0_1px_3px_rgb(0_0_0/0.24),0_1px_2px_rgb(0_0_0/0.16)] dark:hover:shadow-[0_8px_20px_-6px_rgb(0_0_0/0.5),0_2px_6px_-2px_rgb(0_0_0/0.3)]',
-    'has-[[data-bid-expandable][open]]:border-l-[#1B365D] dark:has-[[data-bid-expandable][open]]:border-l-blue-300' => ! in_array($prediction['status'] ?? null, ['available', 'likely', 'unavailable'], true),
-    'border-l-emerald-500 dark:border-l-emerald-500' => ($prediction['status'] ?? null) === 'available' && ! ($prediction['remaining'] === 1 && $prediction['capacity'] > 1),
-    'border-l-amber-500 dark:border-l-amber-500' => ($prediction['status'] ?? null) === 'likely' || (($prediction['status'] ?? null) === 'available' && $prediction['remaining'] === 1 && $prediction['capacity'] > 1),
-    'border-l-slate-600 opacity-60 hover:opacity-100 focus-within:opacity-100 dark:border-l-slate-600' => ($prediction['status'] ?? null) === 'unavailable',
+    'data-[prediction-state=none]:has-[[data-bid-expandable][open]]:border-l-[#1B365D] dark:data-[prediction-state=none]:has-[[data-bid-expandable][open]]:border-l-blue-300 data-[prediction-state=unknown]:has-[[data-bid-expandable][open]]:border-l-[#1B365D] dark:data-[prediction-state=unknown]:has-[[data-bid-expandable][open]]:border-l-blue-300',
+    'data-[prediction-state=available]:border-l-emerald-500 dark:data-[prediction-state=available]:border-l-emerald-500',
+    'data-[prediction-state=likely]:border-l-amber-500 dark:data-[prediction-state=likely]:border-l-amber-500 data-[prediction-state=limited]:border-l-amber-500 dark:data-[prediction-state=limited]:border-l-amber-500',
+    'data-[prediction-state=unavailable]:border-l-slate-600 data-[prediction-state=unavailable]:opacity-60 data-[prediction-state=unavailable]:hover:opacity-100 data-[prediction-state=unavailable]:focus-within:opacity-100 dark:data-[prediction-state=unavailable]:border-l-slate-600',
 ]) }}>
     <div class="relative -mx-3 -mt-3 grid min-h-11 grid-cols-[minmax(80px,auto)_minmax(0,1fr)_auto] items-center gap-2 rounded-t-xl border-b border-slate-200 bg-inherit p-3 dark:border-slate-700 sm:gap-3 group-has-[[data-bid-expandable][open]]/bid-line:sticky group-has-[[data-bid-expandable][open]]/bid-line:top-[var(--crew-bids-header-height,0px)] group-has-[[data-bid-expandable][open]]/bid-line:z-20 group-has-[[data-bid-expandable][open]]/bid-line:shadow-sm">
         <div>
             <h3 class="flex items-center gap-1.5 font-mono text-base font-bold {{ $line->headingClasses }}">
                 {{ $line->id }}<span class="sr-only"> · {{ $line->typeLabel }} line</span>
-                @if ($prediction !== null)
-                    <span role="img" aria-label="{{ $prediction['label'] }}{{ $prediction['remaining'] !== null ? ' · '.$prediction['remaining'].'/'.$prediction['capacity'].' positions remain after senior projections' : '' }}" title="{{ $prediction['label'] }}{{ $prediction['remaining'] !== null ? ' · '.$prediction['remaining'].'/'.$prediction['capacity'].' positions remain after senior projections' : '' }}">
-                        @if ($prediction['status'] === 'likely')
-                            <x-heroicon-o-star class="h-4 w-4 text-amber-700 dark:text-amber-300" aria-hidden="true" />
-                        @elseif ($prediction['status'] === 'available' && $prediction['remaining'] === 1 && $prediction['capacity'] > 1)
-                            <x-heroicon-o-exclamation-circle class="h-4 w-4 text-amber-700 dark:text-amber-300" aria-hidden="true" />
-                        @elseif ($prediction['status'] === 'available')
-                            <x-heroicon-o-check-circle class="h-4 w-4 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-                        @elseif ($prediction['status'] === 'unavailable')
-                            <x-heroicon-o-no-symbol class="h-4 w-4 text-slate-600 dark:text-slate-400" aria-hidden="true" />
-                        @else
-                            <x-heroicon-o-question-mark-circle class="h-4 w-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-                        @endif
-                    </span>
-                @endif
+                <span role="img" @if ($prediction === null) style="display: none" @endif
+                    x-show="lineProjection(@js($line->id), @js($prediction)).state !== 'none'"
+                    aria-label="{{ $prediction['description'] ?? '' }}" title="{{ $prediction['description'] ?? '' }}"
+                    :aria-label="lineProjection(@js($line->id), @js($prediction)).description"
+                    :title="lineProjection(@js($line->id), @js($prediction)).description">
+                    <svg viewBox="0 0 24 24" class="h-4 w-4 text-slate-600 dark:text-slate-400 group-data-[prediction-state=available]/bid-line:text-emerald-700 dark:group-data-[prediction-state=available]/bid-line:text-emerald-400 group-data-[prediction-state=likely]/bid-line:text-amber-700 dark:group-data-[prediction-state=likely]/bid-line:text-amber-300 group-data-[prediction-state=limited]/bid-line:text-amber-700 dark:group-data-[prediction-state=limited]/bid-line:text-amber-300" aria-hidden="true">
+                        <use href="#bid-prediction-{{ $prediction['state'] ?? 'unknown' }}" :href="'#bid-prediction-' + lineProjection(@js($line->id), @js($prediction)).state" />
+                    </svg>
+                </span>
             </h3>
             @if ($line->crew !== null)<span class="block whitespace-nowrap font-mono text-[10px] leading-4 text-slate-600 dark:text-slate-300" aria-label="Crew complement: {{ $line->crew }}">{{ $line->crew }}</span>@endif
             @if ($line->quickFlags !== [])
@@ -72,11 +68,20 @@
     </div>
     <div class="flex items-start gap-3 border-t border-dotted border-slate-200 pt-3 text-xs has-[>details[open]]:grid has-[>details[open]]:grid-cols-1 dark:border-slate-700">
     @if ($line->trips !== [])
-        <details data-bid-expandable x-ref="primaryDetails" class="min-w-0">
+        <details data-bid-expandable data-bid-primary wire:key="bid-line-trips-{{ $line->id }}-{{ $timelineVersion }}" wire:ignore.self class="min-w-0"
+            @if ($line->singleTrip && $line->trips[0]['available'])
+                x-data="bidDisclosure(() => $wire.loadTripDetails(@js($line->id), @js((string) $line->trips[0]['id'])))"
+                @toggle.self="if ($el.open) load()"
+            @endif>
             <summary class="min-h-7 cursor-pointer truncate rounded-md py-1.5 text-left font-mono font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-blue-200"><span class="inline-flex max-w-full items-center gap-1 align-top"><x-heroicon-o-paper-airplane class="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{{ $line->tripSummaryLabel }}</span></span></summary>
             <div class="mt-2 space-y-2" aria-label="Trips for {{ $line->id }}">
             @foreach ($line->trips as $trip)
-                <details @if ($line->singleTrip) open @endif class="rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700">
+                <details wire:key="bid-trip-{{ $line->id }}-{{ $trip['id'] }}-{{ $timelineVersion }}" wire:ignore.self class="rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
+                    @if ($line->singleTrip) open
+                    @elseif ($trip['available'])
+                        x-data="bidDisclosure(() => $wire.loadTripDetails(@js($line->id), @js((string) $trip['id'])))"
+                        @toggle.self="if ($el.open) load()"
+                    @endif>
                     <summary class="min-h-11 cursor-pointer rounded-md text-xs focus-visible:ring-2 focus-visible:ring-amber-500">
                         <span class="inline-block rounded bg-[#1B365D]/10 px-2 py-1 font-mono font-semibold text-[#1B365D] dark:bg-blue-300/10 dark:text-blue-200">Trip {{ $trip['id'] }}</span>
                         @if ($trip['available'])
@@ -85,13 +90,15 @@
                             @if ($trip['minimum_rest'] !== null)<span class="ms-2">Min rest <span class="font-mono">{{ $trip['minimum_rest'] }}</span> (h:mm)</span>@endif
                         @endif
                     </summary>
-                    @if ($trip['available'])<x-crew-bids.trip-details :trip="$trip" />@endif
+                    @if ($trip['available'])
+                        <x-crew-bids.disclosure-content loading-label="Loading trip details…" />
+                    @endif
                 </details>
             @endforeach
             </div>
         </details>
     @endif
-    <details data-bid-expandable @if ($line->trips === []) x-ref="primaryDetails" @endif class="ms-auto min-w-0 open:ms-0">
+    <details data-bid-expandable wire:ignore.self @if ($line->trips === []) data-bid-primary @endif class="ms-auto min-w-0 open:ms-0">
         <summary class="min-h-7 cursor-pointer whitespace-nowrap rounded-md py-1.5 text-right font-medium underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-amber-500"><span class="inline-flex items-center gap-1 align-top"><x-heroicon-o-document-text class="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span>Details</span></span></summary>
         @foreach ($line->warnings as $warning)<p class="mt-2 text-sm font-medium text-amber-800 dark:text-amber-300">{{ $warning }}</p>@endforeach
         @if ($line->quickFlags !== [])
@@ -111,7 +118,12 @@
         @endif
         <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">Days off and work blocks use UTC occupancy, including trip layovers. Duty days are the separate source count.</p>
         @if ($line->payEstimate !== null)
-            <x-crew-bids.pay-breakdown :estimate="$line->payEstimate" :line-id="$line->id" />
+            <details wire:key="bid-pay-{{ $line->id }}-{{ $payBreakdownVersion }}" wire:ignore.self
+                x-data="bidDisclosure(() => $wire.loadPayDetails(@js($line->id)))" @toggle.self="if ($el.open) load()"
+                class="mt-3 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">
+                <summary class="cursor-pointer rounded py-1 font-semibold focus-visible:ring-2 focus-visible:ring-amber-500">{{ $line->payEstimate->title }} · {{ $line->payEstimate->label }}</summary>
+                <x-crew-bids.disclosure-content loading-label="Loading pay breakdown…" />
+            </details>
         @endif
     </details>
     @if ($line->matchDetails !== [] || $line->filterDetails !== [])

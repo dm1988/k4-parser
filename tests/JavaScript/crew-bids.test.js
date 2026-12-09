@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { copyBidText, createBidAction, createBidGoalPreferences, createBidLineCard, createBidPayMenu, createBidSaveStatus, createBidTripDetails, createCrewBidsHeader, shouldWarnBeforeLeaving } from '../../resources/js/crew-bids.js';
+import { copyBidText, createBidAction, createBidDisclosure, createBidGoalPreferences, createBidLineCard, createBidPayMenu, createBidPredictions, createBidSaveStatus, createBidTripDetails, createCrewBidsHeader, shouldWarnBeforeLeaving } from '../../resources/js/crew-bids.js';
 
 test('saved local state and review actions work through Livewire’s reserved dirty alias', async () => {
     const livewire = await readFile(new URL('../../vendor/livewire/livewire/dist/livewire.esm.js', import.meta.url), 'utf8');
@@ -361,32 +361,35 @@ test('ranking goals dim and strike through immediately for manual sorts and resu
 test('clicking a bid card background toggles its primary disclosure independently', () => {
     const state = createBidLineCard({ selectionText: () => '' });
     const other = createBidLineCard({ selectionText: () => '' });
-    state.$refs = { primaryDetails: { open: false } };
-    other.$refs = { primaryDetails: { open: false } };
+    const primaryDetails = { open: false };
+    const otherDetails = { open: false };
+    state.$el = { querySelector: () => primaryDetails };
+    other.$el = { querySelector: () => otherDetails };
     const event = { target: { closest: () => null } };
 
     state.toggleFromCard(event);
-    assert.equal(state.$refs.primaryDetails.open, true);
-    assert.equal(other.$refs.primaryDetails.open, false);
+    assert.equal(primaryDetails.open, true);
+    assert.equal(otherDetails.open, false);
     state.toggleFromCard(event);
-    assert.equal(state.$refs.primaryDetails.open, false);
+    assert.equal(primaryDetails.open, false);
 });
 
 test('card background clicks preserve nested controls, selected text, and prevented events', () => {
     let selection = '';
     const state = createBidLineCard({ selectionText: () => selection });
-    state.$refs = { primaryDetails: { open: false } };
+    const primaryDetails = { open: false };
+    state.$el = { querySelector: () => primaryDetails };
 
     for (const control of ['button', 'a', 'summary', 'details', 'input', 'select', 'textarea', '[role="button"]', '[contenteditable]']) {
         state.toggleFromCard({ target: { closest: (selector) => selector.split(', ').includes(control) ? {} : null } });
-        assert.equal(state.$refs.primaryDetails.open, false, `${control} must retain its own interaction`);
+        assert.equal(primaryDetails.open, false, `${control} must retain its own interaction`);
     }
     selection = '90:15';
     state.toggleFromCard({ target: { closest: () => null } });
-    assert.equal(state.$refs.primaryDetails.open, false);
+    assert.equal(primaryDetails.open, false);
     selection = '';
     state.toggleFromCard({ defaultPrevented: true, target: { closest: () => null } });
-    assert.equal(state.$refs.primaryDetails.open, false);
+    assert.equal(primaryDetails.open, false);
 });
 
 function dateInspector(length = 30) {
@@ -395,23 +398,24 @@ function dateInspector(length = 30) {
         return { dataset: { date, dateDetail: `${date} UTC · ${index === 1 ? 'Unknown' : index < 15 ? 'Trip / occupied' : 'Off'}` } };
     });
     const state = createBidLineCard();
+    const primaryDetails = { open: false };
     let focused = false;
+    state.$el = { querySelector: () => primaryDetails };
     state.$refs = {
         calendar: { querySelector: () => days[0], querySelectorAll: () => days, focus: () => { focused = true; } },
-        primaryDetails: { open: false },
     };
-    return { state, days, focused: () => focused };
+    return { state, days, primaryDetails, focused: () => focused };
 }
 
 test('selecting a day replaces the compact activity readout without expanding the card', () => {
-    const { state, days } = dateInspector();
+    const { state, days, primaryDetails } = dateInspector();
     const other = dateInspector().state;
     state.inspectDate({ target: { closest: () => days[1] } });
     assert.equal(state.inspected, '2026-11-02 UTC · Unknown');
     assert.equal(state.inspectedDate, '2026-11-02');
     state.inspectDate({ target: { closest: () => days[29] } });
     assert.equal(state.inspected, '2026-11-30 UTC · Off');
-    assert.equal(state.$refs.primaryDetails.open, false);
+    assert.equal(primaryDetails.open, false);
     assert.equal(other.inspected, '');
 });
 
@@ -452,14 +456,14 @@ for (const length of [28, 29, 30, 31]) {
 }
 
 test('clearing a date restores focus to the calendar and leaves disclosures unchanged', () => {
-    const { state, days, focused } = dateInspector();
+    const { state, days, focused, primaryDetails } = dateInspector();
     state.selectDate(days[0]);
-    state.$refs.primaryDetails.open = true;
+    primaryDetails.open = true;
     state.handleDateKey({ key: 'Escape', preventDefault() {} });
     assert.equal(state.inspected, '');
     assert.equal(state.inspectedDate, '');
     assert.equal(focused(), true);
-    assert.equal(state.$refs.primaryDetails.open, true);
+    assert.equal(primaryDetails.open, true);
 });
 
 test('date inspection leaves unrelated and modified keys alone and tolerates an empty calendar', () => {
@@ -612,22 +616,25 @@ test('the installed Livewire poll is cancelled behind overlays while deliberate 
     const livewire = await readFile(new URL('../../vendor/livewire/livewire/dist/livewire.esm.js', import.meta.url), 'utf8');
     const source = livewire.slice(livewire.indexOf('function triggerComponentRequest('), livewire.indexOf('function poll('));
     const state = createCrewBidsHeader();
+    const predictions = createBidPredictions();
     let intercept;
     let metadata;
     let cancelled = 0;
     let removed = false;
     state.$wire = {
         showList: true, $get: () => false, $dirty: () => false,
-        intercept: callback => { intercept = callback; return () => { removed = true; }; },
-        interceptMessage: () => () => {},
     };
-    state.$nextTick = () => {};
+    predictions.$wire = { intercept: callback => { intercept = callback; return () => { removed = true; }; } };
+    predictions.$el = new EventTarget();
+    predictions.$el.addEventListener('bid-predictions-poll', event => {
+        if (state.shouldPauseRefresh()) event.preventDefault();
+    });
     const poll = vm.runInNewContext(`${source}; triggerComponentRequest`, {
         setNextActionOrigin() {},
         setNextActionMetadata(value) { metadata = value; },
         evaluateActionExpression() { intercept({ action: { metadata, cancel: () => cancelled++ } }); },
     });
-    state.init();
+    predictions.init();
 
     poll({}, { expression: '' }, {});
 
@@ -640,8 +647,46 @@ test('the installed Livewire poll is cancelled behind overlays while deliberate 
     assert.equal(cancelled, 1);
     assert.equal(state.pending, 0);
     assert.equal(state.failed, false);
-    state.destroy();
+    predictions.destroy();
     assert.equal(removed, true);
+});
+
+test('a disclosure retries failed loads and reuses its successfully loaded HTML', async () => {
+    let requests = 0;
+    let complete;
+    const disclosure = createBidDisclosure(() => {
+        requests++;
+        if (requests === 1) return Promise.reject(new Error('offline'));
+        return new Promise(resolve => { complete = resolve; });
+    });
+    disclosure.$dispatch = () => {};
+
+    await disclosure.load();
+    assert.equal(disclosure.failed, true);
+    const opening = disclosure.load();
+    await disclosure.load();
+    complete('<p>Bid details</p>');
+    await opening;
+    await disclosure.load();
+
+    assert.equal(requests, 2);
+    assert.equal(disclosure.html, '<p>Bid details</p>');
+    assert.equal(disclosure.failed, false);
+});
+
+test('projection updates apply only to cards for the current package, seat and bid order', () => {
+    const state = createCrewBidsHeader();
+    const initial = { state: 'available', description: 'Projected available' };
+    const updated = { state: 'unavailable', description: 'Projected unavailable' };
+    state.$wire = { packageId: 1, seat: 'FO', selections: ['F1', 'F3'] };
+    state.bidProjections = { ...state.$wire, lines: { F1: updated } };
+
+    assert.deepEqual(state.lineProjection('F1', initial), updated);
+    assert.deepEqual(state.lineProjection('F3', initial), { state: 'none', description: '' });
+    state.$wire.selections = ['F3', 'F1'];
+    assert.deepEqual(state.lineProjection('F1', initial), initial);
+    state.$wire = { packageId: 2, seat: 'FO', selections: ['F1', 'F3'] };
+    assert.deepEqual(state.lineProjection('F1', initial), initial);
 });
 
 test('shared-bid refresh links open the destination credential form', async () => {

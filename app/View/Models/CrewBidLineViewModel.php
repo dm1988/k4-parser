@@ -45,12 +45,12 @@ final readonly class CrewBidLineViewModel
     /** @param array<string, mixed> $line
      * @param  list<CrewBidGoal>  $goals
      */
-    public static function fromLine(array $line, ?int $rank = null, bool $showBlocks = false, bool $payDetails = false, array $goals = [], ?int $submittedRank = null): self
+    public static function fromLine(array $line, ?int $rank = null, bool $showBlocks = false, array $goals = [], ?int $submittedRank = null): self
     {
         $reserve = $line['type'] === 'reserve';
         $trips = $line['trip_details'];
         $tripCount = count($trips);
-        $payEstimate = isset($line['pay_estimate']) ? CrewBidPayViewModel::fromEstimate($line['pay_estimate'], $payDetails) : null;
+        $payEstimate = isset($line['pay_estimate']) ? CrewBidPayViewModel::fromEstimate($line['pay_estimate'], details: false) : null;
         $matchDetails = $line['match_details'];
         $payPosition = array_search(CrewBidGoal::Pay, $goals, true);
         if ($payPosition !== false && $payEstimate !== null) {

@@ -32,7 +32,7 @@ class CrewBidLayoverFiltersTest extends TestCase
         ];
         $package->update(['payload' => $payload]);
 
-        Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class)
+        $page = Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class)
             ->call('add', 'F1')->call('add', 'F3')
             ->set('extendedLayoversOnly', true)
             ->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F1', 'F2', 'F3'])
@@ -40,12 +40,16 @@ class CrewBidLayoverFiltersTest extends TestCase
             ->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F1', 'F2'])
             ->set('avoidShortLayovers', true)
             ->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F2'] && $lines[0]['trip_details'][0]['legs'][0]['layover_matches_filter'])
-            ->assertViewHas('layoverCities', ['ANC', 'NRT'])->assertSee('Matches layover filter')
+            ->assertViewHas('layoverCities', ['ANC', 'NRT'])->assertDontSee('Matches layover filter')
             ->assertSet('selections', ['F1', 'F3'])
-            ->assertViewHas('selected', fn (array $lines): bool => array_column($lines, 'id') === ['F1', 'F3'])
-            ->call('clearLayoverFilters')
+            ->assertViewHas('selected', fn (array $lines): bool => array_column($lines, 'id') === ['F1', 'F3']);
+
+        $page->call('loadTripDetails', 'F2', 'F2')
+            ->assertReturned(fn (string $html): bool => str_contains($html, 'Matches layover filter'));
+        $page->call('clearLayoverFilters')
             ->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F1', 'F2', 'F3', 'F4', 'F5'])
-            ->assertDontSee('Matches layover filter')
+            ->call('loadTripDetails', 'F2', 'F2')
+            ->assertReturned(fn (string $html): bool => ! str_contains($html, 'Matches layover filter'))
             ->set('layoverCity', 'ANC')
             ->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F1', 'F3'])
             ->set('extendedLayoversOnly', true)->set('avoidShortLayovers', true)->call('resetFilters')

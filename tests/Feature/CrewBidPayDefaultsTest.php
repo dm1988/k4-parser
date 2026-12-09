@@ -90,9 +90,10 @@ class CrewBidPayDefaultsTest extends TestCase
 
         Livewire::actingAs($user)->test(CrewBids::class)
             ->assertViewHas('lineCards', fn (array $cards): bool => ! $cards[0]->payEstimate->loaded && $cards[0]->payEstimate->components === [])
-            ->call('loadPayDetails', 'F1')->assertSet('payDetails', ['F1'])
-            ->assertViewHas('lineCards', fn (array $cards): bool => $cards[0]->payEstimate->loaded && $cards[0]->payEstimate->components !== [])
-            ->call('loadPayDetails', 'F1')->assertSet('payDetails', ['F1']);
+            ->assertDontSee('Rates, sources and assumptions')
+            ->call('loadPayDetails', 'F1')
+            ->assertReturned(fn (string $html): bool => str_contains($html, 'Edit pay inputs for F1') && str_contains($html, 'Rates, sources and assumptions'))
+            ->assertDontSee('Rates, sources and assumptions');
     }
 
     public function test_advanced_exceptions_remain_explicit_and_do_not_change_the_normal_default(): void

@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Testing\TestResponse;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -341,8 +343,8 @@ class CrewBidsTest extends TestCase
         @$document->loadHTML('<?xml encoding="UTF-8">'.$page->html());
         $xpath = new \DOMXPath($document);
         $card = '//article[@x-data="bidLineCard"]';
-        $this->assertSame(1, $xpath->query($card.'//details[@x-ref="primaryDetails"]')->length);
-        $this->assertSame($primaryLabel, $xpath->evaluate('normalize-space(('.$card.'//details[@x-ref="primaryDetails"]/summary)[1])'));
+        $this->assertSame(1, $xpath->query($card.'//details[@data-bid-primary]')->length);
+        $this->assertSame($primaryLabel, $xpath->evaluate('normalize-space(('.$card.'//details[@data-bid-primary]/summary)[1])'));
         $this->assertSame(30, $xpath->query($card.'//button[@x-ref="calendar"]/span[@data-date]')->length);
         $this->assertSame('2026-11-02 UTC · Unknown', $xpath->evaluate('string(('.$card.'//span[@data-date="2026-11-02"]/@data-date-detail)[1])'));
         $this->assertSame(0, $xpath->query($card.'//details[@x-ref="dateDetails"]')->length);
@@ -750,7 +752,10 @@ class CrewBidsTest extends TestCase
             ->assertViewHas('lines', fn (array $lines): bool => $lines[0]['carry_days'] === 3 && count($lines[0]['month']) === 30 && count($lines[0]['trip_details']) === 1 && $lines[0]['trip_details'][0]['minimum_rest'] === '17:30')
             ->assertSeeHtml('aria-label="3 calculated occupied days after month-end for F1"')
             ->assertSee('+3')->assertSee('Trip 749')->assertDontSee('Trip 999')
-            ->assertSee('MIA–LUX–ANC–MIA')->assertSee('LUX, ANC')->assertSee('Minimum source rest')
+            ->assertDontSee('Leg timeline · UTC')->assertDontSee('Pairing Metadata');
+
+        $details = $this->openTripDetails($page);
+        $details->assertSee('MIA–LUX–ANC–MIA')->assertSee('LUX, ANC')->assertSee('Minimum source rest')
             ->assertSeeHtml('aria-label="Leg timeline for trip 749, UTC"')
             ->assertSee('Leg timeline · UTC')->assertSee('Segment widths are illustrative.')
             ->assertSeeHtml('role="tablist"')->assertSee('Timeline / Legs')->assertSee('Layovers &amp; Rest', false)->assertSee('Pairing Metadata')
@@ -758,7 +763,8 @@ class CrewBidsTest extends TestCase
             ->assertSee('50h 0m')->assertSee('17h 30m')->assertSee('arrival to next departure')
             ->assertSee('8:00')->assertSee('100:00')->assertSee('Deadhead')->assertDontSee('Hotel details');
 
-        $this->assertSame(1, substr_count($page->html(), 'K4 749'));
+        $details->assertSee('K4 749');
+        $page->assertDontSee('Leg timeline · UTC');
         $page->assertSeeHtml('aria-label="All linked trips start and end at MIA."')
             ->assertSeeHtml('aria-label="Includes deadhead legs in the available trip details."')
             ->assertSeeHtml('aria-label="Trip flag explanations for F1"');
@@ -768,6 +774,7 @@ class CrewBidsTest extends TestCase
         $header = (new \DOMXPath($document))->query('//article[.//h3[contains(., "F1")]]/div[1]')->item(0);
         $this->assertStringContainsString('1 CA 2 FO', $header->textContent);
         $this->assertStringContainsString('DH', $header->textContent);
+        $page->call('loadTripDetails', 'F1', '999')->assertStatus(404);
     }
 
     /** @param array<int, array{0: string, 1: string, 2: bool, 3?: bool}|null> $tripSpecifications
@@ -843,15 +850,16 @@ class CrewBidsTest extends TestCase
         ];
         $package->update(['payload' => $payload]);
 
-        Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class)
+        $page = Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class)
             ->assertViewHas('lines', function (array $lines): bool {
                 $trip = $lines[0]['trip_details'][0];
 
                 return $trip['legs'][0]['block'] === '1:30' && $trip['legs'][1]['block'] === '11:50'
                     && $trip['legs'][0]['block_basis'] === 'calculated' && $trip['minimum_rest'] === null
                     && $trip['layovers'] === [['airport' => 'CVG', 'duration' => '28h 15m']];
-            })
-            ->assertSee('11:50')->assertSee('28h 15m')->assertSee('2027-01-01 01:00')
+            });
+
+        $this->openTripDetails($page)->assertSee('11:50')->assertSee('28h 15m')->assertSee('2027-01-01 01:00')
             ->assertSee('Arrives 2027-01-01')
             ->assertSee('calculated from scheduled UTC times')->assertSee('Source rest is shown separately.')
             ->assertDontSee('Block (h:mm): Not present');
@@ -875,9 +883,10 @@ class CrewBidsTest extends TestCase
         ];
         $package->update(['payload' => $payload]);
 
-        Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class)
-            ->assertViewHas('lines', fn (array $lines): bool => $lines[0]['trip_details'][0]['layovers'] === [] && $lines[0]['trip_details'][0]['legs'][0]['connection_status'] === $status && $lines[0]['trip_details'][0]['legs'][0]['layover_highlight'] === null)
-            ->assertSee($message)->assertSee('Connection uncertain')
+        $page = Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class)
+            ->assertViewHas('lines', fn (array $lines): bool => $lines[0]['trip_details'][0]['layovers'] === [] && $lines[0]['trip_details'][0]['legs'][0]['connection_status'] === $status && $lines[0]['trip_details'][0]['legs'][0]['layover_highlight'] === null);
+
+        $this->openTripDetails($page)->assertSee($message)->assertSee('Connection uncertain')
             ->assertDontSee('Short layover · under 10h')->assertDontSee('Extended layover · 24h+');
     }
 
@@ -906,7 +915,7 @@ class CrewBidsTest extends TestCase
         ];
         $package->update(['payload' => $payload]);
 
-        Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class)
+        $page = Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class)
             ->assertViewHas('lines', function (array $lines): bool {
                 $legs = $lines[0]['trip_details'][0]['legs'];
 
@@ -914,7 +923,9 @@ class CrewBidsTest extends TestCase
                     && $legs[0]['layover_label'] === '0h 0m' && $legs[2]['block'] === '3:50'
                     && array_column($legs, 'timeline_type') === ['deadhead', 'ground', 'flying']
                     && $legs[2]['block_basis'] === 'source' && $legs[2]['connection_status'] === null;
-            })
+            });
+
+        $this->openTripDetails($page)
             ->assertDontSee('Not recorded for this transport leg')->assertSee('3h 0m')->assertSee('0h 0m')->assertSee('3:50')
             ->assertSee('Ground transfer')->assertSee('Deadhead');
     }
@@ -943,13 +954,13 @@ class CrewBidsTest extends TestCase
                 return count($groups[$expectedGroup]) === 1 && $groups[$expectedGroup][0]['duration'] === $duration
                     && $groups[$expectedGroup][0]['source_rest'] === '1:00'
                     && $groups[$expectedGroup === 'short' ? 'longer' : 'short'] === [];
-            })
-            ->assertSee($duration)->assertSee('1 CA, 2 FO')->assertSee('UTC interval');
+            });
 
+        $details = $this->openTripDetails($page)->assertSee($duration)->assertSee('1 CA, 2 FO')->assertSee('UTC interval');
         if ($expectedGroup === 'short') {
-            $page->assertSee('Short connection · under 3h');
+            $details->assertSee('Short connection · under 3h');
         } else {
-            $page->assertDontSee('Short connection · under 3h');
+            $details->assertDontSee('Short connection · under 3h');
         }
     }
 
@@ -987,12 +998,13 @@ class CrewBidsTest extends TestCase
                     && $trip['legs'][1]['layover_highlight'] === null && $trip['minimum_rest'] === '8:00';
             });
 
+        $details = $this->openTripDetails($page);
         if ($highlight === 'short') {
-            $page->assertSee('Short layover · under 10h')->assertDontSee('Extended layover · 24h+');
+            $details->assertSee('Short layover · under 10h')->assertDontSee('Extended layover · 24h+');
         } elseif ($highlight === 'extended') {
-            $page->assertSee('Extended layover · 24h+')->assertDontSee('Short layover · under 10h');
+            $details->assertSee('Extended layover · 24h+')->assertDontSee('Short layover · under 10h');
         } else {
-            $page->assertDontSee('Short layover · under 10h')->assertDontSee('Extended layover · 24h+');
+            $details->assertDontSee('Short layover · under 10h')->assertDontSee('Extended layover · 24h+');
         }
     }
 
@@ -1114,7 +1126,8 @@ class CrewBidsTest extends TestCase
         $page = Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class)
             ->set('goals', ['credit', 'days_off', 'blocks'])
             ->call('add', 'F1')->set('showList', true)
-            ->assertSee('Dates incomplete; conflicts unknown')->assertSee('1h 0m')->assertSee('Release · UTC')
+            ->assertSee('Dates incomplete; conflicts unknown')->assertDontSee('Release · UTC');
+        $this->openTripDetails($page)->assertSee('1h 0m')->assertSee('Release · UTC')
             ->assertDontSee('Not available')->assertDontSee('Not recorded')->assertDontSee('Not present')
             ->assertDontSee('Min rest')->assertDontSee('Hotel details')->assertDontSee('Block · h:mm')
             ->assertDontSee('Report · UTC')->assertDontSee('Duty days (source)')->assertDontSee('Crew complement');
@@ -1132,7 +1145,8 @@ class CrewBidsTest extends TestCase
         $package->update(['payload' => $payload]);
 
         $page->call('$refresh')->assertViewHas('lines', fn (array $lines): bool => $lines[0]['credit_label'] === '0:00' && $lines[0]['block_label'] === '0:00' && $lines[0]['days_off'] === 0)
-            ->assertSee('Block · h:mm')->assertSee('Min rest')->assertSee('0:00')->assertSee('Duty days (source)')->assertSee('Report · UTC');
+            ->assertSee('Min rest')->assertSee('0:00');
+        $this->openTripDetails($page)->assertSee('Block · h:mm')->assertSee('Duty days (source)')->assertSee('Report · UTC');
     }
 
     public function test_missing_trip_details_preserve_trip_identifiers_and_carry_count_without_placeholders(): void
@@ -1159,5 +1173,15 @@ class CrewBidsTest extends TestCase
         $package->update(['payload' => $payload]);
         Livewire::test(CrewBids::class)->assertViewHas('lines', fn (array $lines): bool => $lines[0]['carry_days'] === null)
             ->assertDontSee('Calculated occupied days after month-end');
+    }
+
+    /** @param Testable<CrewBids> $page */
+    private function openTripDetails(Testable $page): TestResponse
+    {
+        $page->call('loadTripDetails', 'F1', '749')->assertHasNoErrors();
+
+        $this->assertArrayNotHasKey('html', $page->effects);
+
+        return TestResponse::fromBaseResponse(response($page->effects['returns'][0]));
     }
 }

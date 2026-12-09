@@ -26,6 +26,7 @@ use App\Services\CrewBids\QueuedSubmittedBidRefresh;
 use App\Services\CrewBids\ResolveSubmittedBidOrder;
 use App\Services\CrewBids\StoreSubmittedBidSnapshot;
 use App\View\Models\CrewBidPayEditorViewModel;
+use App\View\Models\CrewBidPayViewModel;
 use App\View\Models\CrewBidsPageDataFactory;
 use App\View\Models\SubmittedBidComparisonViewModel;
 use Carbon\CarbonImmutable;
@@ -35,6 +36,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Renderless;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
@@ -135,9 +137,8 @@ class CrewBids extends Component
     #[Locked]
     public int $payRevision = 0;
 
-    /** @var list<string> */
     #[Locked]
-    public array $payDetails = [];
+    public int $payBreakdownVersion = 0;
 
     /** @var array<string, mixed> */
     public array $paySettings = [];
@@ -516,13 +517,35 @@ class CrewBids extends Component
         $this->resetErrorBag();
     }
 
-    public function loadPayDetails(string $lineId): void
+    #[Renderless]
+    public function loadTripDetails(string $lineId, string $tripId, BidLineMatcher $matcher): string
     {
-        $this->assertPackageAvailable($this->package());
-        $this->eligibleLine($lineId);
-        if (! in_array($lineId, $this->payDetails, true)) {
-            $this->payDetails[] = $lineId;
-        }
+        $package = $this->package();
+        $this->assertPackageAvailable($package);
+        $line = $this->eligibleLine($lineId, $package);
+        $trip = $package->payload['trips'][$tripId] ?? null;
+        $linkedTrips = array_map('strval', array_column($line['pairings'], 'id'));
+        abort_unless($trip !== null && in_array($tripId, $linkedTrips, true) && $matcher->tripIsAvailable($trip), 404);
+        $filters = array_filter(['city' => $this->layoverCity, 'extended' => $this->extendedLayoversOnly, 'avoid_short' => $this->avoidShortLayovers]);
+        $presented = $matcher->presentTrip($trip, $filters);
+
+        return view('components.crew-bids.trip-details', ['trip' => $presented])->render();
+    }
+
+    #[Renderless]
+    public function loadPayDetails(string $lineId, BrowseBidLines $browse): string
+    {
+        $package = $this->package();
+        $this->assertPackageAvailable($package);
+        $line = $this->eligibleLine($lineId, $package);
+        $user = $this->user();
+        $profile = CrewBidPayProfile::query()->where('user_id', $user->id)->first() ?? new CrewBidPayProfile;
+        $estimate = $browse->estimate($package, $line, $this->seat, $profile->context($package->id, $this->seat, $user));
+
+        return view('components.crew-bids.pay-breakdown', [
+            'estimate' => CrewBidPayViewModel::fromEstimate($estimate),
+            'lineId' => $lineId,
+        ])->render();
     }
 
     public function addPayRow(): void
@@ -545,6 +568,7 @@ class CrewBids extends Component
         $this->resetErrorBag();
         try {
             $save->handle($this->user(), $this->package(), $this->seat, $this->payRevision, $this->paySettings, $this->payContext, $this->payLineId, $this->payInput);
+            $this->payBreakdownVersion++;
             $this->closePayEditor();
             $this->notice = 'Private pay inputs saved. Estimates recalculated from the saved scenario.';
         } catch (ValidationException $exception) {
@@ -558,6 +582,7 @@ class CrewBids extends Component
     public function forgetPayInputs(SaveCrewBidPayProfile $save): void
     {
         $save->forget($this->user(), $this->payRevision);
+        $this->payBreakdownVersion++;
         $this->closePayEditor();
         $this->notice = 'Private pay comparison inputs removed. Profile pay settings retained.';
     }
@@ -662,7 +687,7 @@ class CrewBids extends Component
     private function loadPackage(BidPackage $package, string $seat): void
     {
         $this->closePayEditor();
-        $this->payDetails = [];
+        $this->payBreakdownVersion++;
         $workspace = BidWorkspace::query()->where('user_id', Auth::id())->where('bid_package_id', $package->id)->where('seat', $seat)->first();
         $preferences = $workspace->preferences ?? [];
         $this->packageId = $package->id;
@@ -718,9 +743,9 @@ class CrewBids extends Component
     }
 
     /** @return array<string, mixed> */
-    private function eligibleLine(string $id): array
+    private function eligibleLine(string $id, ?BidPackage $package = null): array
     {
-        $line = $this->package()->payload['lines'][$id] ?? null;
+        $line = ($package ?? $this->package())->payload['lines'][$id] ?? null;
         abort_unless($line !== null && $line[$this->seat === 'CA' ? 'captains' : 'first_officers'] > 0, 404);
 
         return $line;
@@ -780,12 +805,16 @@ class CrewBids extends Component
             criteria: $this->browseCriteria(),
             draftId: $this->draftId,
             pendingPackageId: $this->pendingPackageId,
-            payDetails: $this->payDetails,
+        );
+        $prediction = $data->package === null ? null : $predictions->forUser(
+            $data->package, CrewBidSnapshot::forPackage($data->package, $this->seat), $this->seat, $this->user(), $this->selections,
         );
 
         return view('livewire.crew-bids', $data->toViewData() + [
             'awardReports' => $awardReports,
-            'prediction' => $predictions->forUser($data->package, $data->package === null ? null : CrewBidSnapshot::forPackage($data->package, $this->seat), $this->seat, $this->user(), $this->selections),
+            'prediction' => $prediction,
+            'cardProjections' => $predictions->cardProjections($prediction['lines'] ?? []),
+            'timelineVersion' => md5(serialize([$this->layoverCity, $this->extendedLayoversOnly, $this->avoidShortLayovers])),
             'comparison' => $this->showComparison && $data->package !== null ? SubmittedBidComparisonViewModel::make($this->user(), $data->package, $this->seat, $this->selections, $data->submittedOrder, app(StoreSubmittedBidSnapshot::class)) : null,
             'personalRefresh' => $this->showComparison && $data->package !== null ? app(QueuedSubmittedBidRefresh::class)->current($this->user(), $data->package, $this->seat) : null,
             'payEditor' => CrewBidPayEditorViewModel::fromInput($this->showPayEditor, $this->payLineId, $this->payInput, $data->package?->period, $this->seat, $this->user()->crew_pay_settings ?? []),

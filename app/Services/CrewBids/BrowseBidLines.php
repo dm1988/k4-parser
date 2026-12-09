@@ -4,6 +4,7 @@ namespace App\Services\CrewBids;
 
 use App\DTOs\CrewBidBrowseCriteria;
 use App\DTOs\CrewBidBrowseResult;
+use App\DTOs\CrewBidPayEstimate;
 use App\Enums\CrewBidSort;
 use App\Models\BidPackage;
 
@@ -15,16 +16,16 @@ class BrowseBidLines
     public function browse(?BidPackage $package, CrewBidBrowseCriteria $criteria, array $payContext = []): CrewBidBrowseResult
     {
         $payload = $package === null ? [] : $package->payload;
-        $paySource = $package === null ? null : $package->pay_source;
-        $payPayload = ($paySource['package_fingerprint'] ?? null) === $package?->fingerprint
-            ? ($paySource['payload'] ?? $payload) : $payload;
+        $payPayload = $package === null ? [] : $this->payPayload($package, $payload);
         $allLines = $this->eligibleLines($package, $criteria, $payload);
-        foreach ($allLines as &$line) {
-            $line['pay_estimate'] = $this->pay->calculate($payPayload['lines'][$line['id']] ?? $line, $payPayload['trips'] ?? [], $package->period, $package->fleet, $criteria->seat, $payContext);
-            $line['pay'] = $line['pay_estimate']->cents;
-            $line['pay_compact'] = true;
+        if ($package !== null) {
+            foreach ($allLines as &$line) {
+                $line['pay_estimate'] = $this->estimate($package, $line, $criteria->seat, $payContext, $payPayload);
+                $line['pay'] = $line['pay_estimate']->cents;
+                $line['pay_compact'] = true;
+            }
+            unset($line);
         }
-        unset($line);
         $lines = array_values(array_filter($allLines, fn (array $line): bool => $this->matches($line, $criteria)));
         $sort = $criteria->sort === CrewBidSort::Submitted && ! $criteria->submittedOrder?->available()
             ? CrewBidSort::BestMatch : $criteria->sort;
@@ -53,6 +54,29 @@ class BrowseBidLines
             layoverCities: $layoverCities,
             total: count(array_filter($allLines, fn (array $line): bool => $line['type'] === $criteria->tab)),
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $line
+     * @param  array<string, mixed>  $payContext
+     * @param  array<string, mixed>|null  $payPayload
+     */
+    public function estimate(BidPackage $package, array $line, string $seat, array $payContext, ?array $payPayload = null): CrewBidPayEstimate
+    {
+        $payPayload ??= $this->payPayload($package, $package->payload);
+
+        return $this->pay->calculate($payPayload['lines'][$line['id']] ?? $line, $payPayload['trips'] ?? [], $package->period, $package->fleet, $seat, $payContext);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function payPayload(BidPackage $package, array $payload): array
+    {
+        $source = $package->pay_source;
+
+        return ($source['package_fingerprint'] ?? null) === $package->fingerprint ? ($source['payload'] ?? $payload) : $payload;
     }
 
     /** @param array<string, mixed> $payload

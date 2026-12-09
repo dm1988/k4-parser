@@ -22,8 +22,7 @@ class CrewBidsPageDataFactory
         private ResolveSubmittedBidOrder $submittedOrder,
     ) {}
 
-    /** @param list<string> $payDetails */
-    public function make(?BidPackage $package, User $user, CrewBidBrowseCriteria $criteria, ?int $draftId = null, ?int $pendingPackageId = null, array $payDetails = []): CrewBidsPageData
+    public function make(?BidPackage $package, User $user, CrewBidBrowseCriteria $criteria, ?int $draftId = null, ?int $pendingPackageId = null): CrewBidsPageData
     {
         $submittedOrder = $criteria->submittedOrder ?? $this->submittedOrder->resolve($user, $package, $criteria->seat);
         $criteria = $criteria->withSubmittedOrder($submittedOrder);
@@ -51,7 +50,6 @@ class CrewBidsPageDataFactory
                 line: $line,
                 rank: isset($ranks[$line['id']]) ? $ranks[$line['id']] + 1 : null,
                 showBlocks: $showBlocks,
-                payDetails: in_array($line['id'], $payDetails, true),
                 goals: $goals,
                 submittedRank: $criteria->sort === CrewBidSort::Submitted && $submittedOrder->available() ? ($submittedOrder->ranks[$line['id']] ?? null) : null,
             ), $browse->lines),

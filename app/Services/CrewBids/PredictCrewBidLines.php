@@ -11,12 +11,25 @@ use App\Models\User;
  * @phpstan-type Bidder array{id: string, name: string, seniority: int, rank: int}
  * @phpstan-type LinePrediction array{status: string, label: string, capacity: ?int, remaining: ?int, bidders: list<Bidder>, occupants: list<Bidder>}
  * @phpstan-type Prediction array{available: bool, reason: string, stale: bool, checked_at: ?string, bidder: ?string, likely: ?string, basis: string, employees: array<string, array{name: string, seniority: int}>, lines: array<string, LinePrediction>}
+ * @phpstan-type WorkspacePrediction array{available: bool, reason: string, stale: bool, checked_at: ?string, bidder: ?string, likely: ?string, basis: string, employees: array<string, array{name: string, seniority: int}>, lines: array<string, LinePrediction>, seniority_date: ?string, employee_name: ?string, employee_seniority: ?int}
  */
 class PredictCrewBidLines
 {
     /**
+     * @param  array<string, LinePrediction>  $lines
+     * @return array<string, array{state: string, description: string}>
+     */
+    public function cardProjections(array $lines): array
+    {
+        return array_map(static fn (array $line): array => [
+            'state' => $line['status'] === 'available' && $line['remaining'] === 1 && $line['capacity'] > 1 ? 'limited' : $line['status'],
+            'description' => $line['label'].($line['remaining'] === null ? '' : ' · '.$line['remaining'].'/'.$line['capacity'].' positions remain after senior projections'),
+        ], $lines);
+    }
+
+    /**
      * @param  list<string>  $selections
-     * @return array{available: bool, reason: string, stale: bool, checked_at: ?string, bidder: ?string, likely: ?string, basis: string, employees: array<string, array{name: string, seniority: int}>, lines: array<string, LinePrediction>, seniority_date: ?string, employee_name: ?string, employee_seniority: ?int}
+     * @return WorkspacePrediction
      */
     public function forUser(?BidPackage $package, ?CrewBidSnapshot $snapshot, string $seat, User $user, array $selections): array
     {

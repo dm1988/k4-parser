@@ -55,12 +55,7 @@ class BidLineMatcher
                 continue;
             }
             $trip = $trips[$id] ?? null;
-            $startDate = $trip['start_date'] ?? null;
-            $endDate = $trip['end_date'] ?? null;
-            if (! is_string($startDate) || ! is_string($endDate)
-                || ! CarbonImmutable::hasFormat($startDate, 'Y-m-d')
-                || ! CarbonImmutable::hasFormat($endDate, 'Y-m-d')
-                || $endDate < $startDate) {
+            if ($trip === null || ! $this->tripIsAvailable($trip)) {
                 $missingTrips = true;
                 $linkedTrips[$id] = ['id' => $id, 'available' => false];
 
@@ -162,12 +157,24 @@ class BidLineMatcher
         return $flags;
     }
 
+    /** @param array<string, mixed> $trip */
+    public function tripIsAvailable(array $trip): bool
+    {
+        $startDate = $trip['start_date'] ?? null;
+        $endDate = $trip['end_date'] ?? null;
+
+        return is_string($startDate) && is_string($endDate)
+            && CarbonImmutable::hasFormat($startDate, 'Y-m-d')
+            && CarbonImmutable::hasFormat($endDate, 'Y-m-d')
+            && $endDate >= $startDate;
+    }
+
     /**
      * @param  array<string, mixed>  $trip
      * @param  array{city?: string, extended?: bool, avoid_short?: bool}  $layoverFilters
      * @return array<string, mixed>
      */
-    private function presentTrip(array $trip, array $layoverFilters = []): array
+    public function presentTrip(array $trip, array $layoverFilters = []): array
     {
         $route = [];
         $layovers = [];
