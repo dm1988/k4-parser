@@ -424,6 +424,14 @@ I'd make page segmentation mode configurable per extraction call.
 
 # Completed Tasks
 
+## [x] Completed: Review page responsiveness with Laravel Debugbar
+
+Outcome (2026-12-08). Reviewed 185 local server request captures. Crew Bids had a median page load of 20.45 s across six captures. Its six Livewire refreshes had a median of 13.38 s. Isolating prediction polling and deferring collapsed trip and pay details are the first opportunities. Pay Audit had a median page load of 6.57 s across 18 successful captures and a median of 3.98 s across 59 Livewire updates. Opening a review rebuilds the report and preparation data. Isolating review forms and sharing evidence reads across the selected range and contract months would reduce repeated work.
+
+Validation. Elevated Sail read the stored Debugbar profiles. Schedule, new logbook entry, and Flight Time had medians of 5.86 s, 6.29 s, and 5.51 s. Four earlier Pay Audit and Flight Time responses failed because the local SQLite database lacked `logbook_entries.duplicate_of_entry_id`. Sail confirmed the migration has run, and later requests to both pages succeeded. Timings include local boot and Debugbar overhead. Browser paint, interaction timing, and viewport layout were outside this review.
+
+Commit message `docs: record Debugbar responsiveness findings`
+
 ## [x] Completed: Align Reports page margins and tab order
 
 Outcome (2026-12-08). Pay Audit now uses the same centered width and responsive padding as Flight Time and Delay History. The shared tabs appear in this order when available: Flight Time, Pay Audit, Delay History.
