@@ -35,6 +35,44 @@
         <p role="status" class="rounded-lg border border-[#1B365D]/15 bg-white p-3 text-sm text-[#0B0E14] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{{ session('status') }}</p>
     @endif
 
+    @if ($duplicates !== [])
+        <section id="possible-duplicates" aria-labelledby="logbook-duplicates-heading" class="flex flex-col gap-3 rounded-xl border border-[#C5A059]/60 bg-white p-4 dark:border-amber-800/60 dark:bg-slate-900" data-logbook-duplicates="{{ count($duplicates) }}">
+            <div>
+                <h2 id="logbook-duplicates-heading" class="text-sm font-semibold text-[#1B365D] dark:text-slate-100">Possible duplicates · {{ count($duplicates) }}</h2>
+                <p class="mt-1 text-sm text-[#4A5568] dark:text-slate-300">These entries look like the same flight, so the totals below may count it twice. If they are one flight, keep the entry with the right actual times (open it to amend them first). The other stays in your logbook with its history but stops counting.</p>
+            </div>
+            <x-input-error :messages="$errors->get('duplicates')" />
+            @foreach ($duplicates as $pair)
+                <article wire:key="duplicate-{{ $pair['key'] }}" data-duplicate-pair="{{ $pair['key'] }}" class="flex flex-col gap-2 rounded-lg border border-[#1B365D]/15 p-3 dark:border-slate-700">
+                    <div class="grid gap-2 sm:grid-cols-2">
+                        @foreach (['first' => 'Entry A', 'second' => 'Entry B'] as $side => $label)
+                            <div class="min-w-0">
+                                <p class="text-xs font-semibold uppercase tracking-wide text-[#4A5568] dark:text-slate-400">{{ $label }}</p>
+                                <a href="{{ $pair[$side]['href'] }}" wire:navigate class="block truncate font-mono text-sm font-semibold text-[#1B365D] underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-100">{{ $pair[$side]['title'] }} · {{ $pair[$side]['date'] }}</a>
+                                <p class="text-xs text-[#4A5568] dark:text-slate-400">{{ $pair[$side]['provenance'] }}</p>
+                                @if ($pair[$side]['schedule'])
+                                    <p class="text-xs text-[#4A5568] dark:text-slate-400">{{ $pair[$side]['schedule'] }}</p>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                    <p class="text-xs text-[#4A5568] dark:text-slate-400">Why they may be the same flight: {{ $pair['evidence'] }}</p>
+                    <x-logbook.match-fields :fields="$pair['fields']" first-label="Entry A" second-label="Entry B" />
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" wire:click="markDuplicate(@js($pair['second']['publicId']), @js($pair['first']['publicId']), {{ $pair['second']['revisionId'] }}, {{ $pair['first']['revisionId'] }})" wire:loading.attr="disabled" data-keep-entry="{{ $pair['first']['publicId'] }}"
+                            wire:confirm="Keep entry A and mark entry B as its duplicate? Entry B is not deleted; it stops counting until you restore it.{{ $pair['second']['schedule'] && ! $pair['first']['schedule'] ? ' Its schedule link moves to entry A.' : '' }}"
+                            class="inline-flex min-h-9 items-center rounded-lg border border-[#1B365D]/25 bg-white px-3 text-xs font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:opacity-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">Same flight · keep A</button>
+                        <button type="button" wire:click="markDuplicate(@js($pair['first']['publicId']), @js($pair['second']['publicId']), {{ $pair['first']['revisionId'] }}, {{ $pair['second']['revisionId'] }})" wire:loading.attr="disabled" data-keep-entry="{{ $pair['second']['publicId'] }}"
+                            wire:confirm="Keep entry B and mark entry A as its duplicate? Entry A is not deleted; it stops counting until you restore it.{{ $pair['first']['schedule'] && ! $pair['second']['schedule'] ? ' Its schedule link moves to entry B.' : '' }}"
+                            class="inline-flex min-h-9 items-center rounded-lg border border-[#1B365D]/25 bg-white px-3 text-xs font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:opacity-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">Same flight · keep B</button>
+                        <button type="button" wire:click="markSeparate(@js($pair['first']['publicId']), @js($pair['second']['publicId']), {{ $pair['first']['revisionId'] }}, {{ $pair['second']['revisionId'] }})" wire:loading.attr="disabled" data-mark-separate
+                            class="inline-flex min-h-9 items-center rounded-lg px-3 text-xs font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:opacity-50 dark:text-slate-100">Separate flights</button>
+                    </div>
+                </article>
+            @endforeach
+        </section>
+    @endif
+
     @if ($totals !== [])
         <section aria-labelledby="logbook-totals-heading">
             <h2 id="logbook-totals-heading" class="sr-only">Totals</h2>
@@ -89,8 +127,9 @@
                     <span class="flex items-center gap-2 sm:justify-end">
                         <span class="font-mono text-sm text-[#0B0E14] dark:text-slate-200">{{ $clock($revision?->total_seconds) ?: '—' }}</span>
                         <span @class(['rounded-full px-2 py-0.5 text-xs',
-                            'bg-[#1B365D]/10 text-[#1B365D] dark:bg-blue-900/40 dark:text-blue-200' => $entry->isConfirmed() && ! $entry->hasDraft(),
-                            'bg-amber-50 text-amber-900 ring-1 ring-inset ring-[#C5A059]/60 dark:bg-amber-950/40 dark:text-amber-200' => ! $entry->isConfirmed() || $entry->hasDraft()])>{{ $entry->statusLabel() }}</span>
+                            'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' => $entry->isMarkedDuplicate(),
+                            'bg-[#1B365D]/10 text-[#1B365D] dark:bg-blue-900/40 dark:text-blue-200' => ! $entry->isMarkedDuplicate() && $entry->isConfirmed() && ! $entry->hasDraft(),
+                            'bg-amber-50 text-amber-900 ring-1 ring-inset ring-[#C5A059]/60 dark:bg-amber-950/40 dark:text-amber-200' => ! $entry->isMarkedDuplicate() && (! $entry->isConfirmed() || $entry->hasDraft())])>{{ $entry->statusLabel() }}</span>
                     </span>
                 </a>
             </li>

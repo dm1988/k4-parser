@@ -68,6 +68,7 @@
     </form>
 
     @if ($report)
+        <x-logbook.duplicates-notice :count="$duplicateCount" />
         <x-pay-audit.report :report="$report" :pilot-name="$pilotName" :live="true" :review-entry="$reviewEntry" :review-leg="$reviewLeg" :review-date="$reviewDate" :review-type="$reviewType" />
     @endif
 

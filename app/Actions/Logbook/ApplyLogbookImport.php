@@ -6,10 +6,12 @@ use App\Enums\LogbookEntryKind;
 use App\Enums\LogbookEntrySource;
 use App\Enums\LogbookImportOutcome;
 use App\Enums\LogbookImportStatus;
+use App\Models\LogbookEntry;
 use App\Models\LogbookEntryRevision;
 use App\Models\LogbookImport;
 use App\Models\LogbookImportRow;
 use App\Models\LogbookSourceRecord;
+use App\Models\PilotFlightLeg;
 use App\Models\User;
 use App\Services\Logbook\LogbookTotals;
 use Carbon\CarbonImmutable;
@@ -20,7 +22,10 @@ use Illuminate\Validation\ValidationException;
  * Applies the rows a pilot selected from a preview through the same confirmation action as
  * manual entries. Each batch commits on its own, every row records its outcome, and a retry
  * continues with the rows that have not been applied. Source state is rechecked inside the
- * batch, so a preview made stale by another import cannot overwrite newer data.
+ * batch, so a preview made stale by another import cannot overwrite newer data. A new entry
+ * is linked to its suggested schedule leg only when the pilot kept that link and the leg is
+ * still active and unlogged. A possible duplicate can instead be matched to the existing
+ * entry, either keeping its facts or amending it with the imported values as a new revision.
  */
 class ApplyLogbookImport
 {
@@ -33,15 +38,12 @@ class ApplyLogbookImport
 
     /**
      * @param  list<int>  $rowIds
+     * @param  list<int>  $linkRowIds  Selected rows whose suggested schedule leg the pilot kept.
      * @return array<string, int>
      */
-    public function handle(User $user, LogbookImport $import, array $rowIds): array
+    public function handle(User $user, LogbookImport $import, array $rowIds, array $linkRowIds = []): array
     {
-        abort_unless($import->user_id === $user->id, 404);
-
-        if ($import->status === LogbookImportStatus::Discarded || ($import->file_notes['blocking'] ?? null) !== null) {
-            throw ValidationException::withMessages(['apply' => 'This import cannot be applied. Upload the export again.']);
-        }
+        $this->ensureApplicable($user, $import);
 
         $before = $this->totals->forUser($user);
         $counts = ['created' => 0, 'amended' => 0, 'duplicate' => 0, 'skipped' => 0];
@@ -49,14 +51,12 @@ class ApplyLogbookImport
 
         $import->rows()->whereIn('id', $rowIds)->whereIn('outcome', $selectable)->whereNull('applied_at')
             ->orderBy('record_number')
-            ->chunkById(self::BATCH_SIZE, function ($rows) use ($user, $import, &$counts): void {
-                DB::transaction(function () use ($rows, $user, $import, &$counts): void {
-                    if (DB::connection()->getDriverName() !== 'sqlite') {
-                        User::query()->whereKey($user->id)->lockForUpdate()->first();
-                    }
+            ->chunkById(self::BATCH_SIZE, function ($rows) use ($user, $import, $linkRowIds, &$counts): void {
+                DB::transaction(function () use ($rows, $user, $import, $linkRowIds, &$counts): void {
+                    $this->lockOwner($user);
 
                     foreach ($rows as $row) {
-                        $counts[$this->applyRow($user, $import, $row)]++;
+                        $counts[$this->applyRow($user, $import, $row, in_array($row->id, $linkRowIds, true))]++;
                     }
                 });
             });
@@ -75,7 +75,90 @@ class ApplyLogbookImport
         return $counts;
     }
 
-    private function applyRow(User $user, LogbookImport $import, LogbookImportRow $row): string
+    /**
+     * Resolves a possible duplicate by matching it to one of its candidate entries. Linking
+     * keeps the entry's facts; amending records the imported values as a new revision, with
+     * blank incoming fields keeping the confirmed value. Either way the source key now points
+     * at the entry, so a later import of the same record is recognized.
+     *
+     * @return 'linked'|'amended'
+     */
+    public function matchToEntry(User $user, LogbookImport $import, int $rowId, LogbookEntry $entry, int $expectedRevisionId, bool $amend): string
+    {
+        $this->ensureApplicable($user, $import);
+        abort_unless($entry->user_id === $user->id, 404);
+
+        return DB::transaction(function () use ($user, $import, $rowId, $entry, $expectedRevisionId, $amend): string {
+            $this->lockOwner($user);
+            $row = $import->rows()->whereKey($rowId)->lockForUpdate()->firstOrFail();
+            $entry = LogbookEntry::query()->whereKey($entry->id)->with('currentRevision')->lockForUpdate()->firstOrFail();
+            $normalized = $row->normalized ?? [];
+
+            if ($row->outcome !== LogbookImportOutcome::PossibleMatch || $row->applied_at !== null || ! in_array($entry->id, $normalized['matches'] ?? [], true)) {
+                throw ValidationException::withMessages(['apply' => 'This record was already resolved or no longer matches that entry. Reload the import.']);
+            }
+
+            if ($entry->current_revision_id !== $expectedRevisionId || $entry->isMarkedDuplicate()) {
+                throw ValidationException::withMessages(['apply' => 'That entry changed since this preview. Reload the import and compare again.']);
+            }
+
+            if ($row->external_key !== null && LogbookSourceRecord::query()->where('user_id', $user->id)->where('source_format', $import->source_format)
+                ->where('source_logbook', $import->source_logbook)->where('external_key', $row->external_key)->exists()) {
+                throw ValidationException::withMessages(['apply' => 'This record was imported since this preview. Reload the import.']);
+            }
+
+            if ($amend && $entry->hasDraft()) {
+                throw ValidationException::withMessages(['apply' => 'That entry has an amendment in progress. Finish or discard it before updating the entry from this import.']);
+            }
+
+            $revision = $entry->currentRevision;
+            $outcome = 'linked';
+
+            if ($amend) {
+                $evidence = ($normalized['evidence'] ?? []) === [] ? null : ['logten' => $normalized['evidence'], 'import' => $import->public_id, 'record' => $row->record_number];
+                $revision = $this->confirmLogbookEntry->write(
+                    $user, $entry, $this->merge($revision, $this->attributes($normalized['attributes'] ?? [])), null, LogbookEntrySource::LogTenImport,
+                    'Updated from LogTen Pro import of '.$import->created_at?->format('M j, Y').', record '.$row->record_number.', which you matched to this entry.',
+                    evidence: $evidence,
+                );
+                $outcome = 'amended';
+            }
+
+            if ($row->external_key !== null) {
+                LogbookSourceRecord::query()->create([
+                    'user_id' => $user->id,
+                    'source_format' => $import->source_format,
+                    'source_logbook' => $import->source_logbook,
+                    'external_key' => $row->external_key,
+                    'logbook_entry_id' => $entry->id,
+                    'fingerprint' => (string) $row->fingerprint,
+                    'logbook_entry_revision_id' => $revision?->id,
+                ]);
+            }
+
+            $this->record($row, $outcome, $entry->id, $revision?->id);
+
+            return $outcome;
+        }, 3);
+    }
+
+    private function ensureApplicable(User $user, LogbookImport $import): void
+    {
+        abort_unless($import->user_id === $user->id, 404);
+
+        if ($import->status === LogbookImportStatus::Discarded || ($import->file_notes['blocking'] ?? null) !== null) {
+            throw ValidationException::withMessages(['apply' => 'This import cannot be applied. Upload the export again.']);
+        }
+    }
+
+    private function lockOwner(User $user): void
+    {
+        if (DB::connection()->getDriverName() !== 'sqlite') {
+            User::query()->whereKey($user->id)->lockForUpdate()->first();
+        }
+    }
+
+    private function applyRow(User $user, LogbookImport $import, LogbookImportRow $row, bool $linkLeg = false): string
     {
         $normalized = $row->normalized ?? [];
         $attributes = $this->attributes($normalized['attributes'] ?? []);
@@ -106,7 +189,7 @@ class ApplyLogbookImport
             return $this->record($row, 'skipped');
         }
 
-        $revision = $this->confirmLogbookEntry->write($user, null, $attributes, null, LogbookEntrySource::LogTenImport, evidence: $evidence);
+        $revision = $this->confirmLogbookEntry->write($user, null, $attributes, null, LogbookEntrySource::LogTenImport, leg: $linkLeg ? $this->unloggedLeg($user, $normalized['leg'] ?? null) : null, evidence: $evidence);
 
         if ($row->external_key !== null) {
             LogbookSourceRecord::query()->create([
@@ -121,6 +204,18 @@ class ApplyLogbookImport
         }
 
         return $this->record($row, 'created', $revision->logbook_entry_id, $revision->id);
+    }
+
+    /**
+     * The suggested leg, if it is still the pilot's, active, and has no logbook entry.
+     */
+    private function unloggedLeg(User $user, mixed $legId): ?PilotFlightLeg
+    {
+        if (! is_int($legId)) {
+            return null;
+        }
+
+        return $user->pilotFlightLegs()->active()->whereKey($legId)->whereDoesntHave('logbookEntry')->lockForUpdate()->first();
     }
 
     private function record(LogbookImportRow $row, string $outcome, ?int $entryId = null, ?int $revisionId = null): string

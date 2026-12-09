@@ -18,9 +18,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * One pilot's logbook entry, optionally linked to one owned leg. Confirmed facts live in
  * immutable revisions; the draft holds unconfirmed edits, so totals and exports keep using
  * the current confirmed revision while an amendment is in progress. `version` rejects
- * writes from a stale form.
+ * writes from a stale form. An entry marked as a duplicate of another keeps its revisions
+ * but is left out of totals until the pilot restores it.
  */
-#[Fillable(['user_id', 'pilot_flight_leg_id', 'kind', 'flight_date', 'draft', 'version', 'current_revision_id'])]
+#[Fillable(['user_id', 'pilot_flight_leg_id', 'kind', 'flight_date', 'draft', 'version', 'current_revision_id', 'duplicate_of_entry_id'])]
 #[Hidden(['draft'])]
 class LogbookEntry extends Model
 {
@@ -76,6 +77,12 @@ class LogbookEntry extends Model
         return $this->belongsTo(LogbookEntryRevision::class, 'current_revision_id');
     }
 
+    /** @return BelongsTo<LogbookEntry, $this> */
+    public function duplicateOf(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'duplicate_of_entry_id');
+    }
+
     /** @return HasMany<LogbookEntryRevision, $this> */
     public function revisions(): HasMany
     {
@@ -88,6 +95,13 @@ class LogbookEntry extends Model
         $query->whereNotNull('current_revision_id');
     }
 
+    /** Entries that count: not marked as a duplicate of another entry. */
+    #[Scope]
+    protected function counted(Builder $query): void
+    {
+        $query->whereNull('duplicate_of_entry_id');
+    }
+
     public function isConfirmed(): bool
     {
         return $this->current_revision_id !== null;
@@ -98,9 +112,15 @@ class LogbookEntry extends Model
         return $this->draft !== null;
     }
 
+    public function isMarkedDuplicate(): bool
+    {
+        return $this->duplicate_of_entry_id !== null;
+    }
+
     public function statusLabel(): string
     {
         return match (true) {
+            $this->isMarkedDuplicate() => 'Duplicate · not counted',
             ! $this->isConfirmed() => 'Draft',
             $this->hasDraft() => 'Amendment in progress',
             default => 'Confirmed',

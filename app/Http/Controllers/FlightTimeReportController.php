@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ShowFlightTimeReportRequest;
 use App\Models\User;
+use App\Services\Logbook\LogbookDuplicateFinder;
 use App\Services\Logbook\LogbookTotals;
 use App\View\Models\FlightTimeReportViewModel;
 use Carbon\CarbonImmutable;
@@ -12,9 +13,10 @@ use Illuminate\View\View;
 class FlightTimeReportController extends Controller
 {
     /**
-     * Totals and entries for one UTC period, from each entry's current confirmed revision.
+     * Totals and entries for one UTC period, from each entry's current confirmed revision,
+     * with a notice while likely duplicates in the period are unresolved.
      */
-    public function __invoke(ShowFlightTimeReportRequest $request, LogbookTotals $totals): View
+    public function __invoke(ShowFlightTimeReportRequest $request, LogbookTotals $totals, LogbookDuplicateFinder $duplicates): View
     {
         $user = $request->user();
         abort_unless($user instanceof User, 403);
@@ -35,6 +37,7 @@ class FlightTimeReportController extends Controller
             'rows' => FlightTimeReportViewModel::rows($revisions->getCollection()),
             'period' => $period,
             'exportHref' => route('logbook.export', $period),
+            'duplicateCount' => count($duplicates->pairs($user, $from, $to)),
         ]);
     }
 }

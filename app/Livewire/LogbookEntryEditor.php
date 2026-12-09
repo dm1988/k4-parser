@@ -3,7 +3,9 @@
 namespace App\Livewire;
 
 use App\Actions\Logbook\ConfirmLogbookEntry;
+use App\Actions\Logbook\ResolveLogbookDuplicate;
 use App\Actions\Logbook\SaveLogbookDraft;
+use App\DTOs\FlightRecord;
 use App\Enums\FlightParticipation;
 use App\Enums\LogbookEntryKind;
 use App\Enums\LogbookEntrySource;
@@ -13,6 +15,7 @@ use App\Models\FlightReleaseRevision;
 use App\Models\LogbookEntry;
 use App\Models\PilotFlightLeg;
 use App\Models\User;
+use App\Services\Logbook\FlightRecordCandidates;
 use App\Services\Logbook\LogbookDuration;
 use App\Services\Logbook\LogbookEntryFields;
 use App\Validation\LogbookEntryValidationRules;
@@ -227,6 +230,30 @@ class LogbookEntryEditor extends Component
         $this->updateLink($user, $entry, $leg, 'Linked to '.$leg->displayDesignator().' '.$leg->routeLabel().'.');
     }
 
+    /**
+     * Counts an entry the pilot had marked as a duplicate again.
+     */
+    public function restoreDuplicate(ResolveLogbookDuplicate $resolve): void
+    {
+        $user = $this->authorizedUser();
+        $entry = $this->entry($user);
+
+        if ($entry === null || $this->version === null) {
+            return;
+        }
+
+        try {
+            $resolve->restore($user, $entry, $this->version);
+        } catch (ValidationException $exception) {
+            $this->addError('form', (string) $exception->validator->errors()->first());
+
+            return;
+        }
+
+        session()->flash('status', 'Restored. This entry counts in totals again; check the logbook for a possible duplicate.');
+        $this->redirect($this->entryUrl($entry->public_id), navigate: true);
+    }
+
     public function unlinkLeg(): void
     {
         $user = $this->authorizedUser();
@@ -237,12 +264,16 @@ class LogbookEntryEditor extends Component
         }
     }
 
-    public function render(): View
+    public function render(FlightRecordCandidates $candidates): View
     {
         $user = $this->authorizedUser();
         $entry = $this->entry($user);
         $leg = $entry === null ? $this->leg($user) : $entry->leg;
         $actuals = $this->previewActuals();
+        $linkableLegs = $entry !== null && $entry->leg === null ? $this->linkableLegs($user, $entry) : collect();
+        $suggestedLegId = $linkableLegs->isNotEmpty() && $entry?->currentRevision !== null
+            ? $candidates->forRecords($user, [0 => FlightRecord::fromRevision($entry->currentRevision)])[0]['leg']
+            : null;
 
         return view('livewire.logbook-entry-editor', [
             'entry' => $entry,
@@ -253,7 +284,9 @@ class LogbookEntryEditor extends Component
             'canUseCalculatedTimes' => collect(LogbookEntryFields::actualDurations($actuals))
                 ->keys()->contains(fn (string $field): bool => ($this->form[$field] ?? '') === ''),
             'amendmentChanges' => $this->amendmentChanges($entry),
-            'linkableLegs' => $entry !== null && $entry->leg === null ? $this->linkableLegs($user, $entry) : collect(),
+            'linkableLegs' => $linkableLegs->sortByDesc(fn (PilotFlightLeg $candidate): bool => $candidate->id === $suggestedLegId)->values(),
+            'suggestedLegId' => $suggestedLegId,
+            'duplicateOf' => $entry?->duplicateOf,
             'kinds' => LogbookEntryKind::cases(),
             'scheduleDiscrepancy' => $this->scheduleDiscrepancy($user, $entry),
             'isPositioning' => ($this->form['kind'] ?? '') === LogbookEntryKind::Positioning->value,

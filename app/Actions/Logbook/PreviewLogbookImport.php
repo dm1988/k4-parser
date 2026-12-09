@@ -15,7 +15,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Parses an uploaded LogTen Pro export and records a read-only preview with one row per
- * logical record. Parsing happens outside the write transaction. The same file with the same
+ * logical record, each with the owned entries it may duplicate and the schedule leg it may
+ * belong to. Parsing and matching happen outside the write transaction. The same file with the same
  * settings reopens its existing preview, so a retry resumes where it stopped.
  */
 class PreviewLogbookImport
@@ -77,7 +78,13 @@ class PreviewLogbookImport
                             'fingerprint' => $record['fingerprint'],
                             'outcome' => $outcomes[$number]['outcome']->value,
                             'reasons' => json_encode($outcomes[$number]['reasons'], JSON_THROW_ON_ERROR),
-                            'normalized' => Crypt::encryptString(json_encode(['attributes' => $record['attributes'], 'evidence' => $record['evidence'], 'notes' => $record['notes']], JSON_THROW_ON_ERROR)),
+                            'normalized' => Crypt::encryptString(json_encode([
+                                'attributes' => $record['attributes'],
+                                'evidence' => $record['evidence'],
+                                'notes' => $record['notes'],
+                                'matches' => $outcomes[$number]['matches'],
+                                'leg' => $outcomes[$number]['leg'],
+                            ], JSON_THROW_ON_ERROR)),
                             'created_at' => $now,
                             'updated_at' => $now,
                         ];

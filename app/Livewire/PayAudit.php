@@ -13,6 +13,7 @@ use App\Enums\PayAuditSelectionMode;
 use App\Models\CompensationPeriodRevision;
 use App\Models\PayAuditInput;
 use App\Models\User;
+use App\Services\Logbook\LogbookDuplicateFinder;
 use App\Services\PayAudit\PayAuditReportBuilder;
 use App\Services\PayAudit\PayPeriodCatalog;
 use App\View\Models\PayAuditReportViewModel;
@@ -269,7 +270,7 @@ class PayAudit extends Component
         $this->reviewEndsAt = '';
     }
 
-    public function render(PayPeriodCatalog $catalog, ResolvePayAuditSelection $resolve, PayAuditReportBuilder $builder): View
+    public function render(PayPeriodCatalog $catalog, ResolvePayAuditSelection $resolve, PayAuditReportBuilder $builder, LogbookDuplicateFinder $duplicates): View
     {
         $user = $this->authorizedUser();
         $selection = null;
@@ -284,6 +285,7 @@ class PayAudit extends Component
             'months' => $catalog->months(CompensationContext::Kalitta),
             'resolved' => $selection,
             'report' => $selection === null ? null : PayAuditReportViewModel::make($builder->build($user, $selection)),
+            'duplicateCount' => $selection === null ? 0 : count($duplicates->pairs($user, $selection->startsOn, $selection->endsOn)),
             'runs' => $user->payAuditRuns()->latest('id')->limit(10)->get(),
             'modes' => PayAuditSelectionMode::cases(),
             'pilotName' => $user->name,

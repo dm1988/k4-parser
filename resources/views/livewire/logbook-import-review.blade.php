@@ -109,8 +109,43 @@
                             @if (($row->normalized['evidence'] ?? []) !== [])
                                 <span class="mt-1 block text-xs text-[#4A5568] dark:text-slate-400">{{ count($row->normalized['evidence']) }} other {{ \Illuminate\Support\Str::plural('field', count($row->normalized['evidence'])) }} kept privately; they do not count toward totals.</span>
                             @endif
+                            @if ($match = $reconciliation[$row->id]['leg'] ?? null)
+                                <label class="mt-1 flex items-start gap-2 text-xs text-[#0B0E14] dark:text-slate-200" data-import-leg="{{ $row->record_number }}">
+                                    <input type="checkbox" wire:model.live="linkLegs" value="{{ $row->id }}" class="mt-0.5 rounded border-gray-300 text-[#1B365D] focus:ring-[#C5A059] dark:border-gray-600 dark:bg-gray-800">
+                                    <span>Link to your schedule if added: <a href="{{ $match['href'] }}" class="font-mono underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-[#C5A059]">{{ $match['label'] }}</a></span>
+                                </label>
+                            @endif
                         </td>
                     </tr>
+                    @if (($reconciliation[$row->id]['candidates'] ?? []) !== [])
+                        <tr wire:key="import-row-{{ $row->id }}-matches" data-import-matches="{{ $row->record_number }}">
+                            <td></td>
+                            <td colspan="6" class="px-3 pb-3">
+                                <div class="flex flex-col gap-2">
+                                    @foreach ($reconciliation[$row->id]['candidates'] as $candidate)
+                                        <div class="rounded-lg border border-[#C5A059]/50 bg-[#F8F9FA] p-3 dark:border-amber-800/60 dark:bg-slate-950/40" data-import-candidate="{{ $candidate['entry']['publicId'] }}">
+                                            <p class="text-xs font-semibold text-[#1B365D] dark:text-slate-100">
+                                                Possible match: <a href="{{ $candidate['entry']['href'] }}" wire:navigate class="font-mono underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-[#C5A059]">{{ $candidate['entry']['title'] }}</a> · {{ $candidate['entry']['date'] }}
+                                            </p>
+                                            <p class="mt-0.5 text-xs text-[#4A5568] dark:text-slate-400">Your entry: {{ $candidate['entry']['provenance'] }}@if ($candidate['entry']['schedule']) · {{ $candidate['entry']['schedule'] }}@endif</p>
+                                            <p class="mt-0.5 text-xs text-[#4A5568] dark:text-slate-400">Why it may be the same flight: {{ $candidate['evidence'] }}</p>
+                                            <div class="mt-2"><x-logbook.match-fields :fields="$candidate['fields']" first-label="This record" second-label="Your entry" /></div>
+                                            <div class="mt-2 flex flex-wrap items-center gap-2">
+                                                <button type="button" wire:click="matchToEntry({{ $row->id }}, @js($candidate['entry']['publicId']), {{ $candidate['entry']['revisionId'] }})" wire:loading.attr="disabled" data-match-link
+                                                    class="inline-flex min-h-9 items-center rounded-lg border border-[#1B365D]/25 bg-white px-3 text-xs font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:opacity-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">Same flight · keep my entry</button>
+                                                @if ($candidate['differences'] !== [])
+                                                    <button type="button" wire:click="matchToEntry({{ $row->id }}, @js($candidate['entry']['publicId']), {{ $candidate['entry']['revisionId'] }}, true)" wire:loading.attr="disabled" data-match-amend
+                                                        wire:confirm="Update your entry with this record's values? These differ: {{ implode(', ', $candidate['differences']) }}. Blank imported fields keep your values, and the current revision stays in the entry's history."
+                                                        class="inline-flex min-h-9 items-center rounded-lg border border-[#1B365D]/25 bg-white px-3 text-xs font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:opacity-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">Same flight · update my entry with these values</button>
+                                                @endif
+                                                <span class="text-xs text-[#4A5568] dark:text-slate-400">Or select the record and apply to add a separate entry.</span>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </td>
+                        </tr>
+                    @endif
                 @endforeach
             </tbody>
         </table>

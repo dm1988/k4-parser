@@ -9,6 +9,7 @@ use App\Enums\LogbookImportStatus;
 use App\Models\LogbookImport;
 use App\Models\LogbookImportRow;
 use App\Models\User;
+use App\View\Presenters\Logbook\FlightMatchPresenter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -21,7 +22,10 @@ use Livewire\WithPagination;
 /**
  * Reviews a logbook import before applying it. Every logical record has an outcome and a
  * reason; new records are selected by default, while changed records and possible
- * duplicates are applied only when the pilot selects them.
+ * duplicates are applied only when the pilot selects them. A possible duplicate shows each
+ * candidate entry with its differences and provenance, and can be matched to it instead.
+ * A record that belongs to one schedule leg shows it, linked on apply unless the pilot
+ * clears it.
  */
 class LogbookImportReview extends Component
 {
@@ -33,6 +37,9 @@ class LogbookImportReview extends Component
     /** @var list<int> */
     public array $selected = [];
 
+    /** @var list<int> Rows whose suggested schedule leg is linked when they are applied. */
+    public array $linkLegs = [];
+
     #[Url]
     public string $show = '';
 
@@ -41,6 +48,9 @@ class LogbookImportReview extends Component
         $record = $this->ownedImport($this->authorizedUser(), $import);
         $this->importId = $record->public_id;
         $this->selected = $this->unappliedIds($record, [LogbookImportOutcome::New]);
+        $this->linkLegs = $record->rows()->whereNull('applied_at')->whereIn('outcome', [LogbookImportOutcome::New, LogbookImportOutcome::PossibleMatch])
+            ->orderBy('id')->get()->filter(fn (LogbookImportRow $row): bool => is_int($row->normalized['leg'] ?? null))
+            ->map(fn (LogbookImportRow $row): int => $row->id)->values()->all();
     }
 
     public function updatedShow(): void
@@ -69,7 +79,7 @@ class LogbookImportReview extends Component
         $import = $this->ownedImport($user, $this->importId);
 
         try {
-            $counts = $applyLogbookImport->handle($user, $import, $this->selectedIds());
+            $counts = $applyLogbookImport->handle($user, $import, $this->selectedIds(), $this->ids($this->linkLegs));
         } catch (ValidationException $exception) {
             $this->addError('apply', (string) $exception->validator->errors()->first());
 
@@ -78,6 +88,30 @@ class LogbookImportReview extends Component
 
         $this->selected = [];
         session()->flash('status', sprintf('Import applied: %d added, %d amended, %d already imported, %d skipped because the source changed since this preview.', $counts['created'], $counts['amended'], $counts['duplicate'], $counts['skipped']));
+    }
+
+    /**
+     * Matches a possible duplicate to one of its candidate entries, keeping the entry's facts
+     * or, with `amend`, recording the imported values as a new revision of it.
+     */
+    public function matchToEntry(ApplyLogbookImport $applyLogbookImport, int $rowId, string $entryId, int $revisionId, bool $amend = false): void
+    {
+        $user = $this->authorizedUser();
+        $import = $this->ownedImport($user, $this->importId);
+        $entry = $user->logbookEntries()->where('public_id', $entryId)->firstOrFail();
+
+        try {
+            $outcome = $applyLogbookImport->matchToEntry($user, $import, $rowId, $entry, $revisionId, $amend);
+        } catch (ValidationException $exception) {
+            $this->addError('apply', (string) $exception->validator->errors()->first());
+
+            return;
+        }
+
+        $this->selected = array_values(array_diff($this->selectedIds(), [$rowId]));
+        session()->flash('status', $outcome === 'amended'
+            ? 'Matched to your entry and updated it with the imported values. The earlier revision is kept.'
+            : 'Matched to your entry. Its facts are unchanged, and a later import of this record will be recognized.');
     }
 
     public function discard(): void
@@ -89,7 +123,7 @@ class LogbookImportReview extends Component
         $this->redirect(route('logbook.imports.create'), navigate: true);
     }
 
-    public function render(): View
+    public function render(FlightMatchPresenter $matches): View
     {
         $import = $this->ownedImport($this->authorizedUser(), $this->importId);
         $outcome = LogbookImportOutcome::tryFrom($this->show);
@@ -100,6 +134,7 @@ class LogbookImportReview extends Component
 
         return view('livewire.logbook-import-review', [
             'import' => $import,
+            'reconciliation' => $matches->importRows($this->authorizedUser(), $rows->getCollection()),
             'counts' => $import->rows()->toBase()->selectRaw('outcome, count(*) as total')->groupBy('outcome')->pluck('total', 'outcome')->map(fn (mixed $count): int => (int) $count)->all(),
             'appliedCount' => $import->rows()->whereNotNull('applied_at')->count(),
             'rows' => $rows,
@@ -148,7 +183,16 @@ class LogbookImportReview extends Component
      */
     private function selectedIds(): array
     {
-        return array_values(array_unique(array_map('intval', array_filter($this->selected, 'is_numeric'))));
+        return $this->ids($this->selected);
+    }
+
+    /**
+     * @param  array<int, mixed>  $values
+     * @return list<int>
+     */
+    private function ids(array $values): array
+    {
+        return array_values(array_unique(array_map('intval', array_filter($values, 'is_numeric'))));
     }
 
     private function ownedImport(User $user, string $publicId): LogbookImport

@@ -13,8 +13,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class LogbookExportController extends Controller
 {
     /**
-     * Downloads the owner's current confirmed revisions; drafts and unconfirmed amendments
-     * are not exported.
+     * Downloads the owner's current confirmed revisions; drafts, unconfirmed amendments, and
+     * entries marked as duplicates are not exported.
      */
     public function __invoke(ExportLogbookRequest $request, LogbookCsvExporter $exporter): StreamedResponse
     {
@@ -27,6 +27,7 @@ class LogbookExportController extends Controller
             ->select('logbook_entry_revisions.*')
             ->join('logbook_entries', 'logbook_entries.current_revision_id', '=', 'logbook_entry_revisions.id')
             ->where('logbook_entries.user_id', $user->id)
+            ->whereNull('logbook_entries.duplicate_of_entry_id')
             ->when(filled($criteria['entry'] ?? null), fn (Builder $query) => $query->where('logbook_entries.public_id', strtolower((string) $criteria['entry'])))
             ->when(filled($criteria['kind'] ?? null), fn (Builder $query) => $query->where('logbook_entry_revisions.kind', $criteria['kind']))
             ->when(filled($criteria['tail'] ?? null), fn (Builder $query) => $query->where('logbook_entry_revisions.tail_number', $tail ?? ''))

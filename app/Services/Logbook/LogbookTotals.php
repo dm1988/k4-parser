@@ -58,7 +58,8 @@ class LogbookTotals
 
     /**
      * The owner's current confirmed revisions, limited to an inclusive UTC flight-date
-     * period when one is given. Amendment drafts never replace the confirmed revision here.
+     * period when one is given. Amendment drafts never replace the confirmed revision here,
+     * and entries marked as a duplicate of another entry are left out.
      *
      * @return Builder<LogbookEntryRevision>
      */
@@ -67,6 +68,7 @@ class LogbookTotals
         return LogbookEntryRevision::query()
             ->join('logbook_entries', 'logbook_entries.current_revision_id', '=', 'logbook_entry_revisions.id')
             ->where('logbook_entries.user_id', $user->id)
+            ->whereNull('logbook_entries.duplicate_of_entry_id')
             ->when($from !== null, fn (Builder $query) => $query->where('logbook_entry_revisions.flight_date', '>=', $from?->toDateString().' 00:00:00'))
             ->when($to !== null, fn (Builder $query) => $query->where('logbook_entry_revisions.flight_date', '<=', $to?->toDateString().' 00:00:00'));
     }

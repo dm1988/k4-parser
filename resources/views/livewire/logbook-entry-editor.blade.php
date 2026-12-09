@@ -40,6 +40,24 @@
     @endif
     <x-input-error :messages="$errors->get('form')" />
 
+    @if ($entry?->isMarkedDuplicate())
+        <section role="note" aria-labelledby="entry-duplicate-heading" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C5A059]/60 bg-white p-4 text-sm dark:border-amber-800/60 dark:bg-slate-900" data-entry-duplicate>
+            <div>
+                <h2 id="entry-duplicate-heading" class="font-semibold text-[#1B365D] dark:text-slate-100">Marked as a duplicate · not counted</h2>
+                <p class="mt-1 text-[#4A5568] dark:text-slate-300">
+                    You kept
+                    @if ($duplicateOf)
+                        <a href="{{ route('logbook.entries.show', $duplicateOf->public_id) }}" wire:navigate class="font-semibold text-[#1B365D] underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200">the other entry</a>
+                    @else
+                        another entry
+                    @endif
+                    for this flight. This entry and its history stay here but are left out of totals, reports, exports, and the pay audit.
+                </p>
+            </div>
+            <button type="button" wire:click="restoreDuplicate" wire:loading.attr="disabled" data-restore-duplicate class="inline-flex min-h-9 items-center rounded-lg border border-[#1B365D]/25 bg-white px-3 text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:opacity-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">Restore this entry</button>
+        </section>
+    @endif
+
     @if ($scheduleLeg || $release)
         <section aria-labelledby="entry-context-heading" class="rounded-xl border border-dashed border-[#1B365D]/25 bg-[#F8F9FA] p-4 text-sm dark:border-slate-600 dark:bg-slate-800/50">
             <h2 id="entry-context-heading" class="text-xs font-semibold uppercase tracking-wide text-[#4A5568] dark:text-slate-400">Planned, not flown</h2>
@@ -77,8 +95,14 @@
             <h2 id="entry-link-heading" class="text-sm font-semibold text-[#1B365D] dark:text-slate-100">Link to a scheduled flight</h2>
             <div class="mt-2 flex flex-wrap gap-2" role="group" aria-label="Link this entry to a scheduled flight">
                 @foreach ($linkableLegs as $candidate)
-                    <button type="button" wire:key="link-leg-{{ $candidate->public_id }}" wire:click="linkLeg(@js($candidate->public_id))" class="inline-flex min-h-9 items-center rounded-full border border-[#1B365D]/25 px-3 font-mono text-xs text-[#1B365D] hover:bg-[#1B365D]/5 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:text-slate-200">
+                    <button type="button" wire:key="link-leg-{{ $candidate->public_id }}" wire:click="linkLeg(@js($candidate->public_id))" @if ($candidate->id === $suggestedLegId) data-suggested-leg @endif
+                        @class(['inline-flex min-h-9 items-center gap-2 rounded-full border px-3 font-mono text-xs text-[#1B365D] hover:bg-[#1B365D]/5 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200',
+                            'border-[#C5A059] ring-1 ring-inset ring-[#C5A059]/60' => $candidate->id === $suggestedLegId,
+                            'border-[#1B365D]/25 dark:border-slate-600' => $candidate->id !== $suggestedLegId])>
                         {{ $candidate->displayDesignator() }} {{ $candidate->routeLabel() }} · {{ $candidate->scheduled_departure_at->utc()->format('M j H:i') }}Z
+                        @if ($candidate->id === $suggestedLegId)
+                            <span class="font-sans font-semibold text-[#4A5568] dark:text-slate-300">Likely this flight</span>
+                        @endif
                     </button>
                 @endforeach
             </div>

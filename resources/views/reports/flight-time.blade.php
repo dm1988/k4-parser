@@ -46,6 +46,8 @@
             </div>
         </form>
 
+        <x-logbook.duplicates-notice :count="$duplicateCount" />
+
         <section aria-labelledby="report-totals-heading">
             <h2 id="report-totals-heading" class="sr-only">Totals</h2>
             <div class="grid gap-3 md:grid-cols-3">

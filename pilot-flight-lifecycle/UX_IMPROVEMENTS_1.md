@@ -64,12 +64,12 @@ Preserve prefilled identity and blank actual times.
 - After saving, offer “Return to audit preparation” when appropriate.
 - Protect against duplicate submissions.
 
-4. [ ] Reconcile imports with existing flight records
+4. [x] Reconcile imports with existing flight records
 Inspect existing airport and flight-number normalization before adding new logic.
 
 Detect possible matches across:
 - IATA and ICAO airport representations
-- Supported carrier aliases such as K4/CKS. User profile has aliases.
+- Supported carrier aliases such as K4/CKS. User profile has carrier aliases.
 - UTC dates, actual times, route, and tail
 
 Use sufficient evidence; flight number alone is not unique. Preserve meaningful suffixes and avoid collapsing separate same-day segments.
