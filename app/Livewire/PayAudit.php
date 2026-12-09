@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Actions\PayAudit\RecordDeadheadCarrier;
+use App\Actions\PayAudit\RecordPayAuditBatch;
 use App\Actions\PayAudit\RecordPayAuditDay;
 use App\Actions\PayAudit\RecordPayAuditInput;
 use App\Actions\PayAudit\ResolvePayAuditSelection;
@@ -89,6 +90,39 @@ class PayAudit extends Component
 
     public string $dayQuestion = 'day_status';
 
+    /** The statement being recorded for several Days or deadheads at once. */
+    #[Locked]
+    public ?string $bulkType = null;
+
+    /**
+     * What the pilot can select, with each option's evidence and current answer.
+     *
+     * @var list<array{subject: string, label: string, detail: ?string, current: ?string}>
+     */
+    #[Locked]
+    public array $bulkOptions = [];
+
+    /** @var list<string> */
+    public array $bulkSelected = [];
+
+    public string $bulkValue = '';
+
+    public string $bulkSource = '';
+
+    public string $bulkReason = '';
+
+    /**
+     * The changes the pilot reviewed, saved exactly as shown.
+     *
+     * @var list<array{subject: string, current: ?string, expected_id: ?int, change: 'new'|'changed'|'unchanged'}>
+     */
+    #[Locked]
+    public array $bulkPreview = [];
+
+    /** What the last batch saved, shown until another form opens. */
+    #[Locked]
+    public ?string $bulkStatus = null;
+
     public function mount(PayPeriodCatalog $catalog): void
     {
         $this->authorizedUser();
@@ -141,6 +175,7 @@ class PayAudit extends Component
         $this->authorizedUser();
         $this->resetErrorBag();
         $this->cancelReview();
+        $this->cancelBulk();
     }
 
     public function saveRun(ResolvePayAuditSelection $resolve, SavePayAuditRun $save): void
@@ -271,6 +306,97 @@ class PayAudit extends Component
         }
 
         $this->cancelReview();
+    }
+
+    /**
+     * Opens the form that records one answer for several selected Days or deadheads.
+     */
+    public function startBulk(string $type, ResolvePayAuditSelection $resolve, PayAuditReportBuilder $builder, PayAuditPreparation $preparation): void
+    {
+        $user = $this->authorizedUser();
+        $inputType = PayAuditInputType::tryFrom($type);
+        abort_unless(RecordPayAuditBatch::supports($inputType), 404);
+        $selection = $resolve->handle($this->selectionInput());
+
+        $this->cancelReview();
+        $this->cancelBulk();
+        $this->resetErrorBag();
+        $this->bulkStatus = null;
+        $this->bulkType = $inputType->value;
+        $this->bulkOptions = $preparation->bulkOptions($user, $selection, $builder->build($user, $selection), $inputType);
+    }
+
+    /**
+     * Shows each selected item's current answer and what saving would change, before anything
+     * is saved.
+     */
+    public function previewBulk(RecordPayAuditBatch $batch): void
+    {
+        $user = $this->authorizedUser();
+        $type = PayAuditInputType::tryFrom((string) $this->bulkType);
+        abort_if($type === null, 404);
+        $this->resetErrorBag();
+        $offered = array_column($this->bulkOptions, 'subject');
+        $selected = array_values(array_filter($offered, fn (string $subject): bool => in_array($subject, $this->bulkSelected, true)));
+
+        try {
+            $this->bulkPreview = $batch->preview($user, $type, $selected, $this->bulkInput());
+        } catch (ValidationException $exception) {
+            $this->setBulkErrors($exception);
+        }
+    }
+
+    public function editBulk(): void
+    {
+        $this->bulkPreview = [];
+    }
+
+    public function saveBulk(RecordPayAuditBatch $batch): void
+    {
+        $user = $this->authorizedUser();
+        $type = PayAuditInputType::tryFrom((string) $this->bulkType);
+        abort_if($type === null || $this->bulkPreview === [], 404);
+        $this->resetErrorBag();
+
+        try {
+            $saved = $batch->handle($user, $type, $this->bulkPreview, $this->bulkInput());
+        } catch (ValidationException $exception) {
+            $this->bulkPreview = [];
+            $this->setBulkErrors($exception);
+
+            return;
+        }
+
+        $this->cancelBulk();
+        $this->bulkStatus = trans_choice('{0} Nothing changed: every selected item already had that answer.|{1} Saved :count answer.|[2,*] Saved :count answers.', $saved, ['count' => $saved]);
+    }
+
+    public function cancelBulk(): void
+    {
+        $this->bulkType = null;
+        $this->bulkOptions = [];
+        $this->bulkSelected = [];
+        $this->bulkValue = '';
+        $this->bulkSource = '';
+        $this->bulkReason = '';
+        $this->bulkPreview = [];
+    }
+
+    /**
+     * @return array{value: string, source: string, reason: string}
+     */
+    private function bulkInput(): array
+    {
+        return ['value' => $this->bulkValue, 'source' => $this->bulkSource, 'reason' => $this->bulkReason];
+    }
+
+    private function setBulkErrors(ValidationException $exception): void
+    {
+        $this->setErrorBag(collect($exception->errors())->mapWithKeys(fn (array $messages, string $key): array => [match (true) {
+            in_array($key, ['value', 'source', 'reason'], true) => 'bulk'.ucfirst($key),
+            str_starts_with($key, 'subjects') => 'bulkSelected',
+            default => 'bulk',
+        } => $messages])->all());
     }
 
     public function cancelReview(): void

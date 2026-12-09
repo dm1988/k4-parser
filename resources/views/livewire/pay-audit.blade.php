@@ -68,7 +68,8 @@
     </form>
 
     @if ($report && $preparation)
-        <x-pay-audit.preparation :preparation="$preparation" :report="$report" :show-details="$showDetails" :review-entry="$reviewEntry" :review-leg="$reviewLeg" :review-date="$reviewDate" :review-type="$reviewType" />
+        <x-pay-audit.preparation :preparation="$preparation" :report="$report" :show-details="$showDetails" :review-entry="$reviewEntry" :review-leg="$reviewLeg" :review-date="$reviewDate" :review-type="$reviewType"
+            :bulk="['type' => $bulkType, 'options' => $bulkOptions, 'preview' => $bulkPreview, 'value' => $bulkValue, 'source' => $bulkSource, 'reason' => $bulkReason, 'status' => $bulkStatus]" />
 
         @if ($showDetails)
             <div id="pay-audit-details" data-pay-audit-details>

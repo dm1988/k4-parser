@@ -1,4 +1,4 @@
-@props(['preparation', 'report', 'showDetails' => false, 'reviewEntry' => null, 'reviewLeg' => null, 'reviewDate' => null, 'reviewType' => null])
+@props(['preparation', 'report', 'showDetails' => false, 'reviewEntry' => null, 'reviewLeg' => null, 'reviewDate' => null, 'reviewType' => null, 'bulk' => []])
 
 @php
     $muted = 'text-[#4A5568] dark:text-slate-400';
@@ -9,6 +9,8 @@
     $deadheadConfirmed = array_values(array_filter($report->deadheadRows, fn (array $row): bool => ! $row['needsAction']));
     $results = $preparation['results'];
     $columnLabels = $report->table ? collect($report->table->columns)->pluck('label', 'code')->all() : [];
+    $bulkType = $bulk['type'] ?? null;
+    $otherBulkTypes = ['vacation_status' => 'Vacation or Personal Days', 'sick_status' => 'Sick leave', 'cbt_status' => 'Computer Based Training', 'one_in_seven' => 'One-in-sevens'];
 @endphp
 
 <section aria-labelledby="pay-audit-preparation-heading" class="flex flex-col gap-4 print:hidden" data-pay-audit-preparation>
@@ -23,6 +25,10 @@
         </div>
         <p class="text-xs {{ $muted }}">Saved as you go. Come back any time to continue.</p>
     </div>
+
+    @if ($bulk['status'] ?? null)
+        <p role="status" class="rounded-lg border border-emerald-600/25 bg-emerald-50 p-3 text-sm text-emerald-950 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-100" data-pay-audit-bulk-status>{{ $bulk['status'] }}</p>
+    @endif
 
     <ol class="flex flex-col gap-3">
         @foreach ($preparation['steps'] as $step)
@@ -68,6 +74,30 @@
                                             </li>
                                         @endforeach
                                     </ul>
+                                @endif
+
+                                @if ($bulkType !== null && $bulkType === $task['key'])
+                                    <x-pay-audit.bulk-form :type="$bulkType" :options="$bulk['options']" :preview="$bulk['preview']" :value="$bulk['value']" :source="$bulk['source']" :reason="$bulk['reason']" />
+                                @elseif ($task['bulk'] && $task['status']->isOpen())
+                                        <div><button type="button" wire:click="startBulk('{{ $task['bulk'] }}')" wire:loading.attr="disabled" wire:target="startBulk" class="{{ $link }}" data-pay-audit-bulk-start="{{ $task['bulk'] }}">{{ $task['bulk'] === 'deadhead_carrier' ? 'Confirm several deadheads at once' : 'Record several days at once' }}</button></div>
+                                @endif
+
+                                @if ($task['inline'] === 'days')
+                                    @if (isset($otherBulkTypes[$bulkType]))
+                                        <x-pay-audit.bulk-form :type="$bulkType" :options="$bulk['options']" :preview="$bulk['preview']" :value="$bulk['value']" :source="$bulk['source']" :reason="$bulk['reason']" />
+                                    @else
+                                        <div x-data="{ type: 'vacation_status' }" class="flex flex-wrap items-end gap-2">
+                                            <div>
+                                                <x-input-label for="pay-audit-bulk-other" value="Several days of" />
+                                                <select id="pay-audit-bulk-other" x-model="type" class="mt-1 block rounded-md border-gray-300 bg-white text-sm text-gray-900 shadow-sm focus:border-[#1B365D] focus:ring-[#C5A059] dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100">
+                                                    @foreach ($otherBulkTypes as $value => $label)
+                                                        <option value="{{ $value }}">{{ $label }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
+                                            <button type="button" x-on:click="$wire.startBulk(type)" wire:loading.attr="disabled" wire:target="startBulk" class="{{ $link }}" data-pay-audit-bulk-start="other">Choose days</button>
+                                        </div>
+                                    @endif
                                 @endif
 
                                 @if ($task['inline'] === 'inclusion' && ($inclusionRows !== [] || $report->confirmedRows !== []))

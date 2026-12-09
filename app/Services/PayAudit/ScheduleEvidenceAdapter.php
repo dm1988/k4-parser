@@ -8,6 +8,7 @@ use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Reads the pilot's active schedule legs that depart in the selection and have no current confirmed
@@ -73,23 +74,45 @@ class ScheduleEvidenceAdapter
     }
 
     /**
-     * Every UTC Day in the selection that one of the pilot's active activities of a kind touches.
-     * Like reserve, a planned activity is never evidence that it happened.
+     * Every UTC Day in the selection that one of the pilot's active activities of a kind touches,
+     * with what the schedule calls each activity there, such as its roster title. Like reserve, a
+     * planned activity is never evidence that it happened; the titles are context for the pilot.
      *
-     * @return list<string>
+     * @return array<string, list<string>> Titles by date, in date order.
      */
-    public function activityDates(User $user, PayAuditSelection $selection, ScheduleActivityKind $kind): array
+    public function activityTitles(User $user, PayAuditSelection $selection, ScheduleActivityKind $kind): array
     {
-        $dates = array_values(array_unique(array_merge([], ...array_column($this->activities($user, $selection, $kind), 'dates'))));
-        sort($dates);
+        $titles = [];
 
-        return $dates;
+        foreach ($this->activityModels($user, $selection, $kind) as $activity) {
+            $title = trim((string) ($activity->details['title'] ?? '')) ?: $kind->label();
+
+            foreach ($this->datesOf($activity, $selection) as $date) {
+                $titles[$date] = array_values(array_unique([...($titles[$date] ?? []), $title]));
+            }
+        }
+
+        ksort($titles);
+
+        return $titles;
     }
 
     /**
      * @return list<ReserveActivity>
      */
     private function activities(User $user, PayAuditSelection $selection, ScheduleActivityKind $kind): array
+    {
+        return $this->activityModels($user, $selection, $kind)
+            ->map(fn (ScheduleActivity $activity): array => ['activity_id' => $activity->id, 'activity_revision' => $activity->revision, 'dates' => $this->datesOf($activity, $selection)])
+            ->filter(fn (array $activity): bool => $activity['dates'] !== [])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return Collection<int, ScheduleActivity>
+     */
+    private function activityModels(User $user, PayAuditSelection $selection, ScheduleActivityKind $kind): Collection
     {
         $from = $selection->startsOn;
         $to = $selection->endsOn;
@@ -102,21 +125,25 @@ class ScheduleEvidenceAdapter
                     ->where(fn (Builder $end) => $end->whereNull('ends_at')->orWhere('ends_at', '>', $from->toDateTimeString())))
                 ->orWhere(fn (Builder $allDay) => $allDay->whereNull('starts_at')->whereBetween('service_date', [$from->toDateString(), $to->toDateString()])))
             ->orderBy('id')
-            ->get()
-            ->map(function (ScheduleActivity $activity) use ($from, $to): array {
-                $first = $activity->starts_at?->utc()->startOfDay() ?? $activity->service_date;
-                $last = $activity->ends_at?->utc()->subSecond()->startOfDay() ?? $first;
-                $dates = [];
+            ->get();
+    }
 
-                for ($date = $first->max($from); $date->lessThanOrEqualTo($last->min($to)); $date = $date->addDay()) {
-                    $dates[] = $date->toDateString();
-                }
+    /**
+     * The UTC Days of the selection an activity covers.
+     *
+     * @return list<string>
+     */
+    private function datesOf(ScheduleActivity $activity, PayAuditSelection $selection): array
+    {
+        $first = $activity->starts_at?->utc()->startOfDay() ?? $activity->service_date;
+        $last = $activity->ends_at?->utc()->subSecond()->startOfDay() ?? $first;
+        $dates = [];
 
-                return ['activity_id' => $activity->id, 'activity_revision' => $activity->revision, 'dates' => $dates];
-            })
-            ->filter(fn (array $activity): bool => $activity['dates'] !== [])
-            ->values()
-            ->all();
+        for ($date = $first->max($selection->startsOn); $date->lessThanOrEqualTo($last->min($selection->endsOn)); $date = $date->addDay()) {
+            $dates[] = $date->toDateString();
+        }
+
+        return $dates;
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Services\PayAudit;
 
+use App\DTOs\FlightRecord;
 use App\Enums\FlightParticipation;
 use App\Enums\PayAuditInputType;
 use App\Enums\PayAuditSelectionMode;
@@ -12,6 +13,7 @@ use App\Models\PayAuditInput;
 use App\Models\PilotFlightLeg;
 use App\Models\ScheduleImport;
 use App\Models\User;
+use App\Services\Logbook\FlightRecordCandidates;
 use App\Services\Logbook\LogbookDuplicateFinder;
 use App\Services\PilotSchedule\FlightsNeedingLogbookEntries;
 use Carbon\CarbonImmutable;
@@ -28,7 +30,8 @@ use Illuminate\Support\Collection;
  *
  * @phpstan-type Action array{label: string, href?: string, day?: array{type: string, date: string}}
  * @phpstan-type Item array{key: string, label: string, detail: ?string, action: ?Action}
- * @phpstan-type Task array{key: string, title: string, status: PayAuditTaskStatus, summary: string, why: string, items: list<Item>, inline: ?string, action: ?Action}
+ * @phpstan-type Task array{key: string, title: string, status: PayAuditTaskStatus, summary: string, why: string, items: list<Item>, inline: ?string, action: ?Action, bulk: ?string}
+ * @phpstan-type BulkOption array{subject: string, label: string, detail: ?string, current: ?string}
  * @phpstan-type Step array{key: string, letter: string, title: string, status: PayAuditTaskStatus, note: ?string, tasks: list<Task>}
  * @phpstan-type Results array{calculated: list<string>, zero: list<string>, conditional: array<string, list<string>>, waiting: list<string>, unsupported: list<string>, guarantees: list<string>, notCalculated: list<string>}
  * @phpstan-type Preparation array{steps: list<Step>, open: int, complete: int, counted: int, unsupported: int, duplicates: int, results: Results}
@@ -48,6 +51,7 @@ class PayAuditPreparation
         private ScheduleEvidenceAdapter $schedule,
         private FlightsNeedingLogbookEntries $needingEntries,
         private LogbookDuplicateFinder $duplicates,
+        private FlightRecordCandidates $candidates,
     ) {}
 
     /**
@@ -98,9 +102,9 @@ class PayAuditPreparation
      * @param  ?Action  $action
      * @return Task
      */
-    private function task(string $key, string $title, PayAuditTaskStatus $status, string $summary, string $why, array $items = [], ?array $action = null, ?string $inline = null): array
+    private function task(string $key, string $title, PayAuditTaskStatus $status, string $summary, string $why, array $items = [], ?array $action = null, ?string $inline = null, ?string $bulk = null): array
     {
-        return ['key' => $key, 'title' => $title, 'status' => $status, 'summary' => $summary, 'why' => $why, 'items' => $items, 'inline' => $inline, 'action' => $action];
+        return ['key' => $key, 'title' => $title, 'status' => $status, 'summary' => $summary, 'why' => $why, 'items' => $items, 'inline' => $inline, 'action' => $action, 'bulk' => $bulk];
     }
 
     /**
@@ -258,6 +262,16 @@ class PayAuditPreparation
         $inScope = array_values(array_filter($report['activities'], fn (array $activity): bool => $activity['scope'] !== 'context' && $activity['completed']));
         $unplaced = array_values(array_filter($inScope, fn (array $activity): bool => $activity['inclusion'] === 'needs_review'));
         $noBlock = array_values(array_filter($inScope, fn (array $activity): bool => $activity['inclusion'] === 'included' && $activity['block_state'] === 'needs_evidence'));
+        $entryHref = fn (string $publicId): string => route('logbook.entries.show', ['entry' => $publicId, 'audit' => $audit]);
+        $suggested = $this->suggestedLegs($user, array_column($unplaced, 'entry_id'));
+        $entryForLeg = [];
+
+        foreach ($unplaced as $activity) {
+            if (isset($suggested[$activity['entry_id']])) {
+                $entryForLeg[$suggested[$activity['entry_id']]->id] = $activity['entry_public_id'];
+            }
+        }
+
         $actualsWhy = 'Actual block comes only from a confirmed logbook entry. Scheduled times are never used in its place.';
 
         return [
@@ -266,8 +280,11 @@ class PayAuditPreparation
                 : $this->task('unlogged', 'Flights without an entry', PayAuditTaskStatus::NeedsInput,
                     trans_choice('{1} :count scheduled flight has ended without a logbook entry.|[2,*] :count scheduled flights have ended without a logbook entry.', $unlogged->count(), ['count' => $unlogged->count()]),
                     $actualsWhy,
-                    $this->limited($unlogged->map(fn (PilotFlightLeg $leg): array => $this->item('leg-'.$leg->public_id, $leg->displayDesignator().' '.$leg->routeLabel(), $leg->scheduled_departure_at->utc()->format('Y-m-d H:i').'Z',
-                        ['label' => $leg->participation === FlightParticipation::Deadhead ? 'Log positioning' : 'Log flight', 'href' => route('logbook.entries.create', ['leg' => $leg->public_id, 'audit' => $audit])]))->all())),
+                    $this->limited($unlogged->map(fn (PilotFlightLeg $leg): array => isset($entryForLeg[$leg->id])
+                        ? $this->item('leg-'.$leg->public_id, $leg->displayDesignator().' '.$leg->routeLabel(), $leg->scheduled_departure_at->utc()->format('Y-m-d H:i').'Z · A confirmed entry may already be this flight',
+                            ['label' => 'Review suggested entry', 'href' => $entryHref($entryForLeg[$leg->id])])
+                        : $this->item('leg-'.$leg->public_id, $leg->displayDesignator().' '.$leg->routeLabel(), $leg->scheduled_departure_at->utc()->format('Y-m-d H:i').'Z',
+                            ['label' => $leg->participation === FlightParticipation::Deadhead ? 'Log positioning' : 'Log flight', 'href' => route('logbook.entries.create', ['leg' => $leg->public_id, 'audit' => $audit])]))->all())),
             $drafts->isEmpty()
                 ? $this->task('drafts', 'Draft entries', PayAuditTaskStatus::Complete, 'No draft entries in these dates.', 'A draft is not counted until you confirm it.')
                 : $this->task('drafts', 'Draft entries', PayAuditTaskStatus::NeedsInput,
@@ -279,7 +296,13 @@ class PayAuditPreparation
                 ? $this->task('unplaced', 'Flights not on your schedule', PayAuditTaskStatus::Complete, 'Every confirmed flight is linked to your schedule or confirmed for the audit.', 'A confirmed flight not linked to your schedule counts only once you confirm it was Kalitta flying.', inline: 'inclusion')
                 : $this->task('unplaced', 'Flights not on your schedule', PayAuditTaskStatus::NeedsReview,
                     trans_choice('{1} :count confirmed flight is not linked to your schedule.|[2,*] :count confirmed flights are not linked to your schedule.', count($unplaced), ['count' => count($unplaced)]),
-                    'A confirmed flight not linked to your schedule counts only once you confirm it was Kalitta flying.', inline: 'inclusion'),
+                    'A confirmed flight not linked to your schedule counts only once you confirm it was Kalitta flying. Where one matches a scheduled flight, linking it from the entry uses the schedule instead of a confirmation.',
+                    $this->limited(array_values(array_map(fn (array $activity): array => $this->item('suggestion-'.$activity['entry_public_id'],
+                        trim(($activity['designator'] ?? 'Flight').' '.($activity['route'] ?? '')),
+                        $activity['departure_date'].' · Likely '.$suggested[$activity['entry_id']]->displayDesignator().' '.$suggested[$activity['entry_id']]->routeLabel().' on '.$suggested[$activity['entry_id']]->service_date->toDateString().' in your schedule',
+                        ['label' => 'Review link', 'href' => $entryHref($activity['entry_public_id'])]),
+                        array_filter($unplaced, fn (array $activity): bool => isset($suggested[$activity['entry_id']]))))),
+                    inline: 'inclusion'),
             $noBlock === []
                 ? $this->task('block', 'Actual block evidence', PayAuditTaskStatus::Complete, 'Every included flight has a known actual block.', 'Flight credit is 1 PCH per hour of actual block (§5.E).')
                 : $this->task('block', 'Actual block evidence', PayAuditTaskStatus::NeedsInput,
@@ -298,6 +321,30 @@ class PayAuditPreparation
     }
 
     /**
+     * The one unlogged schedule leg each confirmed, unlinked entry most likely belongs to, by entry
+     * ID, found with the same matcher as logbook imports. A leg two entries point to is left out.
+     *
+     * @param  list<int>  $entryIds
+     * @return array<int, PilotFlightLeg>
+     */
+    private function suggestedLegs(User $user, array $entryIds): array
+    {
+        if ($entryIds === []) {
+            return [];
+        }
+
+        $records = $user->logbookEntries()->whereKey($entryIds)->whereNull('pilot_flight_leg_id')->with('currentRevision')->get()
+            ->filter(fn (LogbookEntry $entry): bool => $entry->currentRevision !== null)
+            ->mapWithKeys(fn (LogbookEntry $entry): array => [$entry->id => FlightRecord::fromRevision($entry->currentRevision)])
+            ->all();
+        $legIds = array_filter(array_map(fn (array $result): ?int => $result['leg'], $this->candidates->forRecords($user, $records)));
+        $counts = array_count_values($legIds);
+        $legs = $user->pilotFlightLegs()->whereKey(array_keys($counts))->get()->keyBy('id');
+
+        return array_filter(array_map(fn (int $legId): ?PilotFlightLeg => $counts[$legId] === 1 ? $legs->get($legId) : null, $legIds));
+    }
+
+    /**
      * D. Day statements and deadhead carriers. A date is listed only where saved evidence (credited
      * activity, or reserve or training in the schedule) shows the statement changes a value.
      *
@@ -307,36 +354,29 @@ class PayAuditPreparation
      */
     private function dayTasks(User $user, PayAuditSelection $selection, array $report, Collection $inputs, CarbonImmutable $lastActual): array
     {
-        $first = $selection->startsOn->toDateString();
-        $last = $lastActual->toDateString();
-        $within = fn (string $date): bool => $date >= $first && $date <= $last;
         $stated = fn (PayAuditInputType $type): array => $inputs->where('type', $type)->map(fn (PayAuditInput $input): string => (string) $input->subject_date?->toDateString())->flip()->all();
-        $reserveDates = array_values(array_filter(array_unique(array_merge([], ...array_column($this->schedule->reserveActivities($user, $selection), 'dates'))), $within));
-        $trainingDates = array_values(array_filter($this->schedule->activityDates($user, $selection, ScheduleActivityKind::Training), $within));
-        $creditDates = collect($report['components'])->filter(fn (array $component): bool => in_array($component['code'], self::DAY_OFF_SENSITIVE, true))->pluck('date')->all();
-        $dayOffDates = array_values(array_filter(array_unique([...$creditDates, ...$reserveDates, ...$trainingDates]), $within));
-        sort($dayOffDates);
-        sort($reserveDates);
+        $context = $this->dayContext($user, $selection, $report, $lastActual);
         $deadheads = array_values(array_filter($report['components'], fn (array $component): bool => $component['rule_id'] === PayRuleCatalog::AIR_DEADHEAD && $component['leg_public_id'] !== null && $component['state'] !== 'known'));
         $recorded = $inputs->filter(fn (PayAuditInput $input): bool => in_array($input->type, self::IF_APPLICABLE, true))->sortBy(fn (PayAuditInput $input): string => $input->subject_date?->toDateString().$input->type->value)->values();
+        $carrierWhy = '§5.H.1 credits 50% of scheduled block on a passenger carrier and 50% of actual block on a non-passenger carrier. The carrier code alone does not show which.';
 
         return [
-            $this->dateTask('day_status', 'Day off or work day', PayAuditInputType::DayStatus, $dayOffDates, $stated(PayAuditInputType::DayStatus),
+            $this->dateTask('day_status', 'Day off or work day', PayAuditInputType::DayStatus, $context['day_status'], $stated(PayAuditInputType::DayStatus),
                 'Flying on a Scheduled Duty Free Day Off is paid × 1.5 above Monthly Pay (§5.L.1); reserve, deadhead and training on one are paid under §5.L.2. Until you state it, those credits assume a work day.',
-                'No flying, reserve or training on these dates up to the cutoff.', 'Day with credited activity'),
-            $this->dateTask('reserve_status', 'Reserve performed', PayAuditInputType::ReserveStatus, $reserveDates, $stated(PayAuditInputType::ReserveStatus),
+                'No flying, reserve or training on these dates up to the cutoff.'),
+            $this->dateTask('reserve_status', 'Reserve performed', PayAuditInputType::ReserveStatus, $context['reserve_status'], $stated(PayAuditInputType::ReserveStatus),
                 'Planned reserve is not evidence you performed it. R-1 to R-3 earn at least 4 PCH for the Day (§5.G); R-4 earns none (§25.D.6).',
-                'No reserve in your saved schedule up to the cutoff.', 'Reserve in your schedule'),
-            $this->dateTask('training_status', 'Training attended', PayAuditInputType::TrainingStatus, $trainingDates, $stated(PayAuditInputType::TrainingStatus),
+                'No reserve in your saved schedule up to the cutoff.'),
+            $this->dateTask('training_status', 'Training attended', PayAuditInputType::TrainingStatus, $context['training_status'], $stated(PayAuditInputType::TrainingStatus),
                 'A scheduled training day is not evidence you attended. Training is 4 PCH toward Monthly Pay when fewer than 16 Days are scheduled in the contract Month (§5.N.2).',
-                'No training in your saved schedule up to the cutoff.', 'Training in your schedule'),
+                'No training in your saved schedule up to the cutoff.'),
             $deadheads === []
                 ? $this->task('deadhead_carrier', 'Deadhead carrier', $this->hasDeadheads($report) ? PayAuditTaskStatus::Complete : PayAuditTaskStatus::NotApplicable,
                     $this->hasDeadheads($report) ? 'Every air deadhead has its carrier category and the timing it needs.' : 'No air deadheads in these dates.',
-                    '§5.H.1 credits 50% of scheduled block on a passenger carrier and 50% of actual block on a non-passenger carrier. The carrier code alone does not show which.', inline: 'deadhead')
+                    $carrierWhy, inline: 'deadhead')
                 : $this->task('deadhead_carrier', 'Deadhead carrier', PayAuditTaskStatus::NeedsInput,
                     trans_choice('{1} :count air deadhead needs its carrier category or timing.|[2,*] :count air deadheads need their carrier category or timing.', count($deadheads), ['count' => count($deadheads)]),
-                    '§5.H.1 credits 50% of scheduled block on a passenger carrier and 50% of actual block on a non-passenger carrier. The carrier code alone does not show which.', inline: 'deadhead'),
+                    $carrierWhy, inline: 'deadhead', bulk: count($deadheads) > 1 ? PayAuditInputType::DeadheadCarrier->value : null),
             $this->task('other_days', 'Other Day statements', $recorded->isEmpty() ? PayAuditTaskStatus::IfApplicable : PayAuditTaskStatus::Complete,
                 $recorded->isEmpty() ? 'Nothing recorded. Record one only if it happened.' : trans_choice('{1} :count statement recorded.|[2,*] :count statements recorded.', $recorded->count(), ['count' => $recorded->count()]),
                 'Your schedule cannot show vacation or Personal Days, sick leave, CBT completions, company-assigned one-in-sevens or Duty on a day off. Nothing is assumed when they are not recorded.',
@@ -345,28 +385,108 @@ class PayAuditPreparation
     }
 
     /**
-     * A statement needed on each listed date, each with its own action.
+     * The Days, up to the cutoff, where each schedule-backed statement changes a value, with the
+     * saved evidence that puts them there: credited flying, deadhead, reserve or training for the
+     * day-off statement, and the schedule's reserve or training titles for the others. The
+     * evidence is shown to the pilot as context and never becomes the statement.
      *
-     * @param  list<string>  $dates
+     * @param  Report  $report
+     * @return array{day_status: array<string, string>, reserve_status: array<string, string>, training_status: array<string, string>}
+     */
+    private function dayContext(User $user, PayAuditSelection $selection, array $report, CarbonImmutable $lastActual): array
+    {
+        $first = $selection->startsOn->toDateString();
+        $last = $lastActual->toDateString();
+        $within = fn (string $date): bool => $date >= $first && $date <= $last;
+        $reserve = array_filter($this->schedule->activityTitles($user, $selection, ScheduleActivityKind::Reserve), $within, ARRAY_FILTER_USE_KEY);
+        $training = array_filter($this->schedule->activityTitles($user, $selection, ScheduleActivityKind::Training), $within, ARRAY_FILTER_USE_KEY);
+        $activity = [];
+
+        foreach ($report['components'] as $component) {
+            if (in_array($component['code'], self::DAY_OFF_SENSITIVE, true) && $within($component['date'])) {
+                $activity[$component['date']][] = $component['label'];
+            }
+        }
+
+        foreach ([$reserve, $training] as $planned) {
+            foreach ($planned as $date => $titles) {
+                $activity[$date] = [...($activity[$date] ?? []), ...array_map(fn (string $title): string => 'Planned '.$title, $titles)];
+            }
+        }
+
+        ksort($activity);
+        $describe = fn (array $titles): string => implode(' · ', array_unique($titles));
+
+        return [
+            'day_status' => array_map($describe, $activity),
+            'reserve_status' => array_map(fn (array $titles): string => 'Planned '.$describe($titles), $reserve),
+            'training_status' => array_map(fn (array $titles): string => 'Planned '.$describe($titles), $training),
+        ];
+    }
+
+    /**
+     * What the pilot can select when recording one answer for several Days or deadheads: the
+     * Days or deadheads a task lists, or for a statement the schedule cannot show, every Day up
+     * to the cutoff. Each option carries its evidence and its current answer.
+     *
+     * @param  Report  $report
+     * @return list<BulkOption>
+     */
+    public function bulkOptions(User $user, PayAuditSelection $selection, array $report, PayAuditInputType $type): array
+    {
+        $lastActual = $selection->endsOn->min($selection->cutoff);
+        $inputs = $user->payAuditInputs()->active()->where('context', $selection->context)->where('type', $type)->get();
+
+        if ($type === PayAuditInputType::DeadheadCarrier) {
+            $current = $inputs->mapWithKeys(fn (PayAuditInput $input): array => [(int) $input->pilot_flight_leg_id => $input->value]);
+
+            return array_values(array_map(fn (array $component): array => [
+                'subject' => (string) $component['leg_public_id'],
+                'label' => $component['date'],
+                'detail' => 'DH '.$component['label'],
+                'current' => $current->get((int) $component['leg_id']),
+            ], array_filter($report['components'], fn (array $component): bool => $component['rule_id'] === PayRuleCatalog::AIR_DEADHEAD && $component['leg_public_id'] !== null && $component['date'] <= $lastActual->toDateString())));
+        }
+
+        $current = $inputs->mapWithKeys(fn (PayAuditInput $input): array => [(string) $input->subject_date?->toDateString() => $input->value]);
+        $context = $this->dayContext($user, $selection, $report, $lastActual)[$type->value] ?? null;
+
+        if ($context === null) {
+            $context = [];
+
+            for ($date = $selection->startsOn; $date->lessThanOrEqualTo($lastActual); $date = $date->addDay()) {
+                $context[$date->toDateString()] = null;
+            }
+        }
+
+        return array_map(fn (string $date, ?string $detail): array => ['subject' => $date, 'label' => $date, 'detail' => $detail, 'current' => $current->get($date)], array_keys($context), array_values($context));
+    }
+
+    /**
+     * A statement needed on each listed date, each with its own action and the evidence that
+     * lists it.
+     *
+     * @param  array<string, string>  $context  Evidence by date.
      * @param  array<string, int>  $stated
      * @return Task
      */
-    private function dateTask(string $key, string $title, PayAuditInputType $type, array $dates, array $stated, string $why, string $none, string $detail): array
+    private function dateTask(string $key, string $title, PayAuditInputType $type, array $context, array $stated, string $why, string $none): array
     {
-        if ($dates === []) {
+        if ($context === []) {
             return $this->task($key, $title, PayAuditTaskStatus::NotApplicable, $none, $why);
         }
 
-        $missing = array_values(array_filter($dates, fn (string $date): bool => ! isset($stated[$date])));
+        $missing = array_values(array_filter(array_keys($context), fn (string $date): bool => ! isset($stated[$date])));
 
         if ($missing === []) {
-            return $this->task($key, $title, PayAuditTaskStatus::Complete, trans_choice('{1} Stated for the :count day that needs it.|[2,*] Stated for all :count days that need it.', count($dates), ['count' => count($dates)]), $why);
+            return $this->task($key, $title, PayAuditTaskStatus::Complete, trans_choice('{1} Stated for the :count day that needs it.|[2,*] Stated for all :count days that need it.', count($context), ['count' => count($context)]), $why);
         }
 
         return $this->task($key, $title, PayAuditTaskStatus::NeedsInput,
             trans_choice('{1} :count day needs your statement.|[2,*] :count days need your statement.', count($missing), ['count' => count($missing)]),
             $why,
-            $this->limited(array_map(fn (string $date): array => $this->item($key.'-'.$date, $date, $detail, ['label' => 'Record', 'day' => ['type' => $type->value, 'date' => $date]]), $missing)));
+            $this->limited(array_map(fn (string $date): array => $this->item($key.'-'.$date, $date, $context[$date], ['label' => 'Record', 'day' => ['type' => $type->value, 'date' => $date]]), $missing)),
+            bulk: count($missing) > 1 ? $type->value : null);
     }
 
     /**

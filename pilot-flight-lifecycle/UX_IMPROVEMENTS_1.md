@@ -111,7 +111,7 @@ Compute completion from persisted evidence. Allow users to resume after navigati
 
 Permit partial previews, clearly labeled. Do not imply a complete gross-pay audit is available merely because user-input tasks are finished.
 
-6. [ ] Reduce repeated entry without inventing facts
+6. [x] Reduce repeated entry without inventing facts
 Reuse supported existing evidence and suggest matches or statements for review.
 
 Allow explicit bulk confirmation of selected dates/items with a shared source where appropriate. Show the selection and resulting changes before saving.
