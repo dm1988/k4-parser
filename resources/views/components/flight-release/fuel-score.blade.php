@@ -2,12 +2,18 @@
 
 <div {{ $attributes->merge(['class' => 'flex min-w-0 flex-col gap-5 p-3 sm:p-5']) }}>
     <section aria-labelledby="fuel-score-summary-heading" class="flex min-w-0 flex-col gap-3">
-        <div class="flex flex-wrap items-end justify-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
                 <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Source release fields</p>
                 <h3 id="fuel-score-summary-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">Fuel summary <x-flight-release.planning-qualifier :show="$model->isPreliminary()" /></h3>
             </div>
-            <p class="text-xs font-semibold text-[#4A5568] dark:text-slate-400">No score or status inferred</p>
+
+            @if ($calculatorUrl)
+                <a href="{{ $calculatorUrl }}" target="_blank" rel="noopener noreferrer"
+                    class="ms-auto inline-flex w-fit items-center gap-2 rounded-lg bg-[#1B365D] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#142a49] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] focus-visible:ring-offset-2 dark:bg-[#C5A059] dark:text-[#0B0E14] dark:hover:bg-[#d3b271] dark:focus-visible:ring-offset-slate-900">
+                    Open offline fuel calculator <span class="sr-only">(opens in a new tab)</span>
+                </a>
+            @endif
         </div>
 
         <dl class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
@@ -26,13 +32,6 @@
             @endforeach
         </dl>
     </section>
-
-    @if ($calculatorUrl)
-        <a href="{{ $calculatorUrl }}" target="_blank" rel="noopener noreferrer"
-            class="inline-flex w-fit items-center gap-2 rounded-lg bg-[#1B365D] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#142a49] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] focus-visible:ring-offset-2 dark:bg-[#C5A059] dark:text-[#0B0E14] dark:hover:bg-[#d3b271] dark:focus-visible:ring-offset-slate-900">
-            Open offline fuel calculator <span class="sr-only">(opens in a new tab)</span>
-        </a>
-    @endif
 
     @if ($model->fuelScoreWaypoints() !== [])
         <section aria-labelledby="fuel-waypoint-heading" class="flex min-w-0 flex-col gap-3">

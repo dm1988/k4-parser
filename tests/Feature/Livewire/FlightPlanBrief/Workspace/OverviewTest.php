@@ -360,7 +360,7 @@ class OverviewTest extends FlightPlanBriefTestCase
             ->assertSeeText('k lbs')
             ->assertSeeText('Taxi')
             ->assertSeeText('Not present in this release')
-            ->assertSeeText('No score or status inferred')
+            ->assertDontSeeText('No score or status inferred')
             ->assertSeeText('does not calculate a fuel score')
             ->assertSeeText('Waypoint fuel')
             ->assertSeeText('Open offline fuel calculator')

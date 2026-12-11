@@ -120,6 +120,10 @@ Screenshot review follow-up (2026-11-21): Reviewed `IMG_0533.jpg` and corrected 
 
 Screenshot follow-up commit message: `style: simplify fuel inputs and align calculator controls`
 
+Flight Plan Brief layout follow-up (2026-12-11): Removed “No score or status inferred” from the Fuel summary header on `/flight-plan-brief/fuel` and vertically centered the right-aligned offline fuel calculator button beside the heading. The focused workspace test passed (126 assertions), and Pint passed. The task's single Larastan run reported an existing redundant `is_string()` check in `app/Models/User.php:180`.
+
+Layout follow-up commit message: `style: align the offline fuel calculator with the fuel summary heading`
+
 ## Unified upload
 Currently: 2 tabs have 2 different upload points, user has to choose
 Goal: Have one unified upload path. Service will determine if a schedule or flight plan has been uploaded.
