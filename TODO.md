@@ -469,6 +469,128 @@ Private LogTen verification (2026-12-04). All 1,646 source records matched the U
 
 Follow-up commit message `docs: reconcile private LogTen preview counts`
 
+### Browser acceptance results (2026-12-05)
+
+**Goal.** Record the current keyboard, responsive-layout and theme acceptance results for Saved releases, Logbook, the entry editor, LogTen import review and Search flights.
+
+**Initial browser result.** This is a partial acceptance record, stopped at the owner's request. Placeholder contrast failed in Logbook and Search flights. The existing-entry editor passed the exercised checks. Saved-release and import-review coverage remained blocked. At this checkpoint none of the suggested fixes below had been implemented; see the follow-up outcome below for the current implementation and verification status. This is not complete Phase 2 browser sign-off.
+
+**Session and evidence.** Used the connected Chrome tab on the same local app origin, with exact CSS viewports of 1440 × 900 and 390 × 844. App interactions used keyboard focus traversal, Enter, Escape and text entry; theme changes used the app's account-menu selector. First-letter selection worked for native selects; arrow-key behavior was not established. Initial System mode rendered dark; explicit Light and Dark settings were subsequently exercised, and System mode and the normal browser size were restored. No records were saved, confirmed, amended, deleted, relinked or imported, and no active brief was replaced. No new preview was uploaded. The deployed local commit SHA and Chrome version were not captured; the GitHub branch used for this documentation is not evidence of the exact browser build tested.
+
+**Privacy.** This record excludes flight details, remarks, record identifiers, account details and screenshots of private records. Matching searches below refer to an existing record without publishing its query.
+
+#### Acceptance matrix
+
+Pass means the stated checks passed for the existing data exercised. Fail means an observed issue exists even if other checks passed. Blocked means required coverage could not be completed; it is not a demonstrated application defect. Partial coverage and remaining prerequisites are detailed below.
+
+| Screen | Desktop light, 1440 × 900 | Desktop dark, 1440 × 900 | Mobile light, 390 × 844 | Mobile dark, 390 × 844 |
+| --- | --- | --- | --- | --- |
+| Saved releases | Blocked, partial | Blocked, partial | Blocked, partial | Blocked, partial |
+| Logbook | Fail, partial | Fail, partial | Fail, partial | Fail, partial |
+| Existing-entry editor | Pass | Pass | Pass | Pass |
+| LogTen import review | Blocked | Blocked | Blocked | Blocked |
+| Search flights | Fail | Fail | Fail | Fail |
+
+The Logbook and Search flights failures are the placeholder contrast findings below; their exercised functional interactions worked. The import review was not reached in any combination. Its blocker was established at the upload entry point, not through four completed review-screen tests. Saved releases' native-dialog limitation was observed on desktop in rendered dark mode; it was not reopened in the other combinations after it stalled the connection.
+
+#### Confirmed findings: placeholder text contrast
+
+**Problem.** The Aircraft filter example in Logbook and the query-field examples in Search flights have insufficient contrast against their input backgrounds. Labels and entered values remained readable. For this acceptance check, the normal-text criterion was at least 4.5:1; placeholder text is not exempt merely because the field also has a label.
+
+The observed computed colors were:
+
+| Theme | Placeholder color | Input background | Calculated contrast |
+| --- | --- | --- | --- |
+| Light | `oklch(0.707 0.022 261.325)` | `rgb(255, 255, 255)` | Approximately 2.60:1 |
+| Dark | `oklch(0.551 0.027 264.364)` | `oklch(0.278 0.033 256.848)` | Approximately 3.04:1 |
+
+Ratios were calculated from computed CSS colors by converting OKLCH through OKLab to linear sRGB and using relative luminance. They are color calculations, not screenshot pixel estimates or a full accessibility audit. Both screens' colors were measured at desktop size; Search flights' same colors were also directly checked at mobile size. The mobile Logbook contrast rating uses the observed shared appearance and desktop measurement; an independent mobile color capture remains useful in the follow-up.
+
+Reproduction starts with the named page freshly loaded, focus at the start of the document, the stated viewport set and the stated theme already selected. Tab counts describe the observed navigation order and can change if navigation or feature access changes.
+
+| Finding | Screen / route | Viewport | Theme | Exact keystrokes | Expected | Observed |
+| --- | --- | --- | --- | --- | --- | --- |
+| Contrast 1 | Logbook, `/logbook` | 1440 × 900 | Light | `Tab ×14` to Aircraft (tail), leave blank | Placeholder at least 4.5:1 | Approximately 2.60:1 |
+| Contrast 1 | Logbook, `/logbook` | 1440 × 900 | Dark | `Tab ×14` to Aircraft (tail), leave blank | Placeholder at least 4.5:1 | Approximately 3.04:1 |
+| Contrast 1 | Logbook, `/logbook` | 390 × 844 | Light | `Tab ×14` to Aircraft (tail), leave blank | Readable placeholder at least 4.5:1 | Same low-contrast appearance; desktop color measurement 2.60:1 |
+| Contrast 1 | Logbook, `/logbook` | 390 × 844 | Dark | `Tab ×14` to Aircraft (tail), leave blank | Readable placeholder at least 4.5:1 | Same low-contrast appearance; desktop color measurement 3.04:1 |
+| Contrast 2 | Search flights, `/flights/search` | 1440 × 900 | Light | `Tab ×9` to Flight number, leave blank | Placeholder at least 4.5:1 | Approximately 2.60:1 |
+| Contrast 2 | Search flights, `/flights/search` | 1440 × 900 | Dark | `Tab ×9` to Flight number, leave blank | Placeholder at least 4.5:1 | Approximately 3.04:1 |
+| Contrast 2 | Search flights, `/flights/search` | 390 × 844 | Light | `Tab ×9` to Flight number, leave blank | Placeholder at least 4.5:1 | Approximately 2.60:1 |
+| Contrast 2 | Search flights, `/flights/search` | 390 × 844 | Dark | `Tab ×9` to Flight number, leave blank | Placeholder at least 4.5:1 | Approximately 3.04:1 |
+
+**Suggested correction, not implemented.** Darken light-theme placeholders and lighten dark-theme placeholders until each passes against its actual input background. Start by reviewing the shared [text input component](resources/views/components/text-input.blade.php), [app styles](resources/css/app.css), and the [Logbook view](resources/views/livewire/logbook.blade.php). These are investigation locations, not a source-code root-cause finding. Preserve persistent visible labels and distinguish examples from entered values. Recheck both themes and viewports after the styling change; do not replace this with assertions that merely mirror CSS classes.
+
+#### Exercised workflows and coverage limits
+
+| Screen | Observed behavior | Remaining coverage / prerequisite |
+| --- | --- | --- |
+| Saved releases, `/flight-plan-brief/saved` | Reached from Flight Plan Brief by keyboard. Available release status and unmatched state were readable. Open in brief and Delete were reachable in all four combinations, with focus indicators and no page-width overflow observed. | Need suitable linked and revised releases to verify their state and ordering display. Opening a release could replace the active brief, so it was not activated. Native confirmation cancellation and trigger-focus return remain unverified. |
+| Logbook, `/logbook` | Type, Status and Aircraft controls were reached by keyboard. Simulator and Draft selections and a synthetic nonmatching tail filter updated the list; filters were cleared. Focus stayed on the edited filter during updates. Existing row links opened an entry. | The available totals contained only flight entries. Need simulator and non-flying records to verify distinct totals and enough entries to expose pagination. Not every select option was exercised; native-select arrow behavior remains unverified. |
+| Existing-entry editor | Tabbed through the entire existing linked entry in each combination without changing its values. Labels and order were clear, including UTC date, actual OUT/OFF/ON/IN, durations, role/counts and final actions. Planned schedule references were explicitly separated from actual times. Focused controls scrolled into view. | Pass is limited to the existing-entry form and read-only traversal. New-entry and other prefill variants were not independently exercised. No save, confirmation, amendment or unlink was performed. |
+| LogTen import review | Followed Logbook → Import LogTen Pro. The destination exposed the upload form and no accessible existing-preview link. | Need an existing preview reachable through the UI. Outcome filters, review reasons, pagination, keyboard selection, eligible-row counts and totals were not exercised. No preview was uploaded, applied or discarded. This does not establish that no preview exists in storage. |
+| Search flights, `/flights/search` | Opened from the header. Submitted an existing-flight query with Enter, verified matching source labels, observed a linked Schedule/Logbook flight grouped once, and followed its Logbook source to the expected entry. A valid synthetic no-results query (`9999`) showed the empty state, and Clear reset the query in all combinations. | Fail reflects contrast, not the matching/grouping/source-link workflows. Not every filter combination or source destination was tested. Query submission/Clear performs page navigation and restarts focus traversal; result-focused restoration was not established. |
+
+**Cross-screen observations.** No keyboard trap, skipped control in the traversed editor, or page-width overflow hiding controls was observed in the exercised paths. Focused control bounds stayed within the tested viewport. This is not a guarantee that every focus-ring pixel, native date-picker segment or unvisited overlay was checked. The account menu closed with Escape and returned focus to its trigger.
+
+#### Browser limitation: native release confirmation
+
+On the freshly loaded Saved releases page at 1440 × 900 in rendered dark mode, `Tab ×10`, then `Enter` on Delete opened a native JavaScript confirmation. Expected behavior was cancellation with `Escape` and focus returning to Delete. The browser connection timed out dispatching the opening key and then refused further keyboard input while the native dialog was active. Its fallback dismissal attempt also timed out. The owner cancelled the dialog and logged in again; the remaining checks then resumed.
+
+This is a browser-tool blocker, not evidence that the application cannot cancel the dialog. No deletion was confirmed. Cancellation and return focus must be checked manually in Chrome, in all four combinations. Do not repeat the stalled automation path against private records.
+
+#### Suggestions and stopping point
+
+1. **Fix the confirmed contrast issue first.** Verify the actual rendered placeholder colors after the change, retain visible labels, and repeat the affected Logbook/Search checks in both sizes and themes.
+2. **Prepare a reusable synthetic acceptance dataset separately.** Include linked/unmatched and ordered/unordered release revisions, flight/simulator/positioning/ground entries, enough rows for pagination, and an import preview containing selectable eligible rows plus duplicate, changed, invalid and review cases. Creating this dataset is follow-up work, not part of the read-only session.
+3. **Make an existing preview discoverable if needed.** First establish whether one exists and whether the account can access it. If it exists but cannot be resumed from Import LogTen Pro, consider an owner-scoped Resume preview link with a clear status. Do not assume the missing link proves a feature defect.
+4. **Finish the blocked import checks without applying or discarding.** Exercise outcome filters, reasons and pagination; toggle an eligible row and select/clear eligible rows with the keyboard; verify counts and displayed totals against the synthetic preview. Check focus after each update and stop before persistence actions.
+5. **Complete the native-control checks manually.** Verify select arrow keys, confirmation Escape/Cancel and trigger-focus return. Consider an application dialog only if manual testing establishes a usability defect; replacing native confirmation solely to accommodate the browser tool is not a current recommendation.
+6. **Capture build provenance and close the release gate only after retest.** Record the served commit/build and browser version, collect only privacy-safe evidence, and update the pending Phase 2 browser checkpoint when contrast fixes and blocked cases are actually verified.
+
+**Initial documentation validation.** Reviewed the report against the recorded browser observations, retained the existing historical test results as historical evidence, checked relative repository links and the documentation-only diff, and excluded private flight/account data. That initial commit changed no application behavior, PHP, JavaScript, CSS, dependencies or data. Application tests, Pint and Larastan were not run for the initial documentation-only update.
+
+Documentation commit message: `docs: record partial Phase 2 browser acceptance results`
+
+#### Follow-up: contrast fix and acceptance setup
+
+**Outcome (2026-12-05, America/Anchorage).** Followed up [PR #16](https://github.com/dm1988/k4-parser/pull/16) against `pilot-flight-lifecycle` at `d95ca8bd6e237ce33e626735161ca5db90e1f6fb`. Preserved the initial browser results above as historical evidence. The owner authorized direct PHP tooling instead of Sail for this task; repository-wide instructions were not changed.
+
+**Contrast fixed in source.** The shared input now uses `placeholder:text-gray-500` on white and `dark:placeholder:text-gray-400` on gray-800. Calculations from the production build's actual Tailwind tokens give approximately **4.84:1 light** and **5.64:1 dark**, exceeding the 4.5:1 criterion. This also covers the blank new-entry OOOI examples. These are built-color checks, not a post-deployment browser pass.
+
+**Synthetic setup implemented.** `pilot:seed-acceptance {email}` prepares an existing, empty `.test` account in `local` or `testing` only. It requires the account's existing lifecycle access, refuses existing lifecycle records and repeat runs, and creates everything transactionally. It never creates credentials, grants permissions, changes another pilot's data or applies/discards the generated preview. It is not registered in `DatabaseSeeder`; no schema or dependency changes are required.
+
+The prepared account has two schedule legs, four releases (selected/newer, older linked, an unordered trip and unmatched), 51 confirmed one-hour flights, a two-hour simulator entry, 30 minutes of positioning, 15 minutes of ground, a standalone draft and an amendment draft. Logbook has a second page and confirmed totals remain Flight 51:00, Simulator 2:00, Positioning 0:30 and Ground 0:15. The unlogged leg permits checking schedule prefills without confirming an entry.
+
+A synthetic tab file goes through the existing normalizer and preview action. The resulting 106-row preview contains 101 new, one already imported, one changed, one possible duplicate, one needs review and one invalid record. Initially 101 rows are selected: Flight 100:00 and Simulator 2:00. Selecting the changed row makes 102 selected and Flight 102:00; adding the possible duplicate makes 103 selected and Flight 103:00. The second preview page has six rows. The existing upload page already lists the owner's recent imports, so a second resume feature was unnecessary.
+
+**Additional browser observations.** All Logbook type and status choices could be selected by first-letter keys and cleared on desktop dark. A text-field caret responded to ArrowLeft, but native-select arrow attempts still did not change the choice. The blank new-entry form exposed clear UTC and OOOI labels and OUT was reached without editing or saving; its served dark placeholder color was still the old color. The live account still had only flight totals, no Logbook pagination and no preview available from the upload page. No build/commit metadata was exposed by the page. The normal viewport was restored; no record or theme was changed by this follow-up browser pass.
+
+**Validation.** All **53 focused tests passed (405 assertions)**: the 12 new command/fixture cases plus `LogbookImportTest`, `LogbookEntryTest`, `SavedFlightReleaseTest` and `FlightSearchTest`. New cases verify environment/account/existing-data guards, unchanged account access and other records, replay refusal, preview reasons, pagination, selection counts and exact totals, clear/individual selection, an unapplied preview, recent-preview links, separate logbook totals and linked-source grouping. Tests used isolated in-memory SQLite. The production Vite build, changed-file Pint, the single focused Larastan pass (zero errors) and whitespace checks passed. Composer and npm lockfiles were unchanged.
+
+**Setup before final browser retest.** Pull this PR branch into the checkout serving the original browser origin and rebuild its assets. Use a dedicated `.test` account that already has lifecycle access and no lifecycle records; establish its credentials through the normal account workflow. Do not use the private pilot account or a production database. Then run:
+
+```sh
+php artisan pilot:seed-acceptance acceptance@example.test
+```
+
+Use that checkout's Sail wrapper if applicable. Substitute the dedicated account's actual `.test` address. Sign the browser into it, then open Logbook → Import LogTen Pro → Acceptance synthetic.
+
+| Remaining PR #16 item | Current status | Required to close browser acceptance |
+| --- | --- | --- |
+| Placeholder contrast | Source fixed; built-color calculations pass | Rebuild/reload the served app and measure both sizes/themes, including mobile Logbook and the blank new-entry form |
+| Reusable acceptance data | Implemented and tested | Run setup for the dedicated local account and use it in the connected browser |
+| Existing-preview discovery | Existing Recent imports feature verified with prepared data | Reach the generated preview from the upload page in the connected browser |
+| Import filtering, pagination, counts and totals | Automated Livewire checks pass without applying/discarding | Keyboard and visual checks in all four combinations, including individual selection and focus after updates |
+| Native selects and confirmations | First-letter selection works; native arrow/confirmation checks remain unverified | Manually check arrows and Escape/Cancel with trigger-focus return in Chrome, using synthetic records |
+| Build provenance and release gate | Source base and local validation recorded | Record the actual served commit/browser version after pulling; retain the pending browser checkpoint until retest succeeds |
+
+The implementation and automated checks are complete for this follow-up; **the four-combination browser release gate remains open**. This working checkout is separate from the machine serving the connected browser's localhost, so the source changes and synthetic data have not been applied to that app by this run. Historical matrix cells above were not converted into post-fix passes.
+
+Follow-up commit message: `fix: improve input contrast and prepare pilot lifecycle acceptance data`
+
+
+
 ## [x] Completed: Pilot flight lifecycle Phase 1 — Plan
 
 Outcome (2026-12-03). Delivered the Phase 1 release checkpoint on `pilot-flight-lifecycle`: Plan, Fly, and Review navigation, the persistent pilot-owned schedule with reconciliation review, private schedule ICS downloads with stable event UIDs, and Search flights. Existing award and extractor exports are unchanged. The step-by-step outcomes, validation, and open items are recorded in [FEATURES_IMPLEMENTATION.md](pilot-flight-lifecycle/FEATURES_IMPLEMENTATION.md#phase-1-plan).
