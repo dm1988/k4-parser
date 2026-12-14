@@ -30,6 +30,18 @@ class CrewBidRefreshTest extends TestCase
         $this->app->instance(CrewBidSecretStore::class, new InMemoryCrewBidSecretStore);
     }
 
+    public function test_locked_refresh_returns_to_the_selected_package_and_seat_even_with_a_worker_referrer(): void
+    {
+        $user = User::factory()->crewBidsAccess()->create();
+        $package = BidPackage::factory()->create();
+
+        $this->actingAs($user)->from(url('/offline-fuel-worker.js'))
+            ->post(route('crew-bids.employees.read', $package), ['use_saved_credentials' => 1, 'seat' => 'CA'])
+            ->assertRedirectToRoute('crew-bids.employees.index', ['package' => $package, 'seat' => 'CA'])
+            ->assertSessionHas('crew_bid_sync_error', 'Unlock your K4 connection to continue.')
+            ->assertSessionMissing('_old_input');
+    }
+
     public function test_missing_ranks_fail_in_background_without_replacing_the_last_good_snapshot(): void
     {
         Queue::fake();

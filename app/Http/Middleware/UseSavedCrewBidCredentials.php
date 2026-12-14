@@ -39,6 +39,13 @@ class UseSavedCrewBidCredentials
             if ($request->expectsJson()) {
                 return response()->json(['message' => $exception->getMessage()], 422);
             }
+            if ($request->routeIs('crew-bids.employees.read')) {
+                // A service worker may be the referrer for this form submission.
+                return to_route('crew-bids.employees.index', [
+                    'package' => $request->route('package'),
+                    'seat' => $request->input('seat') === 'CA' ? 'CA' : 'FO',
+                ])->with('crew_bid_sync_error', $exception->getMessage());
+            }
             $key = $request->routeIs('crew-bids.submissions.sync.*') ? 'crew_bid_import_error'
                 : ($request->is('crew-bids/submissions*') ? 'bid_submission_error' : 'crew_bid_sync_error');
 

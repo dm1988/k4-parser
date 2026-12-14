@@ -1148,3 +1148,7 @@ Commit message: `fix: standardize delay reporting UTC timestamps`
 ## Completed: January bid package uploads
 
 - [x] Correct prior-year January Overview dates only when a matching Lines PDF confirms the full roster, crew and credits. Verified January 2027 admin previews for 747 (132 lines, 111 trips) and 777 (106 lines, 85 trips).
+
+## Completed: Bid refresh redirects
+
+- [x] Let the browser handle bid refresh form navigation and return K4 session errors to the selected package and seat. Verified with a worker referrer regression test and the offline worker suite.

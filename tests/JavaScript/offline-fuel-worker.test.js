@@ -101,6 +101,15 @@ const worker = (caches = cacheStorage()) => {
 
 const offline = () => { throw new TypeError('Failed to fetch'); };
 
+test('bid refresh form navigations stay with the browser through redirects', async () => {
+    const instance = worker();
+    const response = await instance.request(`${origin}/crew-bids/employees/package/42`, 'POST', 'navigate', {
+        'Content-Type': 'application/x-www-form-urlencoded',
+    });
+
+    assert.equal(response, undefined);
+});
+
 test('multipart file uploads use the browser network path without being reissued by the worker', async () => {
     const instance = worker();
     await instance.prepare();

@@ -234,6 +234,12 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
+    // Keep the original form referrer and let the browser follow the refresh redirect.
+    if (event.request.method === 'POST' && event.request.mode === 'navigate'
+        && /^\/crew-bids\/employees\/package\/\d+\/?$/.test(url.pathname)) {
+        return;
+    }
+
     const contentType = event.request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
 
     if (contentType === 'multipart/form-data') {
