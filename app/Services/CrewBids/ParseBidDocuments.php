@@ -53,7 +53,7 @@ class ParseBidDocuments
                 $this->invalid('The PDF package identity could not be established.');
             }
             $next = ['period' => $match[1].'-'.$match[2], 'fleet' => $match[3], 'source_revision' => trim($match[4])];
-            if (($context !== null && $context !== $next) || ($overview !== null && ($overview['period'] !== $next['period'] || $overview['fleet'] !== $next['fleet']))) {
+            if (($context !== null && $context !== $next) || ($overview !== null && $overview['fleet'] !== $next['fleet'])) {
                 $this->invalid('The files belong to different months, fleets, or source revisions.');
             }
             $context = $next;
@@ -63,11 +63,20 @@ class ParseBidDocuments
             $this->invalid('The package period is invalid.');
         }
         $lines = $overview['lines'] ?? [];
+        $rollover = $overview !== null && $overview['period'] !== $context['period'];
+        if ($rollover && (! isset($documents['lines'])
+            || ! str_ends_with($context['period'], '-01')
+            || $overview['period'] !== ((int) substr($context['period'], 0, 4) - 1).'-01')) {
+            $this->invalid('The files belong to different months, fleets, or source revisions.');
+        }
         $lineBodies = [];
         if (isset($documents['lines'])) {
             preg_match_all('/^([FQR]\d+)\s*-\s*(\d+)\/(\d+)\s*\n(.*?)(?=^Printed |^[FQR]\d+\s*-|\z)/ms', $documents['lines'], $matches, PREG_SET_ORDER);
             if ($matches === []) {
                 $this->invalid('No line records could be read from the Lines PDF.');
+            }
+            if ($rollover && (count($matches) !== count($lines) || array_diff(array_keys($lines), array_column($matches, 1)))) {
+                $this->invalid('The January Overview and Lines PDF must contain the same lines to correct the year.');
             }
             foreach ($matches as $match) {
                 $id = $match[1];
@@ -92,7 +101,22 @@ class ParseBidDocuments
         }
         $trips = isset($documents['trips']) ? $this->trips($documents['trips'], $context['period']) : [];
         $month = CarbonImmutable::parse($context['period'].'-01', 'UTC');
+        $correctedDates = [];
         foreach ($lines as &$line) {
+            // January exports can retain last year's Excel dates. The Lines
+            // report has now confirmed every line, crew complement and credit.
+            if ($rollover) {
+                $calendar = [];
+                foreach ($line['calendar'] as $date => $entry) {
+                    $correctedDates[$date] ??= CarbonImmutable::parse($date, 'UTC')->addYear()->toDateString();
+                    $calendar[$correctedDates[$date]] = $entry;
+                }
+                $line['calendar'] = $calendar;
+                foreach ($line['pairings'] as $index => $pairing) {
+                    $line['pairings'][$index]['date'] = $correctedDates[$pairing['date']];
+                }
+            }
+
             if ($overview === null && $line['type'] === 'flying') {
                 preg_match_all('/^(\d{3,4})\h*$(?=\n(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat)\b|\n*\z)/m', $lineBodies[$line['id']] ?? '', $pairingIds);
                 foreach (array_unique($pairingIds[1]) as $id) {

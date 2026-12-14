@@ -102,6 +102,35 @@ class BidPackageImportTest extends TestCase
         $this->assertSame($originalPayload, $prior->fresh()->payload);
     }
 
+    public function test_january_lines_confirm_prior_year_overview_dates_including_reserve_and_carry_out(): void
+    {
+        $document = \Mockery::mock(Document::class);
+        $document->shouldReceive('getText')->once()->andReturn("Lines\nPlan: 202701 / 777 / LINES_4\nF1 - 1/2\nCredit time: 65:00\nQ2 - 0/2\nCredit time: 64:00\n");
+        $this->mock(Parser::class)->shouldReceive('parseFile')->once()->andReturn($document);
+        $package = app(ParseBidDocuments::class)->parse([$this->overview(firstDay: 46023, days: 36), UploadedFile::fake()->create('Lines.pdf', 1, 'application/pdf')]);
+
+        $this->assertSame('2027-01', $package['period']);
+        $lines = $package['payload']['lines'];
+        $this->assertSame('2027-01-01', $lines['F1']['pairings'][0]['date']);
+        $this->assertSame('occupied', $lines['Q2']['calendar']['2027-01-01']['status']);
+        $this->assertArrayHasKey('2027-02-05', $lines['F1']['calendar']);
+        $this->assertCount(36, $lines['F1']['calendar']);
+    }
+
+    #[TestWith(['202701', '777', 'Q3', '64:00'])]
+    #[TestWith(['202701', '777', 'Q2', '63:00'])]
+    #[TestWith(['202701', '747', 'Q2', '64:00'])]
+    #[TestWith(['202702', '777', 'Q2', '64:00'])]
+    #[TestWith(['202801', '777', 'Q2', '64:00'])]
+    public function test_january_correction_rejects_unconfirmed_packages(string $period, string $fleet, string $id, string $credit): void
+    {
+        $document = \Mockery::mock(Document::class);
+        $document->shouldReceive('getText')->once()->andReturn("Lines\nPlan: $period / $fleet / LINES_4\nF1 - 1/2\nCredit time: 65:00\n$id - 0/2\nCredit time: $credit\n");
+        $this->mock(Parser::class)->shouldReceive('parseFile')->once()->andReturn($document);
+        $this->expectException(ValidationException::class);
+        app(ParseBidDocuments::class)->parse([$this->overview(firstDay: 46023), UploadedFile::fake()->create('Lines.pdf', 1, 'application/pdf')]);
+    }
+
     public function test_mismatched_pdf_and_overview_are_rejected(): void
     {
         $document = \Mockery::mock(Document::class);
@@ -269,7 +298,7 @@ class BidPackageImportTest extends TestCase
         $this->assertNull($line['carry_premium_seconds']);
     }
 
-    private function overview(string $sheetName = '777 Overview'): UploadedFile
+    private function overview(string $sheetName = '777 Overview', int $firstDay = 46327, int $days = 30): UploadedFile
     {
         $path = tempnam(sys_get_temp_dir(), 'bid-overview-');
         $zip = new ZipArchive;
@@ -278,10 +307,10 @@ class BidPackageImportTest extends TestCase
         $zip->addFromString('xl/workbook.xml', '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'.htmlspecialchars($sheetName, ENT_XML1).'" sheetId="1" r:id="rId1"/></sheets></workbook>');
         $zip->addFromString('xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>');
         $header = $this->cell('A1', 'Line Name').$this->cell('B1', 'Crew Complement').$this->cell('C1', 'Credit');
-        for ($day = 1; $day <= 30; $day++) {
+        for ($day = 1; $day <= $days; $day++) {
             $number = $day + 6;
             $column = $number > 26 ? 'A'.chr(64 + $number - 26) : chr(64 + $number);
-            $header .= '<c r="'.$column.'1"><v>'.(46326 + $day).'</v></c>';
+            $header .= '<c r="'.$column.'1"><v>'.($firstDay + $day - 1).'</v></c>';
         }
         $rows = '<row r="1">'.$header.'</row><row r="2">'.$this->cell('A2', 'F1').$this->cell('B2', '1 CA 2 FO').$this->cell('C2', '65+00').$this->cell('D2', '1').$this->cell('F2', '0').$this->cell('G2', '700').'</row><row r="3">'.$this->cell('A3', 'Q2').$this->cell('B3', '2 FO ONLY').$this->cell('C3', '64+00').$this->cell('D3', 'x').'</row>';
         $zip->addFromString('xl/worksheets/sheet1.xml', '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'.$rows.'</sheetData></worksheet>');

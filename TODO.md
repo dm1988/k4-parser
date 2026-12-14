@@ -1144,3 +1144,7 @@ Scheduled departure previously displayed raw ISO text such as `2026-10-25T01:00:
 Validation: Sail focused tests passed (38 tests, 217 assertions), Pint passed, and Larastan passed once with zero errors. Existing unrelated working-tree changes preserved.
 
 Commit message: `fix: standardize delay reporting UTC timestamps`
+
+## Completed: January bid package uploads
+
+- [x] Correct prior-year January Overview dates only when a matching Lines PDF confirms the full roster, crew and credits. Verified January 2027 admin previews for 747 (132 lines, 111 trips) and 777 (106 lines, 85 trips).
