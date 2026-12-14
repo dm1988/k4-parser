@@ -110,10 +110,11 @@ class CrewBidEmployeeTest extends TestCase
         $http->assertNothingSent();
     }
 
-    public function test_submitted_choices_display_confirmed_portal_rank_numbers_without_closing_gaps(): void
+    public function test_submitted_choices_display_confirmed_portal_rank_numbers_and_line_projections(): void
     {
         $user = User::factory()->crewBidsAccess()->create();
         $user->forceFill(['crew_bid_employee_number' => '910001', 'crew_bid_employee_verified_at' => now()])->save();
+        PilotSeniorityList::factory()->create();
         $package = BidPackage::factory()->create(['period' => '2026-12']);
         CrewBidSnapshot::factory()->create(['period' => '2026-12', 'bidders' => [
             '910001' => ['name' => 'Example, Avery', 'seniority' => 10, 'numbers' => [2, 1], 'ranks' => [1, 3]],
@@ -124,9 +125,12 @@ class CrewBidEmployeeTest extends TestCase
         $document = new DOMDocument;
         @$document->loadHTML($response->getContent());
         $xpath = new DOMXPath($document);
-        $this->assertSame(1, $xpath->query('//details[not(@open) and summary="Change employee link"]/form[input[@name="operation" and @value="link"]]')->length);
-        $cells = $xpath->query('//table[caption[contains(., "Original submitted choice order")]]/tbody/tr/td[1]');
-        $this->assertSame(['1', '3'], array_map(fn ($cell): string => trim($cell->textContent), iterator_to_array($cells)));
+        $this->assertSame(1, $xpath->query('//details[not(@open) and summary[contains(., "Change employee link")]]//form[input[@name="operation" and @value="link"]]')->length);
+        $rows = $xpath->query('//table[caption[contains(., "Original submitted choice order")]]/tbody/tr');
+        $cells = array_map(fn ($row): array => array_map(fn ($cell): string => trim($cell->textContent), iterator_to_array($row->childNodes)), iterator_to_array($rows));
+        $cells = array_map(fn (array $row): array => array_values(array_filter($row, fn (string $text): bool => $text !== '')), $cells);
+        $this->assertSame([['1', 'R2', 'Likely hold', '2 / 2'], ['3', 'F1', 'Projected available', '2 / 2']], $cells);
+        $this->assertStringContainsString('Likely hold: R2', preg_replace('/\s+/', ' ', $xpath->query('//section[@aria-labelledby="shared-bids-title"]')->item(0)->textContent));
     }
 
     public function test_invalid_credentials_and_position_show_safe_feedback_without_flashing_input(): void

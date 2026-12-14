@@ -28,6 +28,41 @@ class PredictCrewBidLines
     }
 
     /**
+     * Pair each submitted portal number with its unique package line and that line's projection.
+     *
+     * @param  array<string, LinePrediction>  $lines
+     * @param  array{numbers: list<int>, ranks?: list<int>}  $person
+     * @return list<array{rank: int, number: int, line: ?string, state: string, label: string, remaining: ?int, capacity: ?int}>
+     */
+    public function submittedChoices(array $lines, array $person): array
+    {
+        $byNumber = [];
+        foreach (array_keys($lines) as $id) {
+            if (preg_match('/\A[FQR]\s*([1-9]\d{0,3})\z/', $id, $match)) {
+                $byNumber[(int) $match[1]][] = $id;
+            }
+        }
+        $states = $this->cardProjections($lines);
+        $choices = [];
+        foreach ($person['numbers'] as $rank => $number) {
+            $ids = $byNumber[$number] ?? [];
+            $line = count($ids) === 1 ? $ids[0] : null;
+            $projection = $line === null ? null : $lines[$line];
+            $choices[] = [
+                'rank' => $person['ranks'][$rank] ?? $rank + 1,
+                'number' => $number,
+                'line' => $line,
+                'state' => $line === null ? 'unknown' : $states[$line]['state'],
+                'label' => $projection['label'] ?? ($lines === [] ? 'Prediction unavailable' : 'Line not found in this package'),
+                'remaining' => $projection['remaining'] ?? null,
+                'capacity' => $projection['capacity'] ?? null,
+            ];
+        }
+
+        return $choices;
+    }
+
+    /**
      * @param  list<string>  $selections
      * @return WorkspacePrediction
      */

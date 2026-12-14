@@ -33,9 +33,13 @@ class CrewBidEmployeeController extends Controller
         $prediction = $this->predictions->forUser($package, $snapshot, $seat, $user, $workspace->selections ?? []);
         $employeeLinked = $user->crew_bid_employee_verified_at !== null;
         $person = $employeeLinked ? ($snapshot->bidders[$user->crew_bid_employee_number] ?? null) : null;
+        $choices = $person === null ? [] : $this->predictions->submittedChoices($prediction['lines'], $person);
         $refresh = $this->refreshes->current($user, $package, $seat);
+        if ($refresh !== null && $refresh['state'] === 'completed' && $refresh['format'] === null) {
+            $refresh = null;
+        }
 
-        return view('crew-bids.employees', compact('package', 'snapshot', 'seat', 'prediction', 'person', 'employeeLinked', 'refresh'));
+        return view('crew-bids.employees', compact('package', 'snapshot', 'seat', 'prediction', 'person', 'choices', 'employeeLinked', 'refresh'));
     }
 
     public function read(#[SensitiveParameter] Request $request, BidPackage $package, LinkCrewBidEmployee $link): RedirectResponse
