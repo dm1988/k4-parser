@@ -28,101 +28,6 @@ Optionally add references and constraints.
 - Every interactive control needs keyboard access, visible focus, an accessible name, and a useful loading/empty/error state.
 
 # Tasks
-## Completed: Crew Bids prediction and detail rendering
-
-Outcome (2026-12-08). The visible 60-second predictions poll runs in its own Livewire component. It updates the predictions button, dialog, and card indicators without rendering the bid list. Opening a bid card’s trip timeline or pay breakdown fetches just that section. Its content is reused when reopened, and a failed load can be retried.
-
-Before merging into `main`, Sail verification passed for 167 focused PHP tests (1,010 assertions) and 71 JavaScript tests. Pint and Larastan passed. The Vite build passed during feature verification.
-
-The pre-change profile reported a 20.45 s median page load, with 0.53 s in SQL. Post-change production timing remains unmeasured.
-
-Commit message `perf: isolate Crew Bids predictions and defer bid details`
-
-## Completed: Remember each device separately
-
-Outcome (2026-12-07). **Remember me** now gives each browser its own token, so signing out on one device no longer makes other devices ask for a password once their session expires. Each token is a row in `remember_tokens`, stored as a SHA-256 hash with its expiry (400 days, Laravel's remember-cookie lifetime) and when it was last used. The `device_remember` user provider restores a user only from an unexpired token of theirs. Signing out deletes that browser's token, found from the request or from the remember cookie it sent. A password change or reset deletes every token for the user, and a daily `model:prune` removes expired ones. The session guard, its cookie and the 120-minute idle timeout are unchanged. The shared `users.remember_token` column is no longer read, so remember cookies issued before this change stop working and each device asks for a password once. [Provider](app/Services/Auth/DeviceRememberUserProvider.php) · [Token model](app/Models/RememberToken.php) · [Sign-out and password hooks](app/Providers/AppServiceProvider.php)
-
-Validation: `RememberedDeviceTokenTest` covers two browsers remembered separately, signing out of one by restored session and by live session with its cookie, a password change, an expired token, another user's token, signing in without **Remember me**, and pruning. The auth, user model, admin navigation and vault tests pass. Pint and Larastan are clean; the migration rolls back and re-runs.
-
-Commit message `feat: remember each device with its own token`
-
-## Completed: Investigate K4 sign-in persistence across devices
-
-Outcome (2026-12-06). Each browser profile has its own web session. Signing in on a second device leaves the first device's session active. The login form leaves **Remember me** unchecked, and the default database session expires after 120 minutes of inactivity. On each trusted device, select **Remember me** the next time you sign in. Returning to the same K4 hostname in the same browser profile lets K4 use its remember cookie to restore an expired session. [Login form](resources/views/auth/login.blade.php) · [Login request](app/Http/Requests/Auth/LoginRequest.php) · [Session configuration](config/session.php)
-
-Signing out calls Laravel's `logout()`, which clears the current session and rotates the account's shared remember token. Other browsers keep their active sessions but lose the ability to restore those sessions from their existing remember cookies. An affected browser may therefore ask for a password hours later. Password reset also rotates the remember token. A password change also ends other devices' sessions in the admin panel: Filament's `AuthenticateSession` middleware logs a session out on its next `/admin` request once the password hash no longer matches. [Admin panel middleware](app/Providers/Filament/AdminPanelProvider.php) [Logout controller](app/Http/Controllers/Auth/AuthenticatedSessionController.php) · [Password reset controller](app/Http/Controllers/Auth/NewPasswordController.php) · [Pinned Laravel session guard](https://github.com/laravel/framework/blob/8a8c4a84852869e13190d89f9da873cd9a70f14c/src/Illuminate/Auth/SessionGuard.php#L572)
-
-Two idle hours is short for a trusted device when returning requires a password. The timeout is reasonable when **Remember me** restores the session. Laravel's default remember-cookie lifetime is 400 days, subject to browser retention and token validity. Keep the idle timeout for now and verify trusted-device persistence before extending every session. [Laravel remember-cookie duration](https://github.com/laravel/framework/blob/8a8c4a84852869e13190d89f9da873cd9a70f14c/src/Illuminate/Auth/SessionGuard.php#L62)
-
-If the prompt recurs after selecting **Remember me**, reproduce it with two browser profiles on the canonical K4 HTTPS hostname. Sign in to both and leave one idle beyond the effective session lifetime, with no sign-out or password reset. Record the time, hostname and whether the browser kept and sent the remember cookie. Capture only cookie names, scope and expiration metadata. If the cookie is absent, check site data retention and cookie scope. If K4 receives the cookie and still prompts, check application key consistency across web instances and deployments, recent password or remember-token changes, and the effective session driver, lifetime and shared store.
-
-The investigation used the source and dependencies pinned on `main`. Production settings and the reported devices remain unverified.
-
-Commit message `docs: record K4 cross-device login findings`
-
-## Completed: Patch the npm WebSocket advisory
-
-Outcome (2026-12-04). Updated the development dependency `ws` from 8.22.0 to 8.23.1 in `package-lock.json`. The lockfile comparison verified that only the `ws` entry changed. The full Sail npm audit reported zero known vulnerabilities. [Security advisory](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)
-
-Commit message `fix(deps): patch ws in the npm lockfile`
-
-## Completed: Chart Flight Plan Brief processing time in Filament
-
-Outcome (2026-12-04). The admin dashboard plots daily average Flight Plan Brief processing time in milliseconds for the last 30 UTC days, directly below the lifetime metrics. It uses completed and failed requests and displays an empty state when the window has no timed requests. The chart makes recent performance visible alongside the lifetime average, which was reported at 12,391 ms in production.
-
-Validation. Eleven focused dashboard and metrics tests passed with 39 assertions. Pint, Larastan, and whitespace checks passed. Production timing data was not inspected.
-
-Commit message `feat: chart flight plan processing time in the admin dashboard`
-
-Styling follow-up (2026-12-04). The chart connects recorded averages across days without timing data and uses the same curve tension as the Extract Requests Per Day chart. Markers represent days with recorded averages.
-
-Follow-up commit message `style: smooth the processing time chart line`
-
-## Completed: Restore CI and merge the selected Dependabot updates
-
-Outcome (2026-12-04). The CI workflow installs Composer dependencies for the frontend job and Poppler for the PHP test job. The focused Sail checks passed 69 JavaScript tests and 19 crew-bid PDF feature tests. The CI fix merged first, followed by Dependabot PRs #9, #10, and #13 in that order. Each PR passed its GitHub Actions checks before merge. [CI fix](https://github.com/dm1988/k4-parser/pull/14) · [HttpClient](https://github.com/dm1988/k4-parser/pull/9) · [HtmlSanitizer](https://github.com/dm1988/k4-parser/pull/10) · [Laravel](https://github.com/dm1988/k4-parser/pull/13)
-
-All four post-merge CI jobs passed on `main`. The lockfile pins Laravel 13.44.1 and Symfony HttpClient, HtmlSanitizer, HttpKernel, and Routing 8.2.0. [Post-merge CI run](https://github.com/dm1988/k4-parser/actions/runs/47439077593)
-
-Commit message for this record `docs: record CI repair and Dependabot merges`
-
-## Completed: K4 Parser Laravel Sail migration to Colima
-
-Outcome (2026-11-24). All four K4 Parser services run on Colima with the migrated PHP 8.4 image. Laravel uses the existing SQLite database. The Colima override removes the web build, sets the local app URL and uses the Compose hostname for Redis. Plain Sail uses the project override from the local `.env`, and the web container runs as the host UID and GID `501:20`. The K4-only start and status commands were exercised.
-
-The source MySQL and Redis volumes and live SQLite database were backed up and checksum-verified. The Desktop archives were restored into new, detached Colima volumes and compared with the backup files. A temporary MySQL clone booted and had zero non-system tables. The Redis snapshot was valid with zero keys. The four original K4 Parser Desktop containers are still stopped, and the Personal Finance pilot continued running.
-
-Both local Laravel endpoints returned HTTP 200. Read-only Artisan checks, MySQL and Redis connectivity, SSHFS permission checks, Composer, the Vite CLI and 16 focused tests with 54 assertions passed. Larastan ran once and reported zero errors. VS Code is configured for new terminals to use Colima. A direct integrated terminal check was blocked by macOS Accessibility settings. The existing migration reports include the backup paths and rollback commands.
-
-Commit message: `chore: migrate K4 Parser Sail development to Colima`
-
-## Completed: Flight plan brief: Improve offline fuel calculator
-
-- [x] Preserve entered data, accept fuel in thousands of pounds, and simplify the waypoint accordion.
-
-Goal: Retain Off time, starting FOB, ATA, and AFOB when switching tabs/apps; accept exact pounds and thousands of pounds; show a larger destination fuel estimate in a third accordion column; remove the redundant Planned FOB (FRMG) detail line.
-
-Current implementation: Drafts used tab-scoped session storage with reactive and page-hide saves. Fuel entries were interpreted as exact units, and expanded waypoints used two columns with the destination estimate remaining inline.
-
-Problem: Chrome users reported losing inputs after switching tabs/apps. Short pound entries needed support, and the expanded waypoint view needed clearer emphasis on estimated destination fuel.
-
-Outcome (2026-11-21): Drafts now use persistent browser storage scoped to owner, release, and source facts, migrate existing session drafts, save synchronously on input and before tab freeze, and clear both stores on reset. Unchanged tabs do not overwrite another tab's newer saved inputs during lifecycle saves. Confirmed with the user that 1–3 digits before the decimal mean thousands of pounds (`85` = 85,000 LB; `85.5` = 85,500 LB), while 4+ digits mean exact pounds (`85000` = 85,000 LB); kilogram entries retain exact-unit behavior. Both fuel inputs display their interpreted amount. Expanded waypoints now have three responsive columns with a larger destination estimate in the third; collapsed rows retain the current inline estimate. Removed the redundant Planned FOB (FRMG) detail line.
-
-Validation: Elevated Sail was available. All 30 focused JavaScript tests and all 10 offline calculator feature tests passed (127 PHP assertions). The production Vite build, Pint, the single Larastan run (zero errors), and whitespace checks passed. Tests cover app-switch recovery with a new tab session, legacy draft migration and failures, reset, unchanged-tab overwrites, owner/source isolation, and mixed shorthand/exact fuel calculations. Chrome's actual tab-discard behavior and the responsive layout were not manually exercised in a browser. Preserved all unrelated working-tree content; no other task was implemented.
-
-Commit message: `fix: preserve offline fuel inputs and improve waypoint estimates`
-
-Layout review follow-up (2026-11-21): Balanced the expanded row's vertical padding and matched its responsive horizontal inset to the section header. Top-aligned the three columns with consistent spacing and line height; matched ATA/AFOB input widths and padding; moved TBO and ETA messages below their inputs so supporting text does not offset the controls. Added a subtle destination divider, right-aligned destination values on wider screens, and retained left alignment when stacked. Missing or invalid destination values now use smaller text, while calculated fuel retains its larger emphasis. The focused calculator rendering test passed (1 test, 52 assertions), as did the production Vite build, Pint, and whitespace checks. No new tests were added for styling; the task's passing Larastan result was retained without another run for this layout-only follow-up. Browser screenshot verification remains outstanding. Preserved unrelated changes and user staging.
-
-Layout follow-up commit message: `style: align expanded waypoint calculator columns`
-
-Screenshot review follow-up (2026-11-21): Reviewed `IMG_0533.jpg` and corrected the Inputs row's misalignment caused by the extra fuel-preview line inside a bottom-aligned label. Moved interpreted fuel into a right-hand suffix inside both starting FOB and waypoint AFOB fields, reserving input padding for it. Used a responsive input grid with matching 44px control heights, compact release reference values, one short visible pounds example, and a native Calculation details disclosure for longer notes. Preserved fuel calculations, saving, explicit units, warnings, and label associations. All three focused rendering/label tests passed (93 assertions); Vite build, Pint, and whitespace checks passed. No styling tests or dependencies were added, and the task's single passing Larastan result was retained. The supplied screenshot was reviewed; the revised screen was not captured in a browser.
-
-Screenshot follow-up commit message: `style: simplify fuel inputs and align calculator controls`
-
-Flight Plan Brief layout follow-up (2026-12-11): Removed “No score or status inferred” from the Fuel summary header on `/flight-plan-brief/fuel` and vertically centered the right-aligned offline fuel calculator button beside the heading. The focused workspace test passed (126 assertions), and Pint passed. The task's single Larastan run reported an existing redundant `is_string()` check in `app/Models/User.php:180`.
-
-Layout follow-up commit message: `style: align the offline fuel calculator with the fuel summary heading`
 
 ## Unified upload
 Currently: 2 tabs have 2 different upload points, user has to choose
@@ -130,22 +35,24 @@ Goal: Have one unified upload path. Service will determine if a schedule or flig
 
 Cached results: Keep extract schedule and flight plan brief tabs for now. There's not really a better way to render cached results for now.
 
-## Current focus: Schedule: Max file (screenshot) upload to config
+## [x] Completed: Schedule: Max file (screenshot) upload to config
 Have setting in .env file as opposed to hard coded.
-Currently:
+Previously:
 max:5 set in validation
 message validation: 'files.max' => 'You may upload up to five images.',
 
 Goal:
 Make the schedule screenshot count configurable through `.env`, retaining five as the default and using the configured value in validation, its error message, and upload help text.
 
-Outcome (2026-11-19): Implementation blocked by unavailable Sail. `vendor/bin/sail ps` failed with "Docker or Podman is not running" both normally and with elevated access. Started Docker Desktop, but its VM repeatedly failed DHCP with "no route to host" and Sail remained unavailable. Per AGENTS.md, no application/configuration/test files were changed and no tests, Pint, or Larastan were run. Existing TODO.md changes were preserved; this task remains incomplete. The upload help text also hardcodes five in `resources/views/components/extract/form.blade.php`; it must stay consistent with the configured validation limit when implementation resumes.
+Outcome (2026-12-14): `SCHEDULE_MAX_SCREENSHOT_UPLOADS` now configures the schedule screenshot limit through `config/schedule.php`, with five as the default. The Livewire validation rule, its error message, and both upload help-text states use that value; singular "image" is used when the limit is one. The focused schedule upload and validation tests passed (44 passed, 1 skipped; 436 assertions), including a configured limit of two accepting two images and rejecting three. Sail confirmed the effective default is five, and Pint passed. Larastan ran once and reported six existing errors in `app/Models/User.php` and `app/Services/CrewBids/PredictCrewBidLines.php`; it reported none in this task's changed files. Unrelated working-tree edits were preserved.
 
-Commit message for implementation: `feat: configure schedule screenshot upload limit`
+Commit message: `feat: configure schedule screenshot upload limit`
 
 References:
 .env.example
+config/schedule.php
 app/Validation/ExtractValidationRules.php
+resources/views/components/extract/form.blade.php
 
 ## Plan: PEST architechure tests
 
@@ -325,6 +232,103 @@ That can be effective for flight plan sections, but schedules with multiple colu
 I'd make page segmentation mode configurable per extraction call.
 
 # Completed Tasks
+Usage: append most recent completed items to the top, just below this line.
+
+## Completed: Crew Bids prediction and detail rendering
+
+Outcome (2026-12-08). The visible 60-second predictions poll runs in its own Livewire component. It updates the predictions button, dialog, and card indicators without rendering the bid list. Opening a bid card’s trip timeline or pay breakdown fetches just that section. Its content is reused when reopened, and a failed load can be retried.
+
+Before merging into `main`, Sail verification passed for 167 focused PHP tests (1,010 assertions) and 71 JavaScript tests. Pint and Larastan passed. The Vite build passed during feature verification.
+
+The pre-change profile reported a 20.45 s median page load, with 0.53 s in SQL. Post-change production timing remains unmeasured.
+
+Commit message `perf: isolate Crew Bids predictions and defer bid details`
+
+## Completed: Remember each device separately
+
+Outcome (2026-12-07). **Remember me** now gives each browser its own token, so signing out on one device no longer makes other devices ask for a password once their session expires. Each token is a row in `remember_tokens`, stored as a SHA-256 hash with its expiry (400 days, Laravel's remember-cookie lifetime) and when it was last used. The `device_remember` user provider restores a user only from an unexpired token of theirs. Signing out deletes that browser's token, found from the request or from the remember cookie it sent. A password change or reset deletes every token for the user, and a daily `model:prune` removes expired ones. The session guard, its cookie and the 120-minute idle timeout are unchanged. The shared `users.remember_token` column is no longer read, so remember cookies issued before this change stop working and each device asks for a password once. [Provider](app/Services/Auth/DeviceRememberUserProvider.php) · [Token model](app/Models/RememberToken.php) · [Sign-out and password hooks](app/Providers/AppServiceProvider.php)
+
+Validation: `RememberedDeviceTokenTest` covers two browsers remembered separately, signing out of one by restored session and by live session with its cookie, a password change, an expired token, another user's token, signing in without **Remember me**, and pruning. The auth, user model, admin navigation and vault tests pass. Pint and Larastan are clean; the migration rolls back and re-runs.
+
+Commit message `feat: remember each device with its own token`
+
+## Completed: Investigate K4 sign-in persistence across devices
+
+Outcome (2026-12-06). Each browser profile has its own web session. Signing in on a second device leaves the first device's session active. The login form leaves **Remember me** unchecked, and the default database session expires after 120 minutes of inactivity. On each trusted device, select **Remember me** the next time you sign in. Returning to the same K4 hostname in the same browser profile lets K4 use its remember cookie to restore an expired session. [Login form](resources/views/auth/login.blade.php) · [Login request](app/Http/Requests/Auth/LoginRequest.php) · [Session configuration](config/session.php)
+
+Signing out calls Laravel's `logout()`, which clears the current session and rotates the account's shared remember token. Other browsers keep their active sessions but lose the ability to restore those sessions from their existing remember cookies. An affected browser may therefore ask for a password hours later. Password reset also rotates the remember token. A password change also ends other devices' sessions in the admin panel: Filament's `AuthenticateSession` middleware logs a session out on its next `/admin` request once the password hash no longer matches. [Admin panel middleware](app/Providers/Filament/AdminPanelProvider.php) [Logout controller](app/Http/Controllers/Auth/AuthenticatedSessionController.php) · [Password reset controller](app/Http/Controllers/Auth/NewPasswordController.php) · [Pinned Laravel session guard](https://github.com/laravel/framework/blob/8a8c4a84852869e13190d89f9da873cd9a70f14c/src/Illuminate/Auth/SessionGuard.php#L572)
+
+Two idle hours is short for a trusted device when returning requires a password. The timeout is reasonable when **Remember me** restores the session. Laravel's default remember-cookie lifetime is 400 days, subject to browser retention and token validity. Keep the idle timeout for now and verify trusted-device persistence before extending every session. [Laravel remember-cookie duration](https://github.com/laravel/framework/blob/8a8c4a84852869e13190d89f9da873cd9a70f14c/src/Illuminate/Auth/SessionGuard.php#L62)
+
+If the prompt recurs after selecting **Remember me**, reproduce it with two browser profiles on the canonical K4 HTTPS hostname. Sign in to both and leave one idle beyond the effective session lifetime, with no sign-out or password reset. Record the time, hostname and whether the browser kept and sent the remember cookie. Capture only cookie names, scope and expiration metadata. If the cookie is absent, check site data retention and cookie scope. If K4 receives the cookie and still prompts, check application key consistency across web instances and deployments, recent password or remember-token changes, and the effective session driver, lifetime and shared store.
+
+The investigation used the source and dependencies pinned on `main`. Production settings and the reported devices remain unverified.
+
+Commit message `docs: record K4 cross-device login findings`
+
+## Completed: Patch the npm WebSocket advisory
+
+Outcome (2026-12-04). Updated the development dependency `ws` from 8.22.0 to 8.23.1 in `package-lock.json`. The lockfile comparison verified that only the `ws` entry changed. The full Sail npm audit reported zero known vulnerabilities. [Security advisory](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)
+
+Commit message `fix(deps): patch ws in the npm lockfile`
+
+## Completed: Chart Flight Plan Brief processing time in Filament
+
+Outcome (2026-12-04). The admin dashboard plots daily average Flight Plan Brief processing time in milliseconds for the last 30 UTC days, directly below the lifetime metrics. It uses completed and failed requests and displays an empty state when the window has no timed requests. The chart makes recent performance visible alongside the lifetime average, which was reported at 12,391 ms in production.
+
+Validation. Eleven focused dashboard and metrics tests passed with 39 assertions. Pint, Larastan, and whitespace checks passed. Production timing data was not inspected.
+
+Commit message `feat: chart flight plan processing time in the admin dashboard`
+
+Styling follow-up (2026-12-04). The chart connects recorded averages across days without timing data and uses the same curve tension as the Extract Requests Per Day chart. Markers represent days with recorded averages.
+
+Follow-up commit message `style: smooth the processing time chart line`
+
+## Completed: Restore CI and merge the selected Dependabot updates
+
+Outcome (2026-12-04). The CI workflow installs Composer dependencies for the frontend job and Poppler for the PHP test job. The focused Sail checks passed 69 JavaScript tests and 19 crew-bid PDF feature tests. The CI fix merged first, followed by Dependabot PRs #9, #10, and #13 in that order. Each PR passed its GitHub Actions checks before merge. [CI fix](https://github.com/dm1988/k4-parser/pull/14) · [HttpClient](https://github.com/dm1988/k4-parser/pull/9) · [HtmlSanitizer](https://github.com/dm1988/k4-parser/pull/10) · [Laravel](https://github.com/dm1988/k4-parser/pull/13)
+
+All four post-merge CI jobs passed on `main`. The lockfile pins Laravel 13.44.1 and Symfony HttpClient, HtmlSanitizer, HttpKernel, and Routing 8.2.0. [Post-merge CI run](https://github.com/dm1988/k4-parser/actions/runs/47439077593)
+
+Commit message for this record `docs: record CI repair and Dependabot merges`
+
+## Completed: K4 Parser Laravel Sail migration to Colima
+
+Outcome (2026-11-24). All four K4 Parser services run on Colima with the migrated PHP 8.4 image. Laravel uses the existing SQLite database. The Colima override removes the web build, sets the local app URL and uses the Compose hostname for Redis. Plain Sail uses the project override from the local `.env`, and the web container runs as the host UID and GID `501:20`. The K4-only start and status commands were exercised.
+
+The source MySQL and Redis volumes and live SQLite database were backed up and checksum-verified. The Desktop archives were restored into new, detached Colima volumes and compared with the backup files. A temporary MySQL clone booted and had zero non-system tables. The Redis snapshot was valid with zero keys. The four original K4 Parser Desktop containers are still stopped, and the Personal Finance pilot continued running.
+
+Both local Laravel endpoints returned HTTP 200. Read-only Artisan checks, MySQL and Redis connectivity, SSHFS permission checks, Composer, the Vite CLI and 16 focused tests with 54 assertions passed. Larastan ran once and reported zero errors. VS Code is configured for new terminals to use Colima. A direct integrated terminal check was blocked by macOS Accessibility settings. The existing migration reports include the backup paths and rollback commands.
+
+Commit message: `chore: migrate K4 Parser Sail development to Colima`
+
+## Completed: Flight plan brief: Improve offline fuel calculator
+
+- [x] Preserve entered data, accept fuel in thousands of pounds, and simplify the waypoint accordion.
+
+Goal: Retain Off time, starting FOB, ATA, and AFOB when switching tabs/apps; accept exact pounds and thousands of pounds; show a larger destination fuel estimate in a third accordion column; remove the redundant Planned FOB (FRMG) detail line.
+
+Current implementation: Drafts used tab-scoped session storage with reactive and page-hide saves. Fuel entries were interpreted as exact units, and expanded waypoints used two columns with the destination estimate remaining inline.
+
+Problem: Chrome users reported losing inputs after switching tabs/apps. Short pound entries needed support, and the expanded waypoint view needed clearer emphasis on estimated destination fuel.
+
+Outcome (2026-11-21): Drafts now use persistent browser storage scoped to owner, release, and source facts, migrate existing session drafts, save synchronously on input and before tab freeze, and clear both stores on reset. Unchanged tabs do not overwrite another tab's newer saved inputs during lifecycle saves. Confirmed with the user that 1–3 digits before the decimal mean thousands of pounds (`85` = 85,000 LB; `85.5` = 85,500 LB), while 4+ digits mean exact pounds (`85000` = 85,000 LB); kilogram entries retain exact-unit behavior. Both fuel inputs display their interpreted amount. Expanded waypoints now have three responsive columns with a larger destination estimate in the third; collapsed rows retain the current inline estimate. Removed the redundant Planned FOB (FRMG) detail line.
+
+Validation: Elevated Sail was available. All 30 focused JavaScript tests and all 10 offline calculator feature tests passed (127 PHP assertions). The production Vite build, Pint, the single Larastan run (zero errors), and whitespace checks passed. Tests cover app-switch recovery with a new tab session, legacy draft migration and failures, reset, unchanged-tab overwrites, owner/source isolation, and mixed shorthand/exact fuel calculations. Chrome's actual tab-discard behavior and the responsive layout were not manually exercised in a browser. Preserved all unrelated working-tree content; no other task was implemented.
+
+Commit message: `fix: preserve offline fuel inputs and improve waypoint estimates`
+
+Layout review follow-up (2026-11-21): Balanced the expanded row's vertical padding and matched its responsive horizontal inset to the section header. Top-aligned the three columns with consistent spacing and line height; matched ATA/AFOB input widths and padding; moved TBO and ETA messages below their inputs so supporting text does not offset the controls. Added a subtle destination divider, right-aligned destination values on wider screens, and retained left alignment when stacked. Missing or invalid destination values now use smaller text, while calculated fuel retains its larger emphasis. The focused calculator rendering test passed (1 test, 52 assertions), as did the production Vite build, Pint, and whitespace checks. No new tests were added for styling; the task's passing Larastan result was retained without another run for this layout-only follow-up. Browser screenshot verification remains outstanding. Preserved unrelated changes and user staging.
+
+Layout follow-up commit message: `style: align expanded waypoint calculator columns`
+
+Screenshot review follow-up (2026-11-21): Reviewed `IMG_0533.jpg` and corrected the Inputs row's misalignment caused by the extra fuel-preview line inside a bottom-aligned label. Moved interpreted fuel into a right-hand suffix inside both starting FOB and waypoint AFOB fields, reserving input padding for it. Used a responsive input grid with matching 44px control heights, compact release reference values, one short visible pounds example, and a native Calculation details disclosure for longer notes. Preserved fuel calculations, saving, explicit units, warnings, and label associations. All three focused rendering/label tests passed (93 assertions); Vite build, Pint, and whitespace checks passed. No styling tests or dependencies were added, and the task's single passing Larastan result was retained. The supplied screenshot was reviewed; the revised screen was not captured in a browser.
+
+Screenshot follow-up commit message: `style: simplify fuel inputs and align calculator controls`
+
+Flight Plan Brief layout follow-up (2026-12-11): Removed “No score or status inferred” from the Fuel summary header on `/flight-plan-brief/fuel` and vertically centered the right-aligned offline fuel calculator button beside the heading. The focused workspace test passed (126 assertions), and Pint passed. The task's single Larastan run reported an existing redundant `is_string()` check in `app/Models/User.php:180`.
+
+Layout follow-up commit message: `style: align the offline fuel calculator with the fuel summary heading`
 
 ## [x] Completed: Plan global flight search
 

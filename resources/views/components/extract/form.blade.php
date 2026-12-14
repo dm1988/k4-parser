@@ -1,5 +1,9 @@
 @props(['eventTypes', 'files' => [], 'filterOptions', 'bugReportAddress'])
 
+@php
+    $maxScreenshotUploads = (int) config('schedule.max_screenshot_uploads');
+@endphp
+
 <form wire:submit="extractRoster" id="extractForm" class="space-y-6">
 
     <div>
@@ -31,9 +35,9 @@
 
                     <span class="mt-2 max-w-md text-sm leading-6 text-[#4A5568] dark:text-slate-400">
                         @if ($files !== [])
-                            Up to five images, or one PDF <span aria-hidden="true">&bull;</span> Click to change
+                            Up to {{ $maxScreenshotUploads }} {{ \Illuminate\Support\Str::plural('image', $maxScreenshotUploads) }}, or one PDF <span aria-hidden="true">&bull;</span> Click to change
                         @else
-                            Select up to five images, or one PDF. Click to browse your files.
+                            Select up to {{ $maxScreenshotUploads }} {{ \Illuminate\Support\Str::plural('image', $maxScreenshotUploads) }}, or one PDF. Click to browse your files.
                         @endif
                     </span>
                 </label>

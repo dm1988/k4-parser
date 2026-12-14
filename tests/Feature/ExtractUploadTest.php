@@ -32,7 +32,7 @@ class ExtractUploadTest extends TestCase
         $page->assertSee('wire:submit="extractRoster"', false);
         $page->assertSee('wire:model="files"', false);
         $page->assertSeeText('Drop your schedule here');
-        $page->assertSeeText('Select up to five images, or one PDF. Click to browse your files.');
+        $page->assertSeeText('Select up to 5 images, or one PDF. Click to browse your files.');
         $page->assertSee('wire:loading.attr="disabled"', false);
         $page->assertSee('data-extract-submit', false);
         $page->assertSee('dark:disabled:bg-slate-800', false);

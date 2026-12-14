@@ -5,6 +5,7 @@ namespace App\Validation;
 use App\Enums\ScheduleEventType;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 final class ExtractValidationRules
@@ -16,7 +17,7 @@ final class ExtractValidationRules
             'files' => [
                 'nullable',
                 'array',
-                'max:5',
+                'max:'.config('schedule.max_screenshot_uploads'),
                 'required_without:text',
                 'prohibits:text',
                 function (string $attribute, mixed $value, \Closure $fail): void {
@@ -50,9 +51,11 @@ final class ExtractValidationRules
     /** @return array<string, string> */
     public static function rosterMessages(string $eventTypesField = 'event_types'): array
     {
+        $maxScreenshotUploads = (int) config('schedule.max_screenshot_uploads');
+
         return [
             'files.required_without' => 'Please provide either roster text or one or more uploaded files.',
-            'files.max' => 'You may upload up to five images.',
+            'files.max' => "You may upload up to {$maxScreenshotUploads} ".Str::plural('image', $maxScreenshotUploads).'.',
             'files.prohibits' => 'Uploaded files cannot be combined with roster text.',
             'text.required_without' => 'Please provide either roster text or an uploaded file.',
             'text.prohibits' => 'Roster text cannot be combined with uploaded files.',

@@ -55,7 +55,7 @@ class ScheduleExtractorTest extends TestCase
         $component = Livewire::actingAs(User::factory()->create())
             ->test(ScheduleExtractor::class)
             ->assertSee('Drop your schedule here')
-            ->assertSee('Select up to five images, or one PDF. Click to browse your files.')
+            ->assertSee('Select up to 5 images, or one PDF. Click to browse your files.')
             ->assertSeeHtml('wire:target="extractRoster"');
 
         $this->assertExtractButtonDisabled($component->html());
@@ -921,6 +921,60 @@ class ScheduleExtractorTest extends TestCase
             ->assertHasErrors(['files' => 'max']);
 
         $this->assertSame(0, ExtractRequest::query()->count());
+    }
+
+    public function test_configured_image_limit_updates_upload_help_and_validation_error(): void
+    {
+        config()->set('schedule.max_screenshot_uploads', 2);
+
+        $component = Livewire::actingAs(User::factory()->create())
+            ->test(ScheduleExtractor::class)
+            ->assertSee('Select up to 2 images, or one PDF. Click to browse your files.');
+
+        $component
+            ->set('files', [UploadedFile::fake()->image('first.png', 300, 200)])
+            ->assertSee('Up to 2 images, or one PDF');
+
+        $images = array_map(
+            static fn (int $number): UploadedFile => UploadedFile::fake()->image("roster-{$number}.png", 300, 200),
+            range(1, 3),
+        );
+
+        $component
+            ->set('files', $images)
+            ->call('extractRoster')
+            ->assertHasErrors(['files' => 'max'])
+            ->assertSee('You may upload up to 2 images.');
+
+        $this->assertSame(0, ExtractRequest::query()->count());
+    }
+
+    public function test_configured_image_limit_allows_that_number_of_images(): void
+    {
+        config()->set('schedule.max_screenshot_uploads', 2);
+
+        $this->mock(ScheduleInputResolver::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('resolve')
+                ->twice()
+                ->andReturn($this->resolvedImageSource('Configured limit OCR'));
+        });
+        $this->mock(ScheduleFormatParser::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('parse')
+                ->twice()
+                ->andReturn(['trip' => [], 'calendar_events' => [$this->event('Configured limit duty')]]);
+        });
+
+        Livewire::actingAs(User::factory()->create())
+            ->test(ScheduleExtractor::class)
+            ->set('files', [
+                UploadedFile::fake()->image('first.png', 300, 200),
+                UploadedFile::fake()->image('second.png', 300, 200),
+            ])
+            ->call('extractRoster')
+            ->assertHasNoErrors()
+            ->assertSet('view', 'results');
+
+        $this->assertSame(2, ExtractRequest::query()->sole()->uploaded_file_count);
     }
 
     private function mockResolvedSource(?string $mime, string $rawText): void
