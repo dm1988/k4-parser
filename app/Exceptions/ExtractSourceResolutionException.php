@@ -28,14 +28,17 @@ class ExtractSourceResolutionException extends RuntimeException
 
     public static function fromThrowable(Throwable $throwable, bool $hasFile): self
     {
-        $message = $hasFile
-            ? 'Source resolution failed: '
-            : 'Roster text resolution failed: ';
+        if ($hasFile) {
+            return self::forFile('The uploaded schedule could not be processed. Try uploading it again or paste the schedule text.', $throwable);
+        }
 
-        return new self(
-            $message.$throwable->getMessage(),
-            ['file' => $message.$throwable->getMessage()],
-            $throwable,
-        );
+        $message = 'The pasted schedule could not be read. Try pasting it again or upload the schedule.';
+
+        return new self($message, ['file' => $message], $throwable);
+    }
+
+    public static function forFile(string $message, ?Throwable $previous = null): self
+    {
+        return new self($message, ['file' => $message], $previous);
     }
 }

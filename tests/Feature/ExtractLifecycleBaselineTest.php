@@ -106,7 +106,8 @@ class ExtractLifecycleBaselineTest extends TestCase
             ->set('eventTypes', ['flight'])
             ->call('extractRoster')
             ->assertHasErrors(['files'])
-            ->assertSee('Roster text resolution failed: Parser unavailable')
+            ->assertSee('The pasted schedule could not be read. Try pasting it again or upload the schedule.')
+            ->assertDontSee('Parser unavailable')
             ->assertSet('text', 'private roster contents')
             ->assertSet('eventTypes', ['flight'])
             ->assertSet('view', 'upload');

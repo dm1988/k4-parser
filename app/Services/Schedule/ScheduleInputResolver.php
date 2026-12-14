@@ -3,13 +3,16 @@
 namespace App\Services\Schedule;
 
 use App\Enums\ScheduleDocumentType;
+use App\Exceptions\ExtractSourceResolutionException;
 use App\Services\Schedule\Extractor\PdfTextExtractor;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
-use Illuminate\Validation\ValidationException;
 use Intervention\Image\Drivers\Gd\Driver;
 use Intervention\Image\Encoders\JpegEncoder;
 use Intervention\Image\ImageManager;
+use RuntimeException;
+use Symfony\Component\Process\Exception\ProcessFailedException;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -38,9 +41,7 @@ class ScheduleInputResolver
         $path = $file->getRealPath();
 
         if (! is_string($path) || ! is_file($path)) {
-            throw ValidationException::withMessages([
-                'file' => 'The uploaded schedule could not be read.',
-            ]);
+            throw ExtractSourceResolutionException::forFile('The uploaded schedule could not be read. Try uploading it again.');
         }
 
         if ($mime === 'application/pdf') {
@@ -48,9 +49,7 @@ class ScheduleInputResolver
             $rawText = trim($pdfData['text']);
 
             if ($rawText === '') {
-                throw ValidationException::withMessages([
-                    'file' => 'No readable text was found in the PDF.',
-                ]);
+                throw ExtractSourceResolutionException::forFile('No readable text was found in the PDF. Upload a PDF with selectable text or paste the schedule text.');
             }
 
             $documentType = $this->detectPdfType($rawText);
@@ -120,9 +119,7 @@ class ScheduleInputResolver
         * still requires several format-specific markers.
         */
         if ($highestScore < 8 || count($matches) !== 1) {
-            throw ValidationException::withMessages([
-                'file' => 'The PDF type could not be identified. Upload either a Published Roster or Trip Information PDF.',
-            ]);
+            throw ExtractSourceResolutionException::forFile('The PDF type could not be identified. Upload either a Published Roster or Trip Information PDF.');
         }
 
         return ScheduleDocumentType::from($matches[0]);
@@ -176,17 +173,16 @@ class ScheduleInputResolver
         $tesseract = config('services.ocr.tesseract_path', '/usr/bin/tesseract');
 
         if (! is_executable($tesseract)) {
-            throw ValidationException::withMessages([
-                'file' => "OCR is not installed in the web server container. Expected Tesseract at {$tesseract}.",
-            ]);
+            throw ExtractSourceResolutionException::forFile(
+                'Image text extraction is temporarily unavailable. Try again later or paste the schedule text.',
+                new RuntimeException("Tesseract is not executable at {$tesseract}."),
+            );
         }
 
         $optimizedPath = tempnam(storage_path('app'), 'ocr-');
 
         if ($optimizedPath === false) {
-            throw ValidationException::withMessages([
-                'file' => 'A temporary OCR image could not be created. Try the upload again.',
-            ]);
+            throw new RuntimeException('A temporary OCR image could not be created.');
         }
 
         try {
@@ -197,9 +193,7 @@ class ScheduleInputResolver
         }
 
         if ($text === '') {
-            throw ValidationException::withMessages([
-                'file' => 'OCR did not find any text in that image. Try a clearer screenshot or paste the text manually.',
-            ]);
+            throw ExtractSourceResolutionException::forFile('OCR did not find any text in that image. Try a clearer screenshot or paste the text manually.');
         }
 
         cache()->put($cacheKey, $text, now()->addDays(30));
@@ -212,9 +206,7 @@ class ScheduleInputResolver
         $fileHash = hash_file('sha256', $path);
 
         if ($fileHash === false) {
-            throw ValidationException::withMessages([
-                'file' => 'The uploaded image could not be read for OCR.',
-            ]);
+            throw ExtractSourceResolutionException::forFile('The uploaded image could not be read. Try uploading it again.');
         }
 
         return $fileHash;
@@ -261,12 +253,11 @@ class ScheduleInputResolver
             $process->mustRun();
 
             return trim($process->getOutput());
-        } catch (Throwable $exception) {
-            report($exception);
-
-            throw ValidationException::withMessages([
-                'file' => 'OCR failed. Try a sharper roster screenshot or paste the extracted text instead.',
-            ]);
+        } catch (ProcessFailedException|ProcessTimedOutException $exception) {
+            throw ExtractSourceResolutionException::forFile(
+                'OCR failed. Try a sharper roster screenshot or paste the extracted text instead.',
+                $exception,
+            );
         }
     }
 

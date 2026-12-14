@@ -8,6 +8,7 @@ use App\Enums\ScheduleEventType;
 use App\Exceptions\ExtractSourceResolutionException;
 use App\Services\Infrastructure\ExtractRequestLogger;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Context;
 use Throwable;
 
 class HandleExtractExecution
@@ -43,7 +44,7 @@ class HandleExtractExecution
         $extractRequest = $this->extractRequestLogger->start($userId, $sourceType, $parserType, $file);
 
         try {
-            $payload = $operation();
+            $payload = Context::scope($operation, ['extract_request_id' => $extractRequest->id]);
 
             $counts = $this->eventCounts($payload['parsed']['calendar_events'] ?? []);
 

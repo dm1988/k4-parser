@@ -17,6 +17,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Exceptions;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
@@ -541,32 +542,40 @@ class ScheduleExtractorTest extends TestCase
     public function test_it_shows_successful_results_and_a_modal_for_images_that_failed_extraction(): void
     {
         config()->set('mail.admin_address', 'bugs@example.test');
+        Exceptions::fake();
+
+        $privatePath = '/srv/private/rosters/source.png';
+        $documentFragment = 'Private crew roster fragment';
+        $retryMessage = 'The uploaded schedule could not be processed. Try uploading it again or paste the schedule text.';
+        $noTextMessage = 'OCR did not find any text in that image. Try a clearer screenshot or paste the text manually.';
 
         $files = [
             UploadedFile::fake()->image('parse-failure.png', 300, 200),
             UploadedFile::fake()->image('successful-page.png', 300, 200),
             UploadedFile::fake()->image('ocr-failure.png', 300, 200),
+            UploadedFile::fake()->image('empty-image.png', 300, 200),
         ];
 
-        $this->mock(ScheduleInputResolver::class, function (MockInterface $mock): void {
+        $this->mock(ScheduleInputResolver::class, function (MockInterface $mock) use ($privatePath, $noTextMessage): void {
             $mock->shouldReceive('resolve')
-                ->times(3)
-                ->andReturnUsing(function (UploadedFile $file, ?string $text): array {
+                ->times(4)
+                ->andReturnUsing(function (UploadedFile $file, ?string $text) use ($privatePath, $noTextMessage): array {
                     $this->assertNull($text);
 
                     return match ($file->getClientOriginalName()) {
                         'parse-failure.png' => $this->resolvedImageSource('Invalid parser text'),
                         'successful-page.png' => $this->resolvedImageSource('Successful OCR text'),
-                        'ocr-failure.png' => throw new RuntimeException('OCR could not read this image.'),
+                        'ocr-failure.png' => throw new RuntimeException($privatePath),
+                        'empty-image.png' => throw ExtractSourceResolutionException::forFile($noTextMessage),
                         default => throw new LogicException('Unexpected schedule fixture.'),
                     };
                 });
         });
-        $this->mock(ScheduleFormatParser::class, function (MockInterface $mock): void {
+        $this->mock(ScheduleFormatParser::class, function (MockInterface $mock) use ($documentFragment): void {
             $mock->shouldReceive('parse')
                 ->twice()
                 ->andReturnUsing(fn (string $text, ?string $documentType): array => match ($text) {
-                    'Invalid parser text' => throw new RuntimeException('The schedule format was not recognized.'),
+                    'Invalid parser text' => throw new RuntimeException($documentFragment),
                     'Successful OCR text' => [
                         'trip' => [],
                         'calendar_events' => [$this->event('Recovered duty')],
@@ -581,22 +590,19 @@ class ScheduleExtractorTest extends TestCase
             ->call('extractRoster')
             ->assertHasNoErrors()
             ->assertSet('view', 'results')
-            ->assertSet('failedFiles', [
-                [
-                    'filename' => 'parse-failure.png',
-                    'error' => 'The schedule format was not recognized.',
-                ],
-                [
-                    'filename' => 'ocr-failure.png',
-                    'error' => 'OCR could not read this image.',
-                ],
+            ->assertSnapshotSetStrict('failedFiles', [
+                ['filename' => 'parse-failure.png', 'error' => $retryMessage],
+                ['filename' => 'ocr-failure.png', 'error' => $retryMessage],
+                ['filename' => 'empty-image.png', 'error' => $noTextMessage],
             ])
             ->assertSee('Recovered duty')
             ->assertSee('Some files could not be extracted')
             ->assertSee('parse-failure.png')
-            ->assertSee('The schedule format was not recognized.')
             ->assertSee('ocr-failure.png')
-            ->assertSee('OCR could not read this image.')
+            ->assertSee('empty-image.png')
+            ->assertSee($retryMessage)
+            ->assertSee($noTextMessage)
+            ->assertDontSee([$privatePath, $documentFragment])
             ->assertSeeHtml('mailto:bugs@example.test?subject=Upload%20bug%20report')
             ->assertSee('View extracted results')
             ->assertDispatched('open-modal', name: 'schedule-extraction-errors')
@@ -609,7 +615,11 @@ class ScheduleExtractorTest extends TestCase
         $sources = app(EngineResultCache::class)->latest()->parsed['sources'];
         $this->assertSame('successful-page.png', $sources[0]['filename']);
         $this->assertSame(2, $sources[0]['position']);
-        $this->assertSame(3, ExtractRequest::query()->sole()->uploaded_file_count);
+        $request = ExtractRequest::query()->sole();
+        $this->assertSame(4, $request->uploaded_file_count);
+        Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === $documentFragment);
+        Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === $privatePath);
+        Exceptions::assertReportedCount(2);
     }
 
     public function test_it_lists_an_image_with_no_events_as_failed_when_another_image_succeeds(): void
@@ -683,7 +693,8 @@ class ScheduleExtractorTest extends TestCase
             ->assertSet('view', 'upload')
             ->assertSet('failedFiles', [])
             ->assertHasErrors(['files'])
-            ->assertSee('Source resolution failed: OCR could not read this image.')
+            ->assertSee('The uploaded schedule could not be processed. Try uploading it again or paste the schedule text.')
+            ->assertDontSee(['OCR could not read this image.', 'The schedule format was not recognized.'])
             ->assertNotDispatched('open-modal', name: 'schedule-extraction-errors');
 
         $this->assertNull(app(EngineResultCache::class)->latest());
@@ -710,7 +721,8 @@ class ScheduleExtractorTest extends TestCase
             ->assertSet('view', 'upload')
             ->assertSet('parseKey', $previous->parseKey)
             ->assertHasErrors(['files'])
-            ->assertSee('Roster text resolution failed: Parser unavailable');
+            ->assertSee('The pasted schedule could not be read. Try pasting it again or upload the schedule.')
+            ->assertDontSee('Parser unavailable');
 
         $latest = app(EngineResultCache::class)->latest();
         $this->assertNotNull($latest);

@@ -12,6 +12,7 @@ use App\Services\Infrastructure\EngineResultCache;
 use App\Services\Schedule\Extractor\ScheduleFormatParser;
 use App\Services\Schedule\Extractor\TripInformationParser;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Context;
 use Throwable;
 
 class JcaScheduleProcessor
@@ -147,73 +148,43 @@ class JcaScheduleProcessor
             return $this->processTextSource($text);
         }
 
-        $allowPartialResults = count($files) > 1;
+        $multipleFiles = count($files) > 1;
         $sources = [];
         $parsedResults = [];
-
-        /** @var list<array{filename: string, error: string, throwable: Throwable, source_resolution: bool}> $failures */
-        $failures = [];
-
-        /** @var list<array{filename: string, error: string}> $failedFiles */
         $failedFiles = [];
+        $firstFailure = null;
 
         foreach ($files as $fileIndex => $file) {
-            try {
-                $source = $this->scheduleInputResolver->resolve($file, null);
-                $source['filename'] = $file->getClientOriginalName();
-                $source['position'] = $fileIndex + 1;
-            } catch (Throwable $throwable) {
-                if (! $allowPartialResults) {
-                    throw ExtractSourceResolutionException::fromThrowable($throwable, true);
-                }
-
-                $failure = $this->fileFailure($file, $throwable, true);
-                $failures[] = $failure;
-                $failedFiles[] = $this->displayedFileFailure($failure);
-
-                continue;
-            }
+            $filename = $file->getClientOriginalName();
+            $position = $fileIndex + 1;
 
             try {
-                $parsedResult = $this->scheduleFormatParser->parse(
-                    (string) $source['raw_text'],
-                    $source['document_type'] ?? null,
+                [$source, $parsedResult] = Context::scope(
+                    fn (): array => $this->parseFile($file),
+                    ['file_position' => $position],
                 );
-            } catch (Throwable $throwable) {
-                if (! $allowPartialResults) {
-                    throw $throwable;
-                }
-
-                $failure = $this->fileFailure($file, $throwable, false);
-                $failures[] = $failure;
-                $failedFiles[] = $this->displayedFileFailure($failure);
+            } catch (ExtractSourceResolutionException $exception) {
+                $firstFailure ??= $exception;
+                $failedFiles[] = ['filename' => $filename, 'error' => $exception->getMessage()];
 
                 continue;
             }
 
-            if ($allowPartialResults && ($parsedResult['calendar_events'] ?? []) === []) {
+            if ($multipleFiles && ($parsedResult['calendar_events'] ?? []) === []) {
                 $failedFiles[] = [
-                    'filename' => $file->getClientOriginalName(),
+                    'filename' => $filename,
                     'error' => 'No calendar events were found in this image.',
                 ];
             }
 
+            $source['filename'] = $filename;
+            $source['position'] = $position;
             $sources[] = $source;
             $parsedResults[] = $parsedResult;
         }
 
-        if ($parsedResults === []) {
-            $firstFailure = $failures[0];
-
-            if ($firstFailure['source_resolution']) {
-                throw ExtractSourceResolutionException::fromThrowable($firstFailure['throwable'], true);
-            }
-
-            throw $firstFailure['throwable'];
-        }
-
-        foreach ($failures as $failure) {
-            report($failure['throwable']);
+        if ($parsedResults === [] && $firstFailure !== null) {
+            throw $firstFailure;
         }
 
         return [
@@ -223,12 +194,35 @@ class JcaScheduleProcessor
         ];
     }
 
+    /** @return array{array<string, mixed>, array<string, mixed>} */
+    private function parseFile(UploadedFile $file): array
+    {
+        try {
+            $source = $this->scheduleInputResolver->resolve($file, null);
+            $parsed = $this->scheduleFormatParser->parse((string) $source['raw_text'], $source['document_type'] ?? null);
+
+            return [$source, $parsed];
+        } catch (Throwable $throwable) {
+            $failure = $throwable instanceof ExtractSourceResolutionException
+                ? $throwable
+                : ExtractSourceResolutionException::fromThrowable($throwable, true);
+
+            if (($diagnostic = $failure->getPrevious()) !== null) {
+                report($diagnostic);
+            }
+
+            throw $failure;
+        }
+    }
+
     /** @return array{sources: list<array<string, mixed>>, parsed_results: list<array<string, mixed>>, failed_files: list<array{filename: string, error: string}>} */
     private function processTextSource(?string $text): array
     {
         try {
             $source = $this->scheduleInputResolver->resolve(null, $text);
         } catch (Throwable $throwable) {
+            report($throwable);
+
             throw ExtractSourceResolutionException::fromThrowable($throwable, false);
         }
 
@@ -239,31 +233,6 @@ class JcaScheduleProcessor
                 $source['document_type'] ?? null,
             )],
             'failed_files' => [],
-        ];
-    }
-
-    /** @return array{filename: string, error: string, throwable: Throwable, source_resolution: bool} */
-    private function fileFailure(UploadedFile $file, Throwable $throwable, bool $sourceResolution): array
-    {
-        return [
-            'filename' => $file->getClientOriginalName(),
-            'error' => $throwable->getMessage() !== ''
-                ? $throwable->getMessage()
-                : 'The file could not be extracted.',
-            'throwable' => $throwable,
-            'source_resolution' => $sourceResolution,
-        ];
-    }
-
-    /**
-     * @param  array{filename: string, error: string, throwable: Throwable, source_resolution: bool}  $failure
-     * @return array{filename: string, error: string}
-     */
-    private function displayedFileFailure(array $failure): array
-    {
-        return [
-            'filename' => $failure['filename'],
-            'error' => $failure['error'],
         ];
     }
 

@@ -3,14 +3,15 @@
 namespace Tests\Unit;
 
 use App\Enums\ScheduleDocumentType;
+use App\Exceptions\ExtractSourceResolutionException;
 use App\Services\Schedule\Extractor\PdfTextExtractor;
 use App\Services\Schedule\ScheduleInputResolver;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Exceptions;
-use Illuminate\Validation\ValidationException;
 use Intervention\Image\Exceptions\ImageDecoderException;
 use Mockery\MockInterface;
+use Symfony\Component\Process\Exception\ProcessFailedException;
 use Tests\TestCase;
 
 class ScheduleInputResolverTest extends TestCase
@@ -52,11 +53,12 @@ class ScheduleInputResolverTest extends TestCase
         try {
             app(ScheduleInputResolver::class)->resolve($file, null);
             $this->fail('Expected OCR failure was not thrown.');
-        } catch (ValidationException $exception) {
+        } catch (ExtractSourceResolutionException $exception) {
             $this->assertSame(
-                ['OCR failed. Try a sharper roster screenshot or paste the extracted text instead.'],
+                'OCR failed. Try a sharper roster screenshot or paste the extracted text instead.',
                 $exception->errors()['file'] ?? [],
             );
+            $this->assertInstanceOf(ProcessFailedException::class, $exception->getPrevious());
         }
 
         $this->assertSame($before, $this->ocrTempFiles());
@@ -130,9 +132,9 @@ class ScheduleInputResolverTest extends TestCase
         try {
             app(ScheduleInputResolver::class)->resolve($file, null);
             $this->fail('Expected empty OCR validation failure was not thrown.');
-        } catch (ValidationException $exception) {
+        } catch (ExtractSourceResolutionException $exception) {
             $this->assertSame(
-                ['OCR did not find any text in that image. Try a clearer screenshot or paste the text manually.'],
+                'OCR did not find any text in that image. Try a clearer screenshot or paste the text manually.',
                 $exception->errors()['file'] ?? [],
             );
         }
