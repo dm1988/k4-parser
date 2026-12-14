@@ -4,6 +4,7 @@ namespace App\Services\CrewBids;
 
 use App\Exceptions\BidPortalException;
 use App\Models\CrewBidCredentialVault;
+use App\Models\PilotSeniorityList;
 use App\Models\User;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +48,7 @@ class CrewBidVaultService
                 throw new BidPortalException('Your account changed while connecting. Try again.');
             }
             $this->checkEmployee($current, $employee);
+            $this->linkVerifiedEmployee($current, $employee);
             CrewBidCredentialVault::query()->where('user_id', $user->id)->delete();
             (new CrewBidCredentialVault)->forceFill(['id' => $id, 'user_id' => $user->id, 'envelope' => $envelope, 'account_hint' => $this->maskEmployeeNumber($employee)])->save();
             $current->forceFill(['crew_bid_credential_epoch' => Str::random(32)])->save();
@@ -257,6 +259,18 @@ class CrewBidVaultService
         if ($user->crew_bid_employee_verified_at !== null && $user->crew_bid_employee_number !== $employee) {
             throw new BidPortalException('Use the K4 account matching your verified employee number.');
         }
+    }
+
+    /**
+     * Saving a connection proves portal ownership of the employee number, so link it for predictions too.
+     * Runs before the vault is written because an employee identity change removes any existing vault.
+     */
+    private function linkVerifiedEmployee(User $user, #[SensitiveParameter] string $employee): void
+    {
+        if ($user->crew_bid_employee_verified_at !== null || ! isset(PilotSeniorityList::current()?->pilots[$employee])) {
+            return;
+        }
+        $user->forceFill(['crew_bid_employee_number' => $employee, 'crew_bid_employee_verified_at' => now()])->save();
     }
 
     private function fingerprint(CrewBidCredentialVault $vault): string

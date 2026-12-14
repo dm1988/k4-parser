@@ -6,6 +6,7 @@ use App\Exceptions\BidPortalException;
 use App\Jobs\RefreshCrewBidSnapshot;
 use App\Models\BidPackage;
 use App\Models\CrewBidCredentialVault;
+use App\Models\PilotSeniorityList;
 use App\Models\User;
 use App\Services\CrewBids\CrewBidOperationGuard;
 use App\Services\CrewBids\CrewBidSecretStore;
@@ -59,6 +60,33 @@ class CrewBidVaultTest extends TestCase
         $this->withCookie(config('session.cookie'), session()->getId());
         $this->get(route('crew-bids.connection.index'))->assertOk()->assertSee('Employee number 9•••00')->assertSee('Unlocked for this session')->assertDontSee('synthetic-password');
         $http->assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && str_contains($request->url(), 'BidSheet.aspx'));
+    }
+
+    public function test_connect_links_a_listed_employee_for_predictions_and_keeps_the_new_vault(): void
+    {
+        $this->memory();
+        SharedBidPortal::fake();
+        PilotSeniorityList::factory()->create();
+        $user = User::factory()->crewBidsAccess()->create();
+
+        $this->actingAs($user)->post(route('crew-bids.connection.store'), $this->input())->assertSessionMissing('crew_bid_sync_error');
+
+        $user->refresh();
+        $this->assertSame('900000', $user->crew_bid_employee_number);
+        $this->assertNotNull($user->crew_bid_employee_verified_at);
+        $this->assertSame($user->id, CrewBidCredentialVault::query()->sole()->user_id);
+    }
+
+    public function test_connect_leaves_an_employee_absent_from_the_seniority_list_unlinked(): void
+    {
+        $this->memory();
+        SharedBidPortal::fake();
+        $user = User::factory()->crewBidsAccess()->create();
+
+        $this->actingAs($user)->post(route('crew-bids.connection.store'), $this->input())->assertSessionMissing('crew_bid_sync_error');
+
+        $this->assertNull($user->fresh()->crew_bid_employee_verified_at);
+        $this->assertSame(1, CrewBidCredentialVault::query()->count());
     }
 
     #[DataProvider('employeeNumberHints')]
