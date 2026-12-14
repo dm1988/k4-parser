@@ -27,7 +27,7 @@ test('saved local state and review actions work through Livewire’s reserved di
 
     const view = await readFile(new URL('../../resources/views/livewire/crew-bids.blade.php', import.meta.url), 'utf8');
     const actions = [...view.matchAll(/<button\b[^>]*:disabled="([^"]+)"[^>]*>(?:[\s\S]*?)<\/button>/g)]
-        .filter(([markup]) => /Submit to Kalitta|AI form prompt|Copy AI prompt|Copy numbered list/.test(markup));
+        .filter(([markup]) => /Continue to submission|Generate AI prompt|Copy AI prompt|Copy bid list/.test(markup));
     assert.equal(actions.length, 4);
     for (const [, expression] of actions) {
         assert.equal(vm.runInNewContext(expression, { $wire: status.$wire, hasUnsavedChanges: () => status.hasUnsavedChanges() }), false);
@@ -71,17 +71,17 @@ test('save indicator follows local preferences, failed saves, and confirmed save
     let localEdits = false;
     status.$wire = { dirty: false, lastSavedAt: null, $get(name) { return this[name]; }, $dirty: () => localEdits };
     assert.equal(status.saveState(), 'empty');
-    assert.equal(status.saveLabel(), 'Local: not saved');
+    assert.equal(status.saveLabel(), 'No draft saved');
     assert.equal(status.saveHelp(), 'Add a line or choose preferences to save your local workspace.');
     assert.equal(status.saveDescription(), 'No saved changes yet');
 
     status.$wire.lastSavedAt = '2026-11-15T12:00:00Z';
     assert.equal(status.saveState(), 'saved');
-    assert.equal(status.saveLabel(), 'Local: saved');
+    assert.equal(status.saveLabel(), 'Draft saved');
     assert.equal(status.saveDescription(), 'Last saved 2 minutes ago');
     localEdits = true;
     assert.equal(status.saveState(), 'unsaved');
-    assert.equal(status.saveLabel(), 'Local: unsaved');
+    assert.equal(status.saveLabel(), 'Draft unsaved');
     assert.equal(status.saveHelp(), 'Resolve any validation or conflict message, then retry the local save.');
     assert.equal(status.saveDescription(), 'Unsaved changes. Last saved 2 minutes ago');
     localEdits = false;
@@ -203,7 +203,7 @@ for (const failure of ['onFailure', 'onError']) {
 
         const failed = request('move');
         assert.equal(status.saveState(), 'saving');
-        assert.equal(status.saveLabel(), 'Local: saving');
+        assert.equal(status.saveLabel(), 'Saving draft');
         failed[failure]();
         failed.onFinish();
         assert.equal(status.saveState(), 'unsaved');

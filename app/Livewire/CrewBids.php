@@ -816,7 +816,7 @@ class CrewBids extends Component
             'cardProjections' => $predictions->cardProjections($prediction['lines'] ?? []),
             'timelineVersion' => md5(serialize([$this->layoverCity, $this->extendedLayoversOnly, $this->avoidShortLayovers])),
             'comparison' => $this->showComparison && $data->package !== null ? SubmittedBidComparisonViewModel::make($this->user(), $data->package, $this->seat, $this->selections, $data->submittedOrder, app(StoreSubmittedBidSnapshot::class)) : null,
-            'personalRefresh' => $this->showComparison && $data->package !== null ? app(QueuedSubmittedBidRefresh::class)->current($this->user(), $data->package, $this->seat) : null,
+            'personalRefresh' => ($this->showList || $this->showComparison) && $data->package !== null ? app(QueuedSubmittedBidRefresh::class)->current($this->user(), $data->package, $this->seat) : null,
             'payEditor' => CrewBidPayEditorViewModel::fromInput($this->showPayEditor, $this->payLineId, $this->payInput, $data->package?->period, $this->seat, $this->user()->crew_pay_settings ?? []),
         ])->layout('layouts.app');
     }

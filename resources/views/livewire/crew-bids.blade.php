@@ -141,7 +141,7 @@
                     <ol class="mt-3 list-decimal space-y-2 ps-4 text-xs text-slate-600 dark:text-slate-300">
                         <li>Choose Lines, Trips, or Reserve. Use Preferences, Sort, and Filters to compare options.</li>
                         <li>Select a calendar date to inspect its activity. Open Trips or Details to see more about a line.</li>
-                        <li>Add lines to My bid list, arrange them in your preferred order, then open Review / Copy when ready.</li>
+                        <li>Add lines to My bid list, arrange them in your preferred order, then open Review bid when ready.</li>
                     </ol>
                     <p class="mt-3 text-xs text-slate-600 dark:text-slate-300">Saving your list keeps your draft in the app. Submitting to Kalitta is a separate step.</p>
                 </section>
@@ -312,15 +312,20 @@
     @endif
 
         <div id="bid-list-drawer" wire:show="showList" x-cloak class="fixed inset-0 z-50 bg-black/40" x-trap.inert.noscroll="$wire.showList && !$wire.showComparison" x-effect="if ($wire.showList && !$wire.showComparison) $nextTick(() => $refs.closeList.focus({ preventScroll: true }))" @click.self="closeList()">
-            <section role="dialog" aria-modal="true" aria-labelledby="bid-list-title" class="absolute inset-0 flex flex-col bg-white dark:bg-slate-950 sm:start-auto sm:w-full sm:max-w-xl">
-                <header class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 p-4 dark:border-slate-700">
-                    <h2 id="bid-list-title" class="text-lg font-semibold">{{ $showReview ? 'Review bid list' : 'My bid list' }} ({{ count($selections) }})</h2>
+            <section role="dialog" aria-modal="true" aria-labelledby="bid-list-title" class="absolute inset-0 flex flex-col bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-100 sm:start-auto sm:w-full sm:max-w-xl">
+                <header class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-700">
+                    @if ($showReview)
+                        <button type="button" wire:click="$set('showReview', false)" wire:loading.attr="disabled" class="inline-flex min-h-11 items-center gap-1 rounded-lg text-sm font-semibold focus-visible:ring-2 focus-visible:ring-amber-500"><x-heroicon-o-chevron-left class="size-4" aria-hidden="true" />Back</button>
+                    @endif
+                    <h2 id="bid-list-title" class="text-base font-semibold sm:text-lg">{{ $showReview ? 'Review bid' : 'My bid list' }} ({{ count($selections) }})</h2>
                     <div class="flex items-center gap-1">
-                        <button type="button" wire:click="toggleListEditMode" aria-pressed="{{ $editingList ? 'true' : 'false' }}" aria-controls="bid-list-items" @disabled($selections === [] && ! $editingList) wire:loading.attr="disabled" class="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-sm font-semibold hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-800"><x-heroicon-o-check-circle class="h-5 w-5 shrink-0" aria-hidden="true" />{{ $editingList ? 'Done' : 'Edit Mode' }}</button>
-                        <button x-ref="closeList" type="button" @click="closeList()" aria-label="Close bid list" class="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 dark:hover:bg-slate-800"><span>Close</span><x-heroicon-o-x-mark class="h-5 w-5 shrink-0" aria-hidden="true" /></button>
+                        @unless ($showReview)
+                            <button type="button" wire:click="toggleListEditMode" aria-pressed="{{ $editingList ? 'true' : 'false' }}" aria-controls="bid-list-items" @disabled($selections === [] && ! $editingList) wire:loading.attr="disabled" class="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-300 px-2 text-sm font-semibold hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-800">{{ $editingList ? 'Done' : 'Select multiple' }}</button>
+                        @endunless
+                        <button x-ref="closeList" type="button" @click="closeList()" aria-label="Close bid list" class="inline-flex min-h-11 items-center gap-1.5 rounded-lg min-w-11 justify-center text-sm font-semibold hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 dark:hover:bg-slate-800"><x-heroicon-o-x-mark class="h-5 w-5 shrink-0" aria-hidden="true" /></button>
                     </div>
                 </header>
-                @if ($editingList)
+                @if ($editingList && ! $showReview)
                     <section aria-label="Bid list bulk actions" wire:transition class="shrink-0 space-y-2 border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
                         <div class="flex flex-wrap items-center gap-3 text-sm">
                             <p role="status" aria-live="polite" class="me-auto font-mono font-semibold" x-text="$wire.checkedSelections.length + ' selected'">{{ count($checkedSelections) }} selected</p>
@@ -337,11 +342,11 @@
                         @if ($errors->has('checkedSelections') || $errors->has('checkedSelections.*'))<p role="alert" class="text-sm text-amber-800 dark:text-amber-300">{{ $errors->first('checkedSelections') ?: $errors->first('checkedSelections.*') }}</p>@endif
                     </section>
                 @endif
-                <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+                <div wire:key="bid-content-{{ $showReview ? 'review' : 'edit' }}" class="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
                     @if ($package)<p class="text-sm">{{ $monthLabel }} · B{{ $package->fleet }} · {{ $seat }}</p>@endif
                     @if ($notice !== '')<p role="status" class="text-sm text-slate-600 dark:text-slate-300">{{ $notice }}</p>@endif
                     <section aria-label="Local save and Kalitta submission status" class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs dark:border-slate-700 dark:bg-slate-900">
-                        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 py-1">
                             <span class="inline-flex items-center gap-1.5">
                                 <span class="inline-flex h-4 w-4 shrink-0" aria-hidden="true">
                                     <x-heroicon-o-document-check x-cloak x-show="saveState() === 'saved'" class="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
@@ -351,10 +356,23 @@
                                 </span>
                                 <span class="font-semibold" x-text="saveLabel()">Local save</span>
                             </span>
-                            <span class="inline-flex min-w-0 items-center gap-1.5">
-                                <x-heroicon-o-paper-airplane @class(['h-4 w-4 shrink-0', 'text-emerald-600 dark:text-emerald-400' => $submissionStatus->state === 'matched', 'text-amber-600 dark:text-amber-300' => $submissionStatus->state === 'changed', 'text-slate-500 dark:text-slate-400' => $submissionStatus->state === 'unconfirmed']) aria-hidden="true" />
-                                <span class="font-semibold">{{ $submissionStatus->label }}</span>
-                            </span>
+                            @if ($package)
+                                @php($checkFailed = ($personalRefresh['state'] ?? null) === 'failed')
+                                <button type="button" wire:click="openComparison" aria-haspopup="dialog" aria-controls="submitted-bid-comparison" wire:loading.attr="disabled"
+                                    @class(['inline-flex min-h-11 items-center gap-1 rounded font-semibold underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-amber-500',
+                                        'text-red-700 dark:text-red-400' => $checkFailed,
+                                        'text-emerald-700 dark:text-emerald-400' => ! $checkFailed && $submissionStatus->state === 'matched',
+                                        'text-amber-800 dark:text-amber-300' => ! $checkFailed && $submissionStatus->state === 'changed',
+                                    ])>
+                                    {{ $checkFailed ? 'K4 check failed' : match ($submissionStatus->state) {
+                                        'matched' => 'Matches K4',
+                                        'changed' => 'Differs from K4',
+                                        default => 'K4 not checked',
+                                    } }}
+                                    <span class="sr-only">Compare with K4</span>
+                                    <x-heroicon-o-chevron-right class="size-4" aria-hidden="true" />
+                                </button>
+                            @endif
                             <button type="button" x-cloak x-show="saveState() === 'unsaved' && ! $wire.$get('dirty')" wire:click="retrySave" wire:loading.attr="disabled" wire:target="retrySave" class="min-h-11 font-semibold underline focus-visible:ring-2 focus-visible:ring-amber-500">Retry local save</button>
                         </div>
                         <details data-block-bid-refresh x-data class="relative shrink-0 text-start open:z-20" @click.outside="$el.open = false" @keydown.escape.stop="if ($el.open) { $event.preventDefault(); $el.open = false; $refs.statusHelpTrigger.focus() }">
@@ -362,21 +380,27 @@
                             <div role="note" tabindex="0" aria-label="Save and K4 check details" class="absolute end-0 top-full z-20 mt-1 max-h-[60dvh] w-80 max-w-[calc(100vw-3rem)] space-y-3 overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-4 text-sm leading-relaxed text-slate-700 shadow-xl focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
                                 <div class="space-y-1"><p class="font-semibold" x-text="saveLabel()">Local save</p><p x-text="saveDescription()"></p><p x-text="saveHelp()"></p></div>
                                 <div class="space-y-1 border-t border-slate-200 pt-3 dark:border-slate-700"><p class="font-semibold">{{ $submissionStatus->label }}</p><p>{{ $submissionStatus->description }}</p>
-                                    @if ($package && config('crew_bids.submission.enabled'))<p>Open Review / Copy, then Submit to Kalitta to review and confirm your bid.</p>@endif
+                                    @if ($package && config('crew_bids.submission.enabled'))<p>Choose Review bid, then Continue to submission to compare and confirm your bid.</p>@endif
                                 </div>
                             </div>
                         </details>
                     </section>
                     @if ($showReview)
-                        <p class="text-sm text-slate-500 dark:text-slate-400">Review your order and warnings. Copying does not submit your bid.</p>
-                        <textarea id="bid-copy-text" readonly rows="8" aria-label="Numbered bid list for copying" class="w-full rounded-lg font-mono text-sm dark:bg-slate-900">{{ $copyText }}</textarea>
-                        @if ($package && config('crew_bids.submission.enabled'))
-                            <form method="GET" action="{{ route('crew-bids.submissions.create', ['package' => $package, 'seat' => $seat]) }}">
-                                <button type="submit" wire:loading.attr="disabled" wire:target="move,remove,clearList,addMatching,undoAdd,retrySave,moveCheckedToTop,moveCheckedToBottom,removeChecked" :disabled="hasUnsavedChanges() || $wire.selections.length === 0" @disabled($dirty || $selections === []) class="min-h-11 rounded-lg bg-[#C5A059] px-4 font-semibold text-[#0B0E14] focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50">Submit to Kalitta</button>
-                            </form>
-                        @endif
+                        <p class="text-sm text-slate-500 dark:text-slate-400">Review your preferences in priority order. Copying does not submit your bid.</p>
+                        @foreach ($selected as $line)
+                            @foreach ($line['warnings'] as $warning)
+                                <p class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200"><strong>{{ $line['id'] }}</strong> · {{ $warning }}</p>
+                            @endforeach
+                        @endforeach
+                        <textarea id="bid-copy-text" readonly rows="{{ max(1, min(12, count($selections))) }}" aria-label="Numbered bid list for copying" class="w-full resize-none rounded-lg border-slate-400 font-mono text-base leading-7 dark:bg-slate-900">{{ $copyText }}</textarea>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" data-bid-copy wire:loading.attr="disabled" :disabled="hasUnsavedChanges() || $wire.selections.length === 0" class="min-h-11 flex-1 rounded-lg border border-slate-400 px-2 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50" @disabled($selections === [])>Copy bid list</button>
+                            @if ($aiPrompt !== null)
+                                <button x-ref="aiPromptTrigger" type="button" @click="$refs.aiPromptDialog.showModal()" aria-haspopup="dialog" aria-controls="bid-ai-prompt" wire:loading.attr="disabled" wire:target="move,remove,clearList,addMatching,undoAdd,retrySave,moveCheckedToTop,moveCheckedToBottom,removeChecked" :disabled="hasUnsavedChanges()" class="inline-flex flex-1 justify-center min-h-11 items-center gap-2 rounded-lg border border-slate-400 px-2 text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50 dark:text-slate-100">Generate AI prompt</button>
+                            @endif
+                            <span data-bid-copy-status role="status" class="w-full text-sm empty:hidden"></span>
+                        </div>
                         @if ($aiPrompt !== null)
-                            <button x-ref="aiPromptTrigger" type="button" @click="$refs.aiPromptDialog.showModal()" aria-haspopup="dialog" aria-controls="bid-ai-prompt" wire:loading.attr="disabled" wire:target="move,remove,clearList,addMatching,undoAdd,retrySave,moveCheckedToTop,moveCheckedToBottom,removeChecked" :disabled="hasUnsavedChanges()" class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#C5A059] px-3 text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50 dark:text-amber-200">AI form prompt</button>
                             <dialog id="bid-ai-prompt" x-ref="aiPromptDialog" wire:ignore.self aria-labelledby="bid-ai-prompt-title" @keydown.escape.stop @click="if ($event.target === $el) $el.close()" @close="$refs.aiPromptTrigger.focus()" class="fixed inset-0 m-auto max-h-[80dvh] w-[calc(100%_-_2rem)] max-w-2xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
                                 <section class="space-y-4 p-5">
                                     <div class="flex items-center justify-between gap-3"><h3 id="bid-ai-prompt-title" class="text-lg font-semibold">AI form prompt</h3><button type="button" @click="$refs.aiPromptDialog.close()" aria-label="Close AI form prompt" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 dark:hover:bg-slate-800"><x-heroicon-o-x-mark class="h-5 w-5" aria-hidden="true" /></button></div>
@@ -388,64 +412,76 @@
                         @elseif ($selections !== [])
                             <p class="text-sm text-amber-800 dark:text-amber-300">An AI form prompt is unavailable because this list has an unavailable, invalid, or repeated portal line number.</p>
                         @endif
+                    @else
+                        <p wire:loading wire:target="move,remove,clearList,addMatching,undoAdd,moveCheckedToTop,moveCheckedToBottom,removeChecked" role="status" class="mb-2 text-xs text-slate-500 dark:text-slate-400">Saving bid list…</p>
+                        <ol id="bid-list-items" wire:key="bid-list-{{ $packageId }}-{{ $editingList ? 'select' : 'sort' }}" @unless($editingList) wire:sort="move" @endunless class="space-y-2" wire:loading.class="opacity-60" wire:target="move,remove,clearList,addMatching,undoAdd,moveCheckedToTop,moveCheckedToBottom,removeChecked">
+                            @forelse ($selected as $index => $line)
+                                <li wire:key="rank-{{ $packageId }}-{{ $line['id'] }}" @unless($editingList) wire:sort:item="{{ $line['id'] }}" @endunless class="rounded-lg border border-slate-200 p-3 transition-colors motion-reduce:transition-none dark:border-slate-700" @if($editingList) :class="{ 'border-[#C5A059] bg-[#C5A059]/10 dark:border-[#C5A059]': $wire.checkedSelections.includes(@js($line['id'])) }" @endif>
+                                    <div class="flex flex-wrap items-center gap-2 text-sm">
+                                        @if ($editingList)
+                                            <label class="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center"><input type="checkbox" wire:model="checkedSelections" value="{{ $line['id'] }}" aria-label="Select {{ $line['id'] }} for bulk actions" wire:loading.attr="disabled" class="h-5 w-5 rounded border-slate-400 text-[#1B365D] focus:ring-amber-500 dark:border-slate-500 dark:bg-slate-800 dark:checked:bg-[#C5A059]"></label>
+                                        @else
+                                            <span wire:sort:handle class="inline-flex size-11 shrink-0 cursor-grab items-center justify-center text-xl text-slate-500 dark:text-slate-400" aria-hidden="true">⠿</span>
+                                        @endif
+                                        <span class="font-mono text-lg font-bold">{{ $index + 1 }}. {{ $line['id'] }}</span>
+                                        @unless ($editingList)
+                                            <details data-block-bid-refresh class="ms-auto"><summary class="min-h-11 cursor-pointer py-3 underline">Move</summary><div class="flex flex-wrap gap-2">
+                                                @if ($index > 0)<button type="button" wire:click="move('{{ $line['id'] }}', {{ $index - 1 }})" class="min-h-11 underline" aria-label="Move {{ $line['id'] }} up" wire:loading.attr="disabled" wire:target="move"><span wire:loading.remove wire:target="move">Up</span><span wire:loading wire:target="move" role="status">Saving order…</span></button>@endif
+                                                @if ($index < count($selected) - 1)<button type="button" wire:click="move('{{ $line['id'] }}', {{ $index + 1 }})" class="min-h-11 underline" aria-label="Move {{ $line['id'] }} down" wire:loading.attr="disabled" wire:target="move"><span wire:loading.remove wire:target="move">Down</span><span wire:loading wire:target="move" role="status">Saving order…</span></button>@endif
+                                                <label class="text-xs">Position<select wire:change="move('{{ $line['id'] }}', $event.target.value)" wire:loading.attr="disabled" wire:target="move" class="rounded-lg text-sm dark:bg-slate-800">@foreach ($selected as $position => $choice)<option value="{{ $position }}" @selected($position === $index)>{{ $position + 1 }}</option>@endforeach</select></label>
+                                            </div></details>
+                                            <button type="button" wire:click="remove('{{ $line['id'] }}')" aria-label="Remove {{ $line['id'] }}" class="min-h-11 px-2 underline" wire:loading.attr="disabled" wire:target="remove"><span wire:loading.remove wire:target="remove">Remove</span><span wire:loading wire:target="remove" role="status">Removing…</span></button>
+                                        @endunless
+                                    </div>
+                                    <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-slate-600 dark:text-slate-300">
+                                        @if ($line['credit_label'] !== 'Not available')<span>Credit {{ $line['credit_label'] }}</span>@endif
+                                        @if ($line['block_label'] !== 'Not available')<span>Block {{ $line['block_label'] }}</span>@endif
+                                        @if (isset($line['days_off']))<span>{{ $line['days_off'] }} days off</span>@endif
+                                    </div>
+                                    @foreach ($line['warnings'] as $warning)<p class="mt-2 text-sm text-amber-800 dark:text-amber-300">{{ $warning }}</p>@endforeach
+                                </li>
+                            @empty
+                                <li class="py-8 text-sm">Your bid list is empty. Return to lines and select Add to start.</li>
+                            @endforelse
+                        </ol>
                     @endif
-                    <p wire:loading wire:target="move,remove,clearList,addMatching,undoAdd,moveCheckedToTop,moveCheckedToBottom,removeChecked" role="status" class="mb-2 text-xs text-slate-500 dark:text-slate-400">Saving bid list…</p>
-                    <ol id="bid-list-items" wire:key="bid-list-{{ $packageId }}-{{ $editingList ? 'select' : 'sort' }}" @unless($editingList) wire:sort="move" @endunless class="space-y-2" wire:loading.class="opacity-60" wire:target="move,remove,clearList,addMatching,undoAdd,moveCheckedToTop,moveCheckedToBottom,removeChecked">
-                        @forelse ($selected as $index => $line)
-                            <li wire:key="rank-{{ $packageId }}-{{ $line['id'] }}" @unless($editingList) wire:sort:item="{{ $line['id'] }}" @endunless class="rounded-lg border border-slate-200 p-3 transition-colors motion-reduce:transition-none dark:border-slate-700" @if($editingList) :class="{ 'border-[#C5A059] bg-[#C5A059]/10 dark:border-[#C5A059]': $wire.checkedSelections.includes(@js($line['id'])) }" @endif>
-                                <div class="flex flex-wrap items-center gap-2 text-sm">
-                                    @if ($editingList)
-                                        <label class="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center"><input type="checkbox" wire:model="checkedSelections" value="{{ $line['id'] }}" aria-label="Select {{ $line['id'] }} for bulk actions" wire:loading.attr="disabled" class="h-5 w-5 rounded border-slate-400 text-[#1B365D] focus:ring-amber-500 dark:border-slate-500 dark:bg-slate-800 dark:checked:bg-[#C5A059]"></label>
-                                    @else
-                                        <span wire:sort:handle aria-hidden="true">⠿</span>
-                                    @endif
-                                    <span class="font-mono font-semibold">{{ $index + 1 }}. {{ $line['id'] }}</span>
-                                    @if ($line['credit_label'] !== 'Not available')<span>Credit {{ $line['credit_label'] }}</span>@endif
-                                    @if ($line['block_label'] !== 'Not available')<span>Block {{ $line['block_label'] }}</span>@endif
-                                    @if (isset($line['days_off']))<span>Days off {{ $line['days_off'] }}</span>@endif
-                                    @unless ($editingList)
-                                        <details data-block-bid-refresh class="ms-auto"><summary class="cursor-pointer py-2 underline">Move</summary><div class="flex flex-wrap gap-2">
-                                            @if ($index > 0)<button type="button" wire:click="move('{{ $line['id'] }}', {{ $index - 1 }})" class="min-h-11 underline" aria-label="Move {{ $line['id'] }} up" wire:loading.attr="disabled" wire:target="move"><span wire:loading.remove wire:target="move">Up</span><span wire:loading wire:target="move" role="status">Saving order…</span></button>@endif
-                                            @if ($index < count($selected) - 1)<button type="button" wire:click="move('{{ $line['id'] }}', {{ $index + 1 }})" class="min-h-11 underline" aria-label="Move {{ $line['id'] }} down" wire:loading.attr="disabled" wire:target="move"><span wire:loading.remove wire:target="move">Down</span><span wire:loading wire:target="move" role="status">Saving order…</span></button>@endif
-                                            <label class="text-xs">Position<select wire:change="move('{{ $line['id'] }}', $event.target.value)" wire:loading.attr="disabled" wire:target="move" class="rounded-lg text-sm dark:bg-slate-800">@foreach ($selected as $position => $choice)<option value="{{ $position }}" @selected($position === $index)>{{ $position + 1 }}</option>@endforeach</select></label>
-                                        </div></details>
-                                        <button type="button" wire:click="remove('{{ $line['id'] }}')" aria-label="Remove {{ $line['id'] }}" class="min-h-11 px-2 underline" wire:loading.attr="disabled" wire:target="remove"><span wire:loading.remove wire:target="remove">Remove</span><span wire:loading wire:target="remove" role="status">Removing…</span></button>
-                                    @endunless
-                                </div>
-                                @foreach ($line['warnings'] as $warning)<p class="mt-2 text-sm text-amber-800 dark:text-amber-300">{{ $warning }}</p>@endforeach
-                            </li>
-                        @empty
-                            <li class="py-8 text-sm">Your bid list is empty. Return to lines and select Add to start.</li>
-                        @endforelse
-                    </ol>
                 </div>
                 <footer class="shrink-0 border-t border-slate-200 p-4 dark:border-slate-700">
-                    <p role="status" class="mb-2 text-sm">{{ $dirty ? 'Unsaved changes — Retry save before copying' : ($revision > 0 ? 'Saved' : '') }}</p>
+                    @if ($dirty)<p role="status" class="mb-2 text-sm">Unsaved changes. Retry saving before continuing.</p>@endif
                     <div class="flex items-start justify-between gap-2">
-                        <div class="flex min-w-0 flex-wrap items-center gap-2">
+                        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                             @if ($dirty)
                                 <button type="button" wire:click="retrySave" class="min-h-11 px-3 underline" wire:loading.attr="disabled" wire:target="retrySave"><span wire:loading.remove wire:target="retrySave">Retry save</span><span wire:loading wire:target="retrySave" role="status">Saving…</span></button>
                             @elseif ($showReview)
-                                <button type="button" data-bid-copy wire:loading.attr="disabled" :disabled="hasUnsavedChanges() || $wire.selections.length === 0" class="min-h-11 rounded-lg bg-[#1B365D] px-4 font-semibold text-white" @disabled($selections === [])>Copy numbered list</button><span data-bid-copy-status role="status" class="text-sm"></span>
+                                @if ($package && config('crew_bids.submission.enabled'))
+                                    <form class="w-full" method="GET" action="{{ route('crew-bids.submissions.create', ['package' => $package, 'seat' => $seat]) }}">
+                                        <button type="submit" wire:loading.attr="disabled" wire:target="move,remove,clearList,addMatching,undoAdd,retrySave,moveCheckedToTop,moveCheckedToBottom,removeChecked" :disabled="hasUnsavedChanges() || $wire.selections.length === 0" @disabled($dirty || $selections === []) class="w-full min-h-11 rounded-lg bg-[#C5A059] px-4 font-semibold text-[#0B0E14] focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50">Continue to submission</button>
+                                    </form>
+                                    <p class="w-full text-center text-xs text-slate-600 dark:text-slate-300">You’ll review and confirm before sending your bid to Kalitta.</p>
+                                @else
+                                    <button type="button" wire:click="$set('showReview', false)" class="min-h-11 w-full rounded-lg border border-slate-400 font-semibold">Back to my bid list</button>
+                                @endif
                             @else
-                                <button type="button" wire:click="$set('showReview', true)" class="min-h-11 rounded-lg bg-[#1B365D] px-4 font-semibold text-white" @disabled($selections === []) wire:loading.attr="disabled" wire:target="showReview"><span wire:loading.remove wire:target="showReview">Review / Copy</span><span wire:loading wire:target="showReview" role="status">Preparing review…</span></button>
+                                <button type="button" wire:click="$set('showReview', true)" class="w-full min-h-11 rounded-lg bg-[#1B365D] px-4 font-semibold text-white" @disabled($selections === []) wire:loading.attr="disabled" wire:target="showReview"><span wire:loading.remove wire:target="showReview">Review bid</span><span wire:loading wire:target="showReview" role="status">Preparing review…</span></button>
                             @endif
                         </div>
-                        <div class="relative shrink-0" x-data="{ open: false }" @click.outside="open = false" @focusout="if (!$el.contains($event.relatedTarget)) open = false" @keydown.escape="if (open) { $event.stopPropagation(); open = false; $refs.moreActionsTrigger.focus() }" x-effect="if (!$wire.showList) open = false">
-                            <button x-ref="moreActionsTrigger" type="button" @click="open = !open" :aria-expanded="open" aria-controls="bid-list-more-actions" aria-label="More actions" title="More actions" class="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-semibold hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700"><x-heroicon-o-ellipsis-horizontal class="h-5 w-5 shrink-0" aria-hidden="true" /><span class="hidden sm:inline">More actions</span></button>
-                        <div id="bid-list-more-actions" data-block-bid-refresh x-cloak x-show="open" x-transition role="group" aria-label="More bid list actions" class="absolute bottom-full end-0 z-10 mb-2 w-72 max-w-[calc(100vw_-_2rem)] space-y-1 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-                            @if ($package)
-                                <button type="button" wire:click="openComparison" @click="open = false" aria-haspopup="dialog" aria-controls="submitted-bid-comparison" class="inline-flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-start font-medium text-[#1B365D] hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-slate-200 dark:hover:bg-slate-900"><x-heroicon-o-arrows-right-left class="h-5 w-5 shrink-0" aria-hidden="true" /><span>Compare with K4</span></button>
-                            @endif
-                            @if ($package && $package->archived_at === null)
-                                <form method="GET" action="{{ route('crew-bids.submissions.sync.create', ['package' => $package, 'seat' => $seat]) }}">
-                                    <button type="submit" wire:loading.attr="disabled" :disabled="hasUnsavedChanges() || pending > 0" @disabled($dirty) class="inline-flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-start font-medium text-[#1B365D] hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-900"><x-heroicon-o-arrow-down-tray class="h-5 w-5 shrink-0" aria-hidden="true" /><span>Replace My bid list with K4 order</span></button>
-                                </form>
-                            @endif
-                            <button type="button" wire:click="addMatching" @click="open = false; $refs.moreActionsTrigger.focus()" @disabled($lines === []) wire:loading.attr="disabled" class="inline-flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-start font-medium text-[#1B365D] hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-900"><x-heroicon-o-plus class="h-5 w-5 shrink-0" aria-hidden="true" /><span wire:loading.remove wire:target="addMatching">Add all {{ count($lines) }} matching {{ $tab === 'reserve' ? 'reserve' : 'flying' }} lines</span><span wire:loading wire:target="addMatching" role="status">Adding lines…</span></button>
-                            <button type="button" wire:click="clearList" @click="open = false; $refs.moreActionsTrigger.focus()" @disabled($selections === []) wire:confirm="Clear all choices from this bid list?" wire:loading.attr="disabled" class="inline-flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-start font-medium text-[#1B365D] hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-900"><x-heroicon-o-trash class="h-5 w-5 shrink-0" aria-hidden="true" /><span wire:loading.remove wire:target="clearList">Clear bid list</span><span wire:loading wire:target="clearList" role="status">Clearing…</span></button>
-                        </div>
-                        </div>
+                        @unless ($showReview)
+                            <div class="relative shrink-0" x-data="{ open: false }" @click.outside="open = false" @focusout="if (!$el.contains($event.relatedTarget)) open = false" @keydown.escape="if (open) { $event.stopPropagation(); open = false; $refs.moreActionsTrigger.focus() }" x-effect="if (!$wire.showList) open = false">
+                                <button x-ref="moreActionsTrigger" type="button" @click="open = !open" :aria-expanded="open" aria-controls="bid-list-more-actions" aria-label="More actions" title="More actions" class="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-semibold hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700"><x-heroicon-o-ellipsis-horizontal class="h-5 w-5 shrink-0" aria-hidden="true" /><span class="hidden sm:inline">More actions</span></button>
+                            <div id="bid-list-more-actions" data-block-bid-refresh x-cloak x-show="open" x-transition role="group" aria-label="More bid list actions" class="absolute bottom-full end-0 z-10 mb-2 w-72 max-w-[calc(100vw_-_2rem)] space-y-1 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                                @if ($package)
+                                    <button type="button" wire:click="openComparison" @click="open = false" aria-haspopup="dialog" aria-controls="submitted-bid-comparison" class="inline-flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-start font-medium text-[#1B365D] hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-slate-200 dark:hover:bg-slate-900"><x-heroicon-o-arrows-right-left class="h-5 w-5 shrink-0" aria-hidden="true" /><span>Compare with K4</span></button>
+                                @endif
+                                @if ($package && $package->archived_at === null)
+                                    <form method="GET" action="{{ route('crew-bids.submissions.sync.create', ['package' => $package, 'seat' => $seat]) }}">
+                                        <button type="submit" wire:loading.attr="disabled" :disabled="hasUnsavedChanges() || pending > 0" @disabled($dirty) class="inline-flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-start font-medium text-[#1B365D] hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-900"><x-heroicon-o-arrow-down-tray class="h-5 w-5 shrink-0" aria-hidden="true" /><span>Replace My bid list with K4 order</span></button>
+                                    </form>
+                                @endif
+                                <button type="button" wire:click="addMatching" @click="open = false; $refs.moreActionsTrigger.focus()" @disabled($lines === []) wire:loading.attr="disabled" class="inline-flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-start font-medium text-[#1B365D] hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-900"><x-heroicon-o-plus class="h-5 w-5 shrink-0" aria-hidden="true" /><span wire:loading.remove wire:target="addMatching">Add all {{ count($lines) }} matching {{ $tab === 'reserve' ? 'reserve' : 'flying' }} lines</span><span wire:loading wire:target="addMatching" role="status">Adding lines…</span></button>
+                                <button type="button" wire:click="clearList" @click="open = false; $refs.moreActionsTrigger.focus()" @disabled($selections === []) wire:confirm="Clear all choices from this bid list?" wire:loading.attr="disabled" class="inline-flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-start font-medium text-[#1B365D] hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-900"><x-heroicon-o-trash class="h-5 w-5 shrink-0" aria-hidden="true" /><span wire:loading.remove wire:target="clearList">Clear bid list</span><span wire:loading wire:target="clearList" role="status">Clearing…</span></button>
+                            </div>
+                            </div>
+                        @endunless
                     </div>
                 </footer>
             </section>

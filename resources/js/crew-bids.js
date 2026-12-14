@@ -94,7 +94,7 @@ export function createBidSaveStatus({ now = Date.now } = {}) {
             return this.$wire.lastSavedAt ? 'saved' : 'empty';
         },
         saveLabel() {
-            return { saved: 'Local: saved', empty: 'Local: not saved', saving: 'Local: saving', unsaved: 'Local: unsaved' }[this.saveState()];
+            return { saved: 'Draft saved', empty: 'No draft saved', saving: 'Saving draft', unsaved: 'Draft unsaved' }[this.saveState()];
         },
         saveBadgeLabel() {
             return { saved: 'Saved', empty: 'Not saved', saving: 'Saving', unsaved: 'Unsaved' }[this.saveState()];

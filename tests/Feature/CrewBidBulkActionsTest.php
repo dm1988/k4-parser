@@ -20,6 +20,25 @@ class CrewBidBulkActionsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_review_replaces_edit_controls_and_keeps_the_draft_order_when_returning(): void
+    {
+        config(['crew_bids.submission.enabled' => true]);
+        [$user, $workspace] = $this->workspace();
+        $page = Livewire::actingAs($user)->test(CrewBids::class)->set('showList', true)
+            ->assertSee('Select multiple')->assertSee('Review bid')->assertSee('K4 not checked');
+        $page->set('showReview', true)->assertSee('Copy bid list')->assertSee('Generate AI prompt')
+            ->assertDontSee('id="bid-list-items"', false)->assertDontSee('Select multiple')
+            ->assertDontSee('id="bid-list-more-actions"', false);
+        $review = $this->document($page->html());
+        $drawer = '//*[@id="bid-list-drawer"]/section';
+        $this->assertSame(1, $review->query($drawer.'/header/button[normalize-space(.)="Back"]')->length);
+        $this->assertSame(1, $review->query($drawer.'/footer//button[normalize-space(.)="Continue to submission"]')->length);
+        $this->assertSame(1, $review->query($drawer.'//button[@aria-controls="submitted-bid-comparison"]')->length);
+        $page->set('showReview', false)->assertSee('id="bid-list-items"', false)
+            ->assertDontSee('id="bid-copy-text"', false)->assertSet('selections', $workspace->selections);
+        $this->assertSame(1, $workspace->fresh()->revision);
+    }
+
     public function test_edit_mode_replaces_dragging_with_checkboxes_and_places_bulk_controls_outside_the_scroll_area(): void
     {
         [$user, $workspace] = $this->workspace();

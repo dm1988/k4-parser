@@ -297,7 +297,7 @@ class CrewBidSubmittedOrderTest extends TestCase
         Livewire::actingAs(User::findOrFail($workspace->user_id))->test(CrewBids::class)
             ->assertSee('Saved')->assertSee('Not checked')
             ->assertSee('Saving locally does not submit your bid.')
-            ->assertSee('Retry local save')->assertSee('Open Review / Copy, then Submit to Kalitta')
+            ->assertSee('Retry local save')->assertSee('Choose Review bid, then Continue to submission')
             ->assertDontSee('Matches last K4 check');
 
         $this->assertSame(7, $workspace->fresh()->revision);

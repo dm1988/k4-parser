@@ -277,7 +277,7 @@ class CrewBidSubmissionTest extends TestCase
         $this->actingAs($user)->post($this->createUrl($package), ['employee' => 'invalid-private-employee', 'portal_password' => 'synthetic-password', 'revision' => 1])->assertRedirect($this->createUrl($package))->assertSessionHas('bid_submission_error')->assertSessionMissing('_old_input');
         $http->assertNothingSent();
         Livewire::actingAs($user)->test(CrewBids::class)->set('showList', true)->set('showReview', true)
-            ->assertSee('Submit to Kalitta')->assertSee(route('crew-bids.submissions.create', ['package' => $package, 'seat' => 'FO']), false);
+            ->assertSee('Continue to submission')->assertSee(route('crew-bids.submissions.create', ['package' => $package, 'seat' => 'FO']), false);
     }
 
     public function test_portal_credentials_start_blank_and_require_focus_before_entry(): void

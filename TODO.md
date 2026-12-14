@@ -1156,3 +1156,7 @@ Commit message: `fix: standardize delay reporting UTC timestamps`
 ## Completed: Bid refresh redirects
 
 - [x] Let the browser handle bid refresh form navigation and return K4 session errors to the selected package and seat. Verified with a worker referrer regression test and the offline worker suite.
+
+## Completed: Mobile bid list and review
+
+- [x] Separate editing from read-only review, expose K4 comparison from the status button, preserve warnings and draft order, and keep the next step in the footer. Checked drawer widths from 320 to 430 px.
