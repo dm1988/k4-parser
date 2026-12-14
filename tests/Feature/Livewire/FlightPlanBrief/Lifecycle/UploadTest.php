@@ -91,7 +91,17 @@ class UploadTest extends FlightPlanBriefTestCase
             ->assertHasErrors('flightRelease')
             ->assertSet('flightPlanKey', $firstKey);
 
-        $component->call('extractAnotherFlightPlan')->assertSet('flightPlanKey', null);
+        $component->call('extractAnotherFlightPlan')
+            ->assertSet('flightPlanKey', $firstKey)
+            ->assertNotDispatched('offline-fuel-release-changed')
+            ->assertSeeText('Drop your flight plan here')
+            ->assertSeeText('Back to saved brief')
+            ->call('extractAnotherFlightPlan')
+            ->assertSet('flightPlanKey', $firstKey)
+            ->assertDontSeeText('Drop your flight plan here')
+            ->assertSeeText('PANC')
+            ->call('extractAnotherFlightPlan')
+            ->assertSeeText('Drop your flight plan here');
 
         $secondUpload = $this->post($url, ['files' => [
             UploadedFile::fake()->create('release.pdf', 120, 'application/pdf'),
@@ -110,7 +120,7 @@ class UploadTest extends FlightPlanBriefTestCase
     public function test_lifecycle_diagnostics_identify_repeated_references_without_logging_them(): void
     {
         config()->set('livewire.upload_diagnostics', true);
-        Log::spy();
+        $log = Log::spy();
         $reference = 'private-unsigned-reference.pdf';
 
         $component = Livewire::actingAs(User::factory()->admin()->create())
@@ -122,7 +132,7 @@ class UploadTest extends FlightPlanBriefTestCase
         $component->call('_finishUpload', 'flightRelease', [$reference], false)->assertForbidden();
         $replayedComponent->call('_finishUpload', 'flightRelease', [$reference], false)->assertForbidden();
 
-        Log::shouldHaveReceived('log')->withArgs(function (string $level, string $message, array $context) use ($reference): bool {
+        $log->shouldHaveReceived('log')->withArgs(function (string $level, string $message, array $context) use ($reference): bool {
             return $level === 'info' && $message === 'Flight release upload lifecycle.'
                 && $context['phase'] === 'completion_received'
                 && $context['file_count'] === 1
@@ -130,7 +140,7 @@ class UploadTest extends FlightPlanBriefTestCase
                 && $context['reference_hash'] === hash_hmac('sha256', $reference, (string) config('app.key'))
                 && ! str_contains(json_encode($context, JSON_THROW_ON_ERROR), $reference);
         })->twice();
-        Log::shouldHaveReceived('log')->withArgs(
+        $log->shouldHaveReceived('log')->withArgs(
             fn (string $level, string $message, array $context): bool => $context['phase'] === 'started'
                 && ! str_contains(json_encode($context, JSON_THROW_ON_ERROR), 'private.pdf'),
         )->once();

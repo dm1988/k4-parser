@@ -109,9 +109,22 @@
 
                 </div>
             </div>
+            @if ($showReplacementUpload)
+                <div class="text-center">
+                    <x-secondary-button wire:click="extractAnotherFlightPlan" wire:loading.attr="disabled">
+                        Back to saved brief
+                    </x-secondary-button>
+                </div>
+            @endif
         </div>
     @else
         <section wire:key="flight-plan-brief-results" class="flex flex-col gap-6">
+            @error('flightRelease')
+                <div role="alert">
+                    <p class="text-sm font-medium text-red-700 dark:text-red-400">{{ $message }}</p>
+                    <x-upload-bug-report :address="$bugReportAddress" class="mt-1" />
+                </div>
+            @enderror
             <x-flight-release.workspace
                 :tasks="$tasks"
                 :active-task="$activeTaskCase"

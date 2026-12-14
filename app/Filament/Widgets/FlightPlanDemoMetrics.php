@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Enums\ExtractRequestStatus;
 use App\Models\ExtractRequest;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -23,10 +24,16 @@ class FlightPlanDemoMetrics extends StatsOverviewWidget
             ->where('parser_type', 'flight_plan')
             ->selectRaw(
                 'COUNT(*) as request_count,
-                SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as failure_count,
-                AVG(CASE WHEN status IN (?, ?) THEN extraction_duration_ms ELSE NULL END) as average_duration_ms,
+                SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as failure_count,
+                AVG(CASE WHEN status IN (?, ?, ?) THEN extraction_duration_ms ELSE NULL END) as average_duration_ms,
                 COUNT(DISTINCT user_id) as user_count',
-                ['failed', 'success', 'failed'],
+                [
+                    ExtractRequestStatus::Failed->value,
+                    ExtractRequestStatus::DeliveryFailed->value,
+                    ExtractRequestStatus::Success->value,
+                    ExtractRequestStatus::Failed->value,
+                    ExtractRequestStatus::DeliveryFailed->value,
+                ],
             )
             ->toBase()
             ->first();
@@ -41,7 +48,7 @@ class FlightPlanDemoMetrics extends StatsOverviewWidget
             Stat::make('Flight Plan Requests', $requestCount)
                 ->description('All logged demo uploads')
                 ->descriptionIcon('heroicon-o-document-arrow-up'),
-            Stat::make('Failed Extracts', $failureCount)
+            Stat::make('Failed Requests', $failureCount)
                 ->description(sprintf('%.1f%% failure rate', $failureRate))
                 ->descriptionIcon('heroicon-o-exclamation-triangle')
                 ->color($failureCount > 0 ? 'danger' : 'success'),

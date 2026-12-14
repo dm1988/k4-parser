@@ -23,6 +23,7 @@ class FlightPlanAverageProcessingTimeChartTest extends TestCase
         $this->recordRequest('2026-11-05 14:00:00', 90000, parserType: 'roster');
         $this->recordRequest('2026-12-03 11:00:00', 0);
         $this->recordRequest('2026-12-04 11:00:00', 7000);
+        $this->recordRequest('2026-12-04 11:00:00', 9000, status: 'delivery_failed');
 
         $data = $this->chartData();
 
@@ -30,7 +31,7 @@ class FlightPlanAverageProcessingTimeChartTest extends TestCase
         $this->assertSame('Nov 5', $data['labels'][0]);
         $this->assertSame('Dec 4', $data['labels'][29]);
         $this->assertSame(
-            array_replace(array_fill(0, 30, null), [0 => 16501, 28 => 0, 29 => 7000]),
+            array_replace(array_fill(0, 30, null), [0 => 16501, 28 => 0, 29 => 8000]),
             $data['datasets'][0]['data'],
         );
     }

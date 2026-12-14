@@ -14,6 +14,7 @@ class ExtractSourceResolutionException extends RuntimeException
         string $message,
         private readonly array $errors,
         ?Throwable $previous = null,
+        public readonly ?int $failedFileCount = null,
     ) {
         parent::__construct($message, previous: $previous);
     }

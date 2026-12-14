@@ -2,6 +2,7 @@
 
 namespace App\Services\Infrastructure;
 
+use App\Exceptions\FlightPlanResultSaveException;
 use App\Models\FlightPlanResult;
 use App\Models\User;
 use Illuminate\Support\Str;
@@ -13,13 +14,17 @@ class FlightPlanResultStore
     {
         $resultKey = (string) Str::ulid();
 
-        FlightPlanResult::query()->updateOrCreate(
+        $result = FlightPlanResult::query()->updateOrCreate(
             ['user_id' => $user->getKey()],
             [
                 'result_key' => $resultKey,
                 'payload' => $flightPlan,
             ],
         );
+
+        if ($result->getRawOriginal('result_key') !== $resultKey) {
+            throw new FlightPlanResultSaveException;
+        }
 
         return $resultKey;
     }

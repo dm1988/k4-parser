@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ExtractRequests\Schemas;
 
+use App\Enums\ExtractRequestStatus;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Grid;
@@ -32,11 +33,7 @@ class ExtractRequestForm
                                     ->required()
                                     ->maxLength(255),
                                 Select::make('status')
-                                    ->options([
-                                        'partial' => 'Partial',
-                                        'success' => 'Success',
-                                        'failed' => 'Failed',
-                                    ])
+                                    ->options(ExtractRequestStatus::options())
                                     ->required(),
                                 TextInput::make('error_code')
                                     ->maxLength(255),
@@ -57,6 +54,10 @@ class ExtractRequestForm
                                     ->minValue(0),
                                 TextInput::make('uploaded_file_count')
                                     ->label('Uploaded files')
+                                    ->integer()
+                                    ->minValue(0),
+                                TextInput::make('failed_file_count')
+                                    ->label('Failed files')
                                     ->integer()
                                     ->minValue(0),
                                 TextInput::make('page_count')

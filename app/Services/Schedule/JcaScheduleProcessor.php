@@ -184,7 +184,12 @@ class JcaScheduleProcessor
         }
 
         if ($parsedResults === [] && $firstFailure !== null) {
-            throw $firstFailure;
+            throw new ExtractSourceResolutionException(
+                $firstFailure->getMessage(),
+                $firstFailure->errors(),
+                $firstFailure->getPrevious(),
+                failedFileCount: count($failedFiles),
+            );
         }
 
         return [

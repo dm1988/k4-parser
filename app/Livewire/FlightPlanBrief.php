@@ -6,6 +6,7 @@ use App\Actions\FlightPlan\BuildFlightPlanPageData;
 use App\Actions\FlightPlan\HandleFlightPlanExtraction;
 use App\Actions\ShouldPromptForCoffee;
 use App\Enums\FlightPlanTask;
+use App\Exceptions\FlightPlanResultSaveException;
 use App\Exceptions\FlightRouteNotFoundException;
 use App\Models\User;
 use App\Services\Infrastructure\FlightPlanResultStore;
@@ -50,6 +51,9 @@ class FlightPlanBrief extends Component
 
     #[Locked]
     public bool $usesTaskRoutes = false;
+
+    #[Locked]
+    public bool $showReplacementUpload = false;
 
     protected HandleFlightPlanExtraction $handleFlightPlanExtraction;
 
@@ -182,7 +186,7 @@ class FlightPlanBrief extends Component
             return;
         }
 
-        $this->reset(['flightRelease', 'flightPlanKey', 'activeTask', 'extractionJustCompleted']);
+        $this->reset(['flightRelease', 'flightPlanKey', 'activeTask', 'extractionJustCompleted', 'showReplacementUpload']);
         $this->redirect(route('flight-release.index'), navigate: true);
     }
 
@@ -200,13 +204,11 @@ class FlightPlanBrief extends Component
             $this->extractionJustCompleted = false;
             $this->stream(to: 'flight-plan-upload-status', content: 'Upload successful', replace: true);
             $this->streamProgress('Preparing your flight plan…');
-            $flightPlan = $this->handleFlightPlanExtraction->handle($user, $uploadedFile, $this->streamProgress(...));
-            $this->streamProgress('Saving your brief…');
-            $this->flightPlanKey = $this->flightPlanResultStore->save($user, $flightPlan);
+            $this->flightPlanKey = $this->handleFlightPlanExtraction->handle($user, $uploadedFile, $this->streamProgress(...));
             $this->dispatch('offline-fuel-release-changed', ownerId: (string) $user->getKey(), flightPlanKey: $this->flightPlanKey);
             $this->activeTask = FlightPlanTask::Overview->value;
             $this->extractionJustCompleted = true;
-        } catch (FlightRouteNotFoundException $exception) {
+        } catch (FlightRouteNotFoundException|FlightPlanResultSaveException $exception) {
             $this->resetFailedUpload();
             $this->addError('flightRelease', $exception->getMessage());
 
@@ -220,7 +222,7 @@ class FlightPlanBrief extends Component
             return;
         }
 
-        $this->reset('flightRelease');
+        $this->reset(['flightRelease', 'showReplacementUpload']);
         $this->resetValidation();
         $shouldPromptForCoffee = $this->shouldPromptForCoffee->handle($user);
 
@@ -254,7 +256,11 @@ class FlightPlanBrief extends Component
 
     public function extractAnotherFlightPlan(): void
     {
-        $this->clearResults();
+        $this->authorizedUser();
+
+        $this->showReplacementUpload = $this->flightPlanKey !== null && ! $this->showReplacementUpload;
+        $this->reset(['flightRelease', 'extractionJustCompleted']);
+        $this->resetValidation();
     }
 
     public function clearResults(): void
@@ -292,7 +298,7 @@ class FlightPlanBrief extends Component
         return view('livewire.flight-plan-brief', [
             'activeTaskCase' => FlightPlanTask::from($this->activeTask),
             'model' => $viewModel,
-            'isResultsView' => $viewModel->hasFlightPlan(),
+            'isResultsView' => $viewModel->hasFlightPlan() && ! $this->showReplacementUpload,
             'tasks' => $viewModel->tasks(),
             'hasDelayHistory' => $user instanceof User && $this->canAccessFlightRelease($user)
                 && $user->flightDelays()->exists(),
@@ -332,14 +338,14 @@ class FlightPlanBrief extends Component
             $this->flightPlanResultStore->delete($user, $this->flightPlanKey);
         }
 
-        $this->reset(['flightRelease', 'flightPlanKey', 'activeTask', 'extractionJustCompleted']);
+        $this->reset(['flightRelease', 'flightPlanKey', 'activeTask', 'extractionJustCompleted', 'showReplacementUpload']);
         $this->resetValidation();
         $this->dispatch('offline-fuel-release-changed', ownerId: (string) $user->getKey(), flightPlanKey: null);
     }
 
     private function resetFailedUpload(): void
     {
-        $this->reset(['flightRelease', 'extractionJustCompleted']);
+        $this->reset(['flightRelease', 'extractionJustCompleted', 'showReplacementUpload']);
         $this->resetValidation();
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Enums\ExtractRequestStatus;
 use App\Models\ExtractRequest;
 use Carbon\CarbonImmutable;
 use Filament\Widgets\ChartWidget;
@@ -29,7 +30,11 @@ class FlightPlanAverageProcessingTimeChart extends ChartWidget
 
         $dailyAverages = ExtractRequest::query()
             ->where('parser_type', 'flight_plan')
-            ->whereIn('status', ['success', 'failed'])
+            ->whereIn('status', [
+                ExtractRequestStatus::Success->value,
+                ExtractRequestStatus::Failed->value,
+                ExtractRequestStatus::DeliveryFailed->value,
+            ])
             ->where('created_at', '>=', $startDate)
             ->where('created_at', '<', $today->addDay())
             ->toBase()

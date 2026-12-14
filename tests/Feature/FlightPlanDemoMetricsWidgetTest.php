@@ -21,17 +21,18 @@ class FlightPlanDemoMetricsWidgetTest extends TestCase
         $this->createExtractRequest($firstUser, 'success', 100);
         $this->createExtractRequest($firstUser, 'failed', 200);
         $this->createExtractRequest($secondUser, 'success', 300);
+        $this->createExtractRequest($secondUser, 'delivery_failed', 400);
         $this->createExtractRequest($secondUser, 'success', 900, 'roster');
 
         $stats = $this->stats();
 
         $this->assertSame('Flight Plan Requests', $stats[0]->getLabel());
-        $this->assertSame(3, $stats[0]->getValue());
-        $this->assertSame('Failed Extracts', $stats[1]->getLabel());
-        $this->assertSame(1, $stats[1]->getValue());
-        $this->assertSame('33.3% failure rate', $stats[1]->getDescription());
+        $this->assertSame(4, $stats[0]->getValue());
+        $this->assertSame('Failed Requests', $stats[1]->getLabel());
+        $this->assertSame(2, $stats[1]->getValue());
+        $this->assertSame('50.0% failure rate', $stats[1]->getDescription());
         $this->assertSame('Average Processing Time', $stats[2]->getLabel());
-        $this->assertSame('200 ms', $stats[2]->getValue());
+        $this->assertSame('250 ms', $stats[2]->getValue());
         $this->assertSame('Users Adopted', $stats[3]->getLabel());
         $this->assertSame(2, $stats[3]->getValue());
     }

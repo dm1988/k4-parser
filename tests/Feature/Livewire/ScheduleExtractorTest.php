@@ -617,6 +617,12 @@ class ScheduleExtractorTest extends TestCase
         $this->assertSame(2, $sources[0]['position']);
         $request = ExtractRequest::query()->sole();
         $this->assertSame(4, $request->uploaded_file_count);
+        $this->assertSame('partial_success', $request->status);
+        $this->assertSame(3, $request->failed_file_count);
+        $this->assertSame(1, $request->detected_event_count);
+        $this->assertNull($request->error_code);
+        $this->assertStringNotContainsString($documentFragment, $request->toJson());
+        $this->assertStringNotContainsString('parse-failure.png', $request->toJson());
         Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === $documentFragment);
         Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === $privatePath);
         Exceptions::assertReportedCount(2);
@@ -661,7 +667,10 @@ class ScheduleExtractorTest extends TestCase
             ->assertSee('No calendar events were found in this image.')
             ->assertDispatched('open-modal', name: 'schedule-extraction-errors');
 
-        $this->assertSame(2, ExtractRequest::query()->sole()->uploaded_file_count);
+        $request = ExtractRequest::query()->sole();
+        $this->assertSame(2, $request->uploaded_file_count);
+        $this->assertSame(1, $request->failed_file_count);
+        $this->assertSame('partial_success', $request->status);
     }
 
     public function test_multiple_images_stay_on_upload_when_every_image_fails_extraction(): void
@@ -701,6 +710,38 @@ class ScheduleExtractorTest extends TestCase
         $request = ExtractRequest::query()->sole();
         $this->assertSame(2, $request->uploaded_file_count);
         $this->assertSame('failed', $request->status);
+        $this->assertSame(2, $request->failed_file_count);
+        $this->assertSame(0, $request->detected_event_count);
+    }
+
+    public function test_multiple_images_without_any_events_are_recorded_as_failed(): void
+    {
+        $files = [
+            UploadedFile::fake()->image('ocr-failure.png'),
+            UploadedFile::fake()->image('no-events.png'),
+        ];
+
+        $this->mock(ScheduleInputResolver::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('resolve')->once()->andThrow(new RuntimeException('OCR failed'));
+            $mock->shouldReceive('resolve')->once()->andReturn($this->resolvedImageSource('Schedule text without events'));
+        });
+        $this->mock(ScheduleFormatParser::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('parse')->once()->andReturn(['trip' => [], 'calendar_events' => []]);
+        });
+
+        Livewire::actingAs(User::factory()->create())
+            ->test(ScheduleExtractor::class)
+            ->set('files', $files)
+            ->call('extractRoster')
+            ->assertSet('view', 'upload')
+            ->assertHasErrors(['files'])
+            ->assertNotDispatched('open-modal', name: 'schedule-extraction-errors');
+
+        $this->assertNull(app(EngineResultCache::class)->latest());
+        $request = ExtractRequest::query()->sole();
+        $this->assertSame('failed', $request->status);
+        $this->assertSame(2, $request->failed_file_count);
+        $this->assertSame(0, $request->detected_event_count);
     }
 
     public function test_source_resolution_failure_stays_on_upload_and_preserves_the_previous_result(): void

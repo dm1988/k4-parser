@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ExtractRequests\Tables;
 
+use App\Enums\ExtractRequestStatus;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -29,10 +30,11 @@ class ExtractRequestsTable
                     ->tooltip(fn ($state): ?string => filled($state) ? $state : null),
                 TextColumn::make('status')
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'success' => 'success',
-                        'failed' => 'danger',
-                        'partial' => 'warning',
+                    ->formatStateUsing(fn (string $state): string => ExtractRequestStatus::tryFrom($state)?->label() ?? $state)
+                    ->color(fn (string $state): string => match (ExtractRequestStatus::tryFrom($state)) {
+                        ExtractRequestStatus::Success => 'success',
+                        ExtractRequestStatus::Failed, ExtractRequestStatus::DeliveryFailed => 'danger',
+                        ExtractRequestStatus::PartialSuccess => 'warning',
                         default => 'gray',
                     })
                     ->sortable(),
@@ -54,6 +56,12 @@ class ExtractRequestsTable
                     ->toggleable(),
                 TextColumn::make('uploaded_file_count')
                     ->label('Uploaded files')
+                    ->numeric(decimalPlaces: 0)
+                    ->placeholder('Unknown')
+                    ->sortable()
+                    ->toggleable(),
+                TextColumn::make('failed_file_count')
+                    ->label('Failed files')
                     ->numeric(decimalPlaces: 0)
                     ->placeholder('Unknown')
                     ->sortable()
@@ -108,11 +116,7 @@ class ExtractRequestsTable
             ])
             ->filters([
                 SelectFilter::make('status')
-                    ->options([
-                        'partial' => 'Partial',
-                        'success' => 'Success',
-                        'failed' => 'Failed',
-                    ]),
+                    ->options(ExtractRequestStatus::options()),
                 SelectFilter::make('source_type')
                     ->options([
                         'pasted_text' => 'Pasted Text',

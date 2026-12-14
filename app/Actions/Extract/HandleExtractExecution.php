@@ -56,6 +56,7 @@ class HandleExtractExecution
                 $counts['detected_hotel_count'],
                 $payload['parser_type'] ?? null,
                 $payload['page_count'] ?? null,
+                failedFileCount: count($payload['failed_files'] ?? []),
             );
 
             return $payload;
@@ -64,7 +65,12 @@ class HandleExtractExecution
                 ? $throwable->getPrevious()
                 : $throwable;
 
-            $this->extractRequestLogger->error($extractRequest, $startedAt, $loggedThrowable);
+            $this->extractRequestLogger->error(
+                $extractRequest,
+                $startedAt,
+                $loggedThrowable,
+                $throwable instanceof ExtractSourceResolutionException ? $throwable->failedFileCount : null,
+            );
 
             throw $throwable;
         }

@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'file_hash',
     'file_size_bytes',
     'uploaded_file_count',
+    'failed_file_count',
     'page_count',
     'detected_event_count',
     'detected_flight_count',
@@ -33,6 +34,7 @@ class ExtractRequest extends Model
     {
         return [
             'uploaded_file_count' => 'integer',
+            'failed_file_count' => 'integer',
         ];
     }
 

@@ -51,8 +51,10 @@ class ExtractRequestResourceTest extends TestCase
     public function test_upload_count_form_rules_allow_only_nullable_non_negative_integers(mixed $value, bool $isValid): void
     {
         $this->actingAs($this->makeAdminUser());
-        $component = Livewire::test(ListExtractRequests::class);
-        $schema = ExtractRequestForm::configure(Schema::make($component->instance()));
+        $component = Livewire::test(ListExtractRequests::class)->instance();
+        $this->assertInstanceOf(ListExtractRequests::class, $component);
+
+        $schema = ExtractRequestForm::configure(Schema::make($component));
         $field = collect($schema->getFlatFields())->first(
             fn (Field $field): bool => $field->getName() === 'uploaded_file_count',
         );
@@ -178,6 +180,27 @@ class ExtractRequestResourceTest extends TestCase
             ->filterTable('source_type', 'image')
             ->assertCanSeeTableRecords([$imageRequest])
             ->assertCanNotSeeTableRecords([$pdfRequest]);
+    }
+
+    public function test_admins_can_distinguish_partial_success_from_in_progress_and_delivery_failure(): void
+    {
+        $this->actingAs($this->makeAdminUser());
+        $running = $this->createExtractRequest(['status' => 'partial']);
+        $partial = $this->createExtractRequest(['status' => 'partial_success', 'failed_file_count' => 2]);
+        $deliveryFailed = $this->createExtractRequest(['status' => 'delivery_failed', 'failed_file_count' => 0]);
+
+        Livewire::test(ListExtractRequests::class)
+            ->assertTableColumnFormattedStateSet('status', 'In progress', $running)
+            ->assertTableColumnFormattedStateSet('status', 'Partial success', $partial)
+            ->assertTableColumnFormattedStateSet('status', 'Delivery failed', $deliveryFailed)
+            ->assertTableColumnStateSet('failed_file_count', null, $running)
+            ->assertTableColumnFormattedStateSet('failed_file_count', '2', $partial)
+            ->filterTable('status', 'partial_success')
+            ->assertCanSeeTableRecords([$partial])
+            ->assertCanNotSeeTableRecords([$running, $deliveryFailed])
+            ->filterTable('status', 'delivery_failed')
+            ->assertCanSeeTableRecords([$deliveryFailed])
+            ->assertCanNotSeeTableRecords([$running, $partial]);
     }
 
     public function test_table_configures_fixed_and_toggleable_columns_with_the_expected_default_visibility(): void

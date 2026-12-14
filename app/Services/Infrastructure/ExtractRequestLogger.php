@@ -2,10 +2,12 @@
 
 namespace App\Services\Infrastructure;
 
+use App\Enums\ExtractRequestStatus;
 use App\Models\ExtractRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Throwable;
 
 class ExtractRequestLogger
@@ -32,7 +34,7 @@ class ExtractRequestLogger
             'request_uuid' => (string) Str::uuid(),
             'source_type' => $sourceType,
             'parser_type' => $parserType,
-            'status' => 'partial',
+            'status' => ExtractRequestStatus::InProgress->value,
             'extraction_duration_ms' => 0,
             'file_hash' => $hashes === [] ? null : hash('sha256', implode('', $hashes)),
             'file_size_bytes' => $sizes === [] ? null : array_sum($sizes),
@@ -56,28 +58,47 @@ class ExtractRequestLogger
         int $detectedHotelCount,
         ?string $parserType = null,
         ?int $pageCount = null,
+        int $failedFileCount = 0,
+        ?Throwable $deliveryFailure = null,
     ): void {
-        $counts = [
+        $status = match (true) {
+            $deliveryFailure !== null => ExtractRequestStatus::DeliveryFailed,
+            $failedFileCount === 0 => ExtractRequestStatus::Success,
+            $failedFileCount === $extractRequest->uploaded_file_count => ExtractRequestStatus::Failed,
+            default => ExtractRequestStatus::PartialSuccess,
+        };
+
+        $updated = $extractRequest->update([
+            'parser_type' => $parserType ?? $extractRequest->parser_type,
+            'status' => $status->value,
+            'error_code' => $deliveryFailure === null ? null : class_basename($deliveryFailure),
+            'extraction_duration_ms' => $this->durationMs($startedAt),
+            'page_count' => $pageCount,
+            'failed_file_count' => $failedFileCount,
             'detected_event_count' => $detectedEventCount,
             'detected_flight_count' => $detectedFlightCount,
             'detected_hotel_count' => $detectedHotelCount,
-        ];
-
-        $extractRequest->update([
-            'parser_type' => $parserType ?? $extractRequest->parser_type,
-            'status' => 'success',
-            'extraction_duration_ms' => $this->durationMs($startedAt),
-            'page_count' => $pageCount,
-            ...$counts,
         ]);
+
+        if (! $updated) {
+            throw new RuntimeException('The extraction outcome could not be recorded.');
+        }
+
+        if ($deliveryFailure !== null) {
+            Log::error('K4 extraction delivery failed', [
+                'extract_request_id' => $extractRequest->id,
+                'error_code' => $deliveryFailure::class,
+            ]);
+        }
     }
 
-    public function error(ExtractRequest $extractRequest, int $startedAt, Throwable $e): void
+    public function error(ExtractRequest $extractRequest, int $startedAt, Throwable $e, ?int $failedFileCount = null): void
     {
         $extractRequest->update([
-            'status' => 'failed',
+            'status' => ExtractRequestStatus::Failed->value,
             'error_code' => class_basename($e),
             'extraction_duration_ms' => $this->durationMs($startedAt),
+            'failed_file_count' => $failedFileCount,
         ]);
 
         Log::error('K4 extraction failed', [

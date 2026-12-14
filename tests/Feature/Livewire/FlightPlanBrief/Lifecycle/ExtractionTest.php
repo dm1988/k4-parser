@@ -129,7 +129,7 @@ class ExtractionTest extends FlightPlanBriefTestCase
         $this->assertArrayNotHasKey('flightPlan', $snapshotData);
         $this->assertArrayHasKey('flightPlanKey', $snapshotData);
         $this->assertIsString($flightPlanKey);
-        $this->assertEqualsCanonicalizing(['flightRelease', 'flightPlanKey', 'activeTask', 'extractionJustCompleted', 'usesTaskRoutes'], array_keys($snapshotData));
+        $this->assertEqualsCanonicalizing(['flightRelease', 'flightPlanKey', 'activeTask', 'extractionJustCompleted', 'usesTaskRoutes', 'showReplacementUpload'], array_keys($snapshotData));
         $serializedSnapshot = json_encode($snapshotData, JSON_THROW_ON_ERROR);
         $this->assertStringNotContainsString('must-not-reach-livewire', $serializedSnapshot);
         $this->assertStringNotContainsString($privateEvidence, $serializedSnapshot);
@@ -158,7 +158,7 @@ class ExtractionTest extends FlightPlanBriefTestCase
         $this->assertTrue($component->viewData('isResultsView'));
 
         $component
-            ->call('extractAnotherFlightPlan')
+            ->call('clearResults')
             ->assertSet('flightRelease', null)
             ->assertSet('flightPlanKey', null)
             ->assertSet('extractionJustCompleted', false)
@@ -195,6 +195,7 @@ class ExtractionTest extends FlightPlanBriefTestCase
                     $this->assertSame('flight_plan', $extractRequest->parser_type);
                     $this->assertSame('partial', $extractRequest->status);
                     $this->assertSame(1, $extractRequest->uploaded_file_count);
+                    $this->assertNull($extractRequest->failed_file_count);
 
                     return $this->parsedFlightPlan([...$this->flightPlan(), 'route' => 'DCT TEST']);
                 });
@@ -209,6 +210,7 @@ class ExtractionTest extends FlightPlanBriefTestCase
 
         $this->assertSame('success', $extractRequest->status);
         $this->assertSame(1, $extractRequest->uploaded_file_count);
+        $this->assertSame(0, $extractRequest->failed_file_count);
         $this->assertNull($extractRequest->error_code);
         $this->assertSame(1, $extractRequest->detected_event_count);
         $this->assertSame(1, $extractRequest->detected_flight_count);
