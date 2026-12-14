@@ -132,6 +132,42 @@ class CrewBidSubmissionTest extends TestCase
         $this->assertSame('ctl00$ContentPlaceHolder1$btn_save', $this->writes($http)->values()[0][0]->data()['__EVENTTARGET']);
     }
 
+    public function test_first_bid_of_the_month_reviews_against_an_empty_report(): void
+    {
+        [$user, $package] = $this->workspace();
+        $this->portal(sheetChanges: ['value="5"' => 'value=""', 'value="6"' => 'value=""', 'value="7"' => 'value=""'], reportBefore: 'empty');
+
+        $this->actingAs($user)->post($this->createUrl($package), $this->credentials() + ['revision' => 1])->assertSessionMissing('bid_submission_error');
+
+        $submission = BidSubmission::query()->sole();
+        $this->assertSame([], $submission->review['before']);
+        $this->assertSame([1, 2], $submission->review['added']);
+        $this->get(route('crew-bids.submissions.show', $submission))->assertOk()->assertSee(['No bid submitted yet for this month.', 'Submit this bid to Kalitta']);
+    }
+
+    public function test_empty_report_is_not_trusted_while_the_bid_sheet_lists_choices(): void
+    {
+        [$user, $package] = $this->workspace();
+        $http = $this->portal(reportBefore: 'empty');
+
+        $this->actingAs($user)->post($this->createUrl($package), $this->credentials() + ['revision' => 1])
+            ->assertSessionHas('bid_submission_error', fn (string $error): bool => str_contains($error, 'report is empty, but the Bid Sheet lists choices'));
+
+        $this->assertDatabaseCount('bid_submissions', 0);
+        $this->assertCount(0, $this->writes($http));
+    }
+
+    public function test_locked_connection_points_to_unlocking_and_returns_to_the_bid(): void
+    {
+        [$user, $package] = $this->workspace();
+        config(['crew_bids.vault.enabled' => true]);
+        CrewBidCredentialVault::factory()->create(['user_id' => $user->id]);
+
+        $this->actingAs($user)->get($this->createUrl($package))->assertOk()
+            ->assertSee(['Your saved K4 connection is locked.', 'Unlock saved connection', 'Or use a login once instead'])
+            ->assertSee(e(route('crew-bids.connection.index', ['return' => parse_url($this->createUrl($package), PHP_URL_PATH)])), false);
+    }
+
     public function test_guest_requests_cannot_start_the_portal_flow(): void
     {
         [$user, $package] = $this->workspace();
@@ -372,7 +408,7 @@ class CrewBidSubmissionTest extends TestCase
     }
 
     /** @param array<string, string> $sheetChanges */
-    private function portal(bool $timeout = false, ?\Closure $onRead = null, array $sheetChanges = []): BidPortalHttpClient
+    private function portal(bool $timeout = false, ?\Closure $onRead = null, array $sheetChanges = [], string $reportBefore = 'before'): BidPortalHttpClient
     {
         $http = new BidPortalHttpClient;
         $http->preventStrayRequests();
@@ -400,8 +436,8 @@ class CrewBidSubmissionTest extends TestCase
                 return $http->response($written ? str_replace(['value="5"', 'value="6"', 'value="7"'], ['value="1"', 'value="2"', 'value=""'], $sheet) : $sheet);
             },
             self::ORIGIN.'/Pages/BidLineDataOutput.aspx' => $http->response(file_get_contents(base_path('tests/Fixtures/crew-bids/portal-submitted-report.html'))),
-            self::ORIGIN.'/Reserved.ReportViewerWebControl.axd?*' => function () use ($http, &$written) {
-                return $http->response(file_get_contents(base_path('tests/Fixtures/crew-bids/submitted-'.($written ? 'after' : 'before').'.pdf')));
+            self::ORIGIN.'/Reserved.ReportViewerWebControl.axd?*' => function () use ($http, &$written, $reportBefore) {
+                return $http->response(file_get_contents(base_path('tests/Fixtures/crew-bids/submitted-'.($written ? 'after' : $reportBefore).'.pdf')));
             },
         ]);
 

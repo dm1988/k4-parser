@@ -264,6 +264,19 @@ class CrewBidSyncTest extends TestCase
         return ['timeout' => [true], 'unreadable' => [false]];
     }
 
+    public function test_empty_submitted_report_preserves_the_saved_list(): void
+    {
+        [$user, $package, $workspace] = $this->workspace(['F1']);
+        $sheet = str_replace(['value="5"', 'value="6"', 'value="7"'], 'value=""', file_get_contents(base_path('tests/Fixtures/crew-bids/portal-open-bid-sheet.html')));
+        $this->portal($sheet, static fn (): string => file_get_contents(base_path('tests/Fixtures/crew-bids/submitted-empty.pdf')));
+
+        $this->actingAs($user)->post($this->url($package), $this->credentials() + ['revision' => 1, 'overwrite' => 1])
+            ->assertSessionHas('crew_bid_import_error', 'Kalitta has no submitted bid for this month yet. Your bid list is unchanged.');
+
+        $this->assertSame(['F1'], $workspace->fresh()->selections);
+        $this->assertSame(1, $workspace->fresh()->revision);
+    }
+
     public function test_closed_window_still_allows_read_only_sync(): void
     {
         [$user, $package, $workspace] = $this->workspace([]);

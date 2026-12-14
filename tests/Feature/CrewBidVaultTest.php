@@ -578,6 +578,23 @@ class CrewBidVaultTest extends TestCase
         $crypto->unlock('two', 2, $first, 'password');
     }
 
+    public function test_unlock_returns_to_the_requesting_page_but_never_leaves_the_app(): void
+    {
+        $user = User::factory()->crewBidsAccess()->create();
+        CrewBidCredentialVault::factory()->create(['user_id' => $user->id]);
+        $this->actingAs($user)->get(route('crew-bids.connection.index', ['return' => '/crew-bids/submissions/package/1/FO']))->assertOk()
+            ->assertSee('name="return" value="/crew-bids/submissions/package/1/FO"', false);
+
+        $this->post(route('crew-bids.connection.unlock'), ['app_password' => 'password', 'return' => '/crew-bids/submissions/package/1/FO'])
+            ->assertRedirect('/crew-bids/submissions/package/1/FO')->assertSessionHas('crew_bid_sync_notice');
+
+        foreach (['//evil.example/path', 'https://evil.example', '/\\evil.example'] as $offsite) {
+            $this->delete(route('crew-bids.connection.lock'));
+            $this->post(route('crew-bids.connection.unlock'), ['app_password' => 'password', 'return' => $offsite])
+                ->assertRedirect(route('crew-bids.connection.index'));
+        }
+    }
+
     private function memory(): InMemoryCrewBidSecretStore
     {
         $store = new InMemoryCrewBidSecretStore;

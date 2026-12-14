@@ -46,6 +46,9 @@ class ImportSubmittedBidList
         if ($report['context']['period'] !== $package->period || $report['context']['fleet'] !== $package->fleet || $report['context']['seat'] !== $seat) {
             throw new BidPortalException('Your authenticated portal month, fleet or seat does not match this bid list.');
         }
+        if ($report['numbers'] === []) {
+            throw new BidPortalException('Kalitta has no submitted bid for this month yet. Your bid list is unchanged.');
+        }
         $byNumber = [];
         foreach ($package->payload['lines'] as $id => $line) {
             if ((int) ($line[$seat === 'CA' ? 'captains' : 'first_officers'] ?? 0) < 1

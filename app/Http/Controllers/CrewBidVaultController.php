@@ -20,7 +20,9 @@ class CrewBidVaultController extends Controller
         $connection = $this->vault->status($request->user(), $request->session());
         abort_unless(config('crew_bids.vault.enabled') || $connection['connected'], 404);
 
-        return view('crew-bids.connection', compact('connection'));
+        $returnTo = $this->returnPath($request->query('return'));
+
+        return view('crew-bids.connection', compact('connection', 'returnTo'));
     }
 
     public function store(#[SensitiveParameter] Request $request): RedirectResponse
@@ -50,14 +52,16 @@ class CrewBidVaultController extends Controller
     {
         abort_unless(config('crew_bids.vault.enabled'), 404);
         $data = $request->validate(['app_password' => ['required', 'string', 'max:1024', 'current_password']]);
+        $returnTo = $this->returnPath($request->input('return'));
+        $connectionPage = route('crew-bids.connection.index', $returnTo === null ? [] : ['return' => $returnTo]);
         try {
             $this->vault->unlock($request->user(), $request->session(), $data['app_password']);
 
-            return to_route('crew-bids.connection.index')->with('crew_bid_sync_notice', 'K4 connection unlocked for this session.');
+            return redirect($returnTo ?? $connectionPage)->with('crew_bid_sync_notice', 'K4 connection unlocked for this session.');
         } catch (BidPortalException $exception) {
-            return to_route('crew-bids.connection.index')->with('crew_bid_sync_error', $exception->getMessage());
+            return redirect($connectionPage)->with('crew_bid_sync_error', $exception->getMessage());
         } catch (Throwable) {
-            return to_route('crew-bids.connection.index')->with('crew_bid_sync_error', 'The connection could not be unlocked. Try again.');
+            return redirect($connectionPage)->with('crew_bid_sync_error', 'The connection could not be unlocked. Try again.');
         } finally {
             unset($data);
         }
@@ -76,5 +80,17 @@ class CrewBidVaultController extends Controller
         $this->vault->forget($request->user(), $request->session());
 
         return to_route('crew-bids.connection.index')->with('crew_bid_sync_notice', 'K4 connection forgotten. Other sessions and queued logins are revoked.');
+    }
+
+    /**
+     * Accept only a same-site path, so the unlock form cannot redirect off the app.
+     */
+    private function returnPath(mixed $path): ?string
+    {
+        if (! is_string($path) || strlen($path) > 2048 || preg_match('/\A\/(?!\/)[^\\\\\s]*\z/', $path) !== 1) {
+            return null;
+        }
+
+        return $path;
     }
 }

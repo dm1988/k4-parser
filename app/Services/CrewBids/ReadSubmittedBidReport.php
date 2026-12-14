@@ -25,7 +25,8 @@ class ReadSubmittedBidReport
 
     /**
      * The report text extractor may emit columns out of order, so the printed
-     * choice number determines the returned order.
+     * choice number determines the returned order. A report with no choice rows
+     * (no bid submitted yet) returns an empty list; callers must corroborate it.
      *
      * @return list<int>
      */
@@ -58,7 +59,16 @@ class ReadSubmittedBidReport
             $labels[$label]++;
         }
 
-        if ($choices === [] || $labels['submitted'] !== 1 || $labels['bid data'] !== 1
+        if ($choices === []) {
+            if ($labels['submitted'] > 1 || $labels['submitted'] !== $labels['bid data']
+                || $labels['choice'] > 1 || $labels['choice'] !== $labels['line']
+                || $labels['bid'] !== $labels['choice'] + $labels['line']) {
+                throw new BidPortalException('The Submitted Bid Lines report is incomplete.');
+            }
+
+            return [];
+        }
+        if ($labels['submitted'] !== 1 || $labels['bid data'] !== 1
             || $labels['choice'] === 0 || $labels['choice'] !== $labels['line']
             || $labels['bid'] !== $labels['choice'] + $labels['line']) {
             throw new BidPortalException('The Submitted Bid Lines report is incomplete.');

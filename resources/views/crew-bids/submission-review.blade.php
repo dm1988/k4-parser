@@ -23,7 +23,7 @@
             <h2 class="font-semibold">Step 2 of 2 · Confirm and submit</h2>
             <p class="text-sm">{{ count($review['added']) }} added · {{ count($review['removed']) }} removed · {{ $review['reordered'] ? 'Retained choices reordered' : 'Retained order unchanged' }}. The portal reports an open bid window; it does not provide a verified closing time here.</p>
             <div class="grid gap-5 sm:grid-cols-2">
-                <div><h2 class="font-semibold">Current portal report</h2><ol class="mt-2 list-inside list-decimal space-y-1 font-mono text-sm">@foreach ($review['before'] as $number)<li>{{ $number }}</li>@endforeach</ol></div>
+                <div><h2 class="font-semibold">Current portal report</h2>@if ($review['before'] === [])<p class="mt-2 text-sm">No bid submitted yet for this month.</p>@else<ol class="mt-2 list-inside list-decimal space-y-1 font-mono text-sm">@foreach ($review['before'] as $number)<li>{{ $number }}</li>@endforeach</ol>@endif</div>
                 <div><h2 class="font-semibold">Replace with this exact order</h2><ol class="mt-2 list-inside list-decimal space-y-1 font-mono text-sm">@foreach ($review['selections'] as $index => $line)<li>{{ $line }} → {{ $review['numbers'][$index] }}</li>@endforeach</ol></div>
             </div>
             <p class="text-sm">Old trailing choices will be cleared. Other portal settings will be preserved. A changed saved list or portal context requires another review.</p>

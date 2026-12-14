@@ -19,6 +19,10 @@
             @elseif (config('crew_bids.vault.enabled'))
                 <form method="POST" action="{{ route('crew-bids.connection.unlock') }}" autocomplete="off" class="space-y-3">
                     @csrf
+                    @if ($returnTo)
+                        <input type="hidden" name="return" value="{{ $returnTo }}">
+                        <p class="text-sm">After unlocking, you'll go back to the page you came from.</p>
+                    @endif
                     <label class="block text-sm font-medium">App password<input name="app_password" type="password" required maxlength="1024" autocomplete="current-password" class="mt-1 block w-full rounded-lg border-slate-300 dark:border-slate-700 dark:bg-slate-950"></label>
                     <button class="min-h-11 rounded-lg bg-[#1B365D] px-4 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-amber-500">Unlock K4 connection</button>
                 </form>

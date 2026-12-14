@@ -16,6 +16,20 @@ class ReadSubmittedBidReportTest extends TestCase
         $this->assertSame([8, 14, 21], app(ReadSubmittedBidReport::class)->text($text));
     }
 
+    #[DataProvider('emptyReports')]
+    public function test_reads_a_report_with_no_submitted_choices_as_empty(string $text): void
+    {
+        $this->assertSame([], app(ReadSubmittedBidReport::class)->text($text));
+    }
+
+    public static function emptyReports(): array
+    {
+        return [
+            'no text' => [''],
+            'title and headers only' => ["Submitted\nBid Data\nbid\nchoice\nbid\nline"],
+        ];
+    }
+
     #[DataProvider('invalidReports')]
     public function test_rejects_incomplete_or_ambiguous_reports(string $text): void
     {
@@ -29,7 +43,8 @@ class ReadSubmittedBidReportTest extends TestCase
         $valid = "1 8\n2 14\nbid\nchoice\nbid\nline\nSubmitted\nBid Data";
 
         return [
-            'empty' => [''],
+            'repeated title without rows' => ["Submitted\nBid Data\nSubmitted\nBid Data"],
+            'headers without rows that disagree' => ["bid\nchoice\nSubmitted\nBid Data"],
             'missing rank' => [str_replace('2 14', '3 14', $valid)],
             'duplicate rank' => [str_replace('2 14', '1 14', $valid)],
             'duplicate line' => [str_replace('2 14', '2 8', $valid)],

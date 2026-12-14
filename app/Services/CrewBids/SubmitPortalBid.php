@@ -131,6 +131,9 @@ class SubmitPortalBid
             }
         }
         $current = $this->report($get);
+        if ($current === [] && array_filter($sheet['slots'], fn (array $slot): bool => $slot['line'] !== null) !== []) {
+            throw new BidPortalException('Kalitta\'s Submitted Bid Lines report is empty, but the Bid Sheet lists choices. Check Submitted Bid Lines in Kalitta.');
+        }
         $afterHtml = $get('/Pages/BidSheet.aspx');
         $afterSheet = $this->pages->bidSheet($afterHtml);
         $afterContext = $this->pages->context($afterHtml, $employee, $afterSheet['maximum_line']);

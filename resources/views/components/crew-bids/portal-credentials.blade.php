@@ -15,12 +15,15 @@
         <p class="text-sm"><span x-show="!manual">Using your saved K4 connection (employee number {{ $connection['hint'] }}).</span><span x-show="manual" x-cloak>Using a one-time login for this action.</span></p>
         <input type="hidden" name="use_saved_credentials" value="1" :disabled="manual">
     @elseif ($connection['connected'])
-        <p class="text-sm">Saved K4 connection (employee number {{ $connection['hint'] }}) is locked. <a href="{{ route('crew-bids.connection.index') }}" class="font-semibold underline">Unlock with your app password</a></p>
+        <div role="status" class="space-y-3 rounded-lg border border-[#C5A059] p-3">
+            <p class="text-sm"><span class="font-semibold">Your saved K4 connection is locked.</span> Unlock it with your app password to use employee number {{ $connection['hint'] }} here. You'll come back to this page.</p>
+            <a href="{{ route('crew-bids.connection.index', request()->isMethod('GET') ? ['return' => request()->getRequestUri()] : []) }}" class="inline-flex min-h-11 items-center rounded-lg bg-[#C5A059] px-4 text-sm font-semibold text-[#0B0E14] focus-visible:ring-2 focus-visible:ring-amber-500">Unlock saved connection</a>
+        </div>
     @else
         <p class="text-sm"><a href="{{ route('crew-bids.connection.index') }}" class="font-semibold underline">Save a K4 connection</a> to reuse it for predictions, refreshes and bid submissions.</p>
     @endif
     <details class="space-y-3" @toggle="manual = $el.open" @invalid.capture="$el.open = true">
-        <summary class="cursor-pointer text-sm font-semibold">Use a login once</summary>
+        <summary class="cursor-pointer text-sm font-semibold">{{ $connection['connected'] && ! $useSaved ? 'Or use a login once instead' : 'Use a login once' }}</summary>
 @endif
 <fieldset @if ($useSaved) disabled :disabled="!manual" @endif class="grid gap-4 sm:grid-cols-2">
     <label for="{{ $idPrefix }}-employee" class="block text-sm font-medium">Employee number
