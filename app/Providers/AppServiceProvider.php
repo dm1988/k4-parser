@@ -132,9 +132,14 @@ class AppServiceProvider extends ServiceProvider
         }
     }
 
+    /**
+     * A first link is not a change: a saved connection for another employee is already refused on use.
+     */
     private function employeeIdentityChanged(User $user): bool
     {
-        return $user->getOriginal('crew_bid_employee_number') !== $user->crew_bid_employee_number
+        $original = $user->getOriginal('crew_bid_employee_number');
+
+        return ($original !== null && $original !== $user->crew_bid_employee_number)
             || ($user->getOriginal('crew_bid_employee_verified_at') !== null && $user->crew_bid_employee_verified_at === null);
     }
 }

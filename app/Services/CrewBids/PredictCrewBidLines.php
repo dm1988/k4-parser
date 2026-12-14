@@ -45,13 +45,17 @@ class PredictCrewBidLines
             $reason = 'Your linked employee number is absent from the current seniority list. Ask an admin to update it.';
         }
         $working = $snapshot === null ? null : clone $snapshot;
+        $unlisted = 0;
         if ($reason === null && $working !== null) {
             $bidders = $working->bidders;
+            $juniorSeniority = max(array_column($list->pilots, 'seniority'));
             foreach ($bidders as $id => &$bidder) {
                 $entry = $list->pilots[$id] ?? null;
                 if ($entry === null) {
-                    $reason = 'Predictions unavailable: the seniority list is missing a shared bidder. Ask an admin to update it.';
-                    break;
+                    $unlisted++;
+                    $bidder['seniority'] = $juniorSeniority + $unlisted;
+
+                    continue;
                 }
                 $bidder['seniority'] = $entry['seniority'];
             }
@@ -64,6 +68,9 @@ class PredictCrewBidLines
         $result = $this->predict($package, $reason === null ? $working : null, $seat, $employee, $selections);
         if ($reason !== null) {
             $result['reason'] = $reason;
+        } elseif ($unlisted > 0 && $result['available']) {
+            $result['reason'] .= ' '.($unlisted === 1 ? '1 shared bidder is' : $unlisted.' shared bidders are')
+                .' not on the seniority list and treated as junior to everyone listed.';
         }
         if ($snapshot !== null) {
             $result['checked_at'] = $snapshot->retrieved_at->utc()->format('Y-m-d H:i:s').' UTC';
@@ -161,10 +168,10 @@ class PredictCrewBidLines
         }
         $result['available'] = true;
         $result['reason'] = 'Seniors receive their highest available choice first. Later bids and eligibility rules may change the result.';
-        foreach ($result['lines'] as $id => &$line) {
+        foreach ($result['lines'] as $id => $line) {
             $unique = preg_match('/\A[FQR]\s*([1-9]\d{0,3})\z/', $id, $match) === 1 && isset($numbers[(int) $match[1]]);
             if ($line['capacity'] === null || ! $unique) {
-                $line['label'] = 'Prediction unavailable';
+                $result['lines'][$id]['label'] = 'Prediction unavailable';
 
                 continue;
             }
@@ -175,8 +182,8 @@ class PredictCrewBidLines
                 'unavailable' => 'Projected unavailable',
                 default => 'Projected available',
             };
+            $result['lines'][$id] = $line;
         }
-        unset($line);
         $ordered = $selections;
         if ($ordered === []) {
             $result['basis'] = 'Your submitted order';

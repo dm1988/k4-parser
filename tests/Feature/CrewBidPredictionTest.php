@@ -11,6 +11,7 @@ use App\Models\PilotSeniorityList;
 use App\Models\User;
 use App\Services\CrewBids\PredictCrewBidLines;
 use DOMDocument;
+use DOMElement;
 use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -185,6 +186,8 @@ class CrewBidPredictionTest extends TestCase
         $xpath = new DOMXPath($document);
         $this->assertSame(1, $xpath->query('//header//button[@aria-controls="bid-predictions"]')->length);
         $poll = $xpath->query('//header//button[@aria-controls="bid-predictions"]')->item(0);
+        $this->assertInstanceOf(DOMElement::class, $poll);
+        $this->assertInstanceOf(DOMElement::class, $poll->parentNode);
         $this->assertTrue($poll->hasAttribute('wire:poll.60s.visible'));
         $this->assertSame('crew-bid-predictions', json_decode($poll->parentNode->getAttribute('wire:snapshot'), true)['memo']['name']);
         $this->assertSame(1, $xpath->query('//dialog[@id="bid-predictions"]//table')->length);
@@ -296,15 +299,28 @@ class CrewBidPredictionTest extends TestCase
         $this->assertStringContainsString('Link your employee number', $service->forUser($package, $snapshot, 'FO', $user, ['F1'])['reason']);
         $user->forceFill(['crew_bid_employee_number' => '910003', 'crew_bid_employee_verified_at' => now()])->save();
         $pilots = $list->pilots;
-        unset($pilots['910001']);
-        $list->update(['pilots' => $pilots]);
-        $result = $service->forUser($package, $snapshot, 'FO', $user, ['F1']);
-        $this->assertFalse($result['available']);
-        $this->assertNull($result['likely']);
-        $this->assertStringContainsString('missing a shared bidder', $result['reason']);
         unset($pilots['910003']);
         $list->update(['pilots' => $pilots]);
         $this->assertStringContainsString('Your linked employee number is absent', $service->forUser($package, $snapshot, 'FO', $user, ['F1'])['reason']);
+    }
+
+    public function test_bidders_missing_from_the_seniority_list_are_projected_junior_to_listed_pilots(): void
+    {
+        $user = User::factory()->crewBidsAccess()->create();
+        $user->forceFill(['crew_bid_employee_number' => '910003', 'crew_bid_employee_verified_at' => now()])->save();
+        $package = $this->package();
+        $snapshot = CrewBidSnapshot::factory()->create();
+        $list = PilotSeniorityList::factory()->create();
+        $pilots = $list->pilots;
+        unset($pilots['910001']);
+        $list->update(['pilots' => $pilots]);
+
+        $result = app(PredictCrewBidLines::class)->forUser($package, $snapshot, 'FO', $user, ['F1', 'R2']);
+
+        $this->assertTrue($result['available']);
+        $this->assertSame('F1', $result['likely']);
+        $this->assertSame(['910002'], array_column($result['lines']['F1']['occupants'], 'id'));
+        $this->assertStringContainsString('1 shared bidder is not on the seniority list and treated as junior', $result['reason']);
     }
 
     private function package(): BidPackage

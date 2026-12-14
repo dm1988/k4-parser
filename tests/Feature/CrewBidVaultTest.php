@@ -490,10 +490,33 @@ class CrewBidVaultTest extends TestCase
         $this->assertNull(app(CrewBidVaultService::class)->loginRehashOwner);
     }
 
+    public function test_first_employee_link_preserves_the_saved_connection_and_its_unlock(): void
+    {
+        $user = $this->unlocked();
+        $vault = CrewBidCredentialVault::query()->sole();
+        $epoch = $user->fresh()->crew_bid_credential_epoch;
+
+        $user->fresh()->forceFill(['crew_bid_employee_number' => '900000', 'crew_bid_employee_verified_at' => now()])->save();
+
+        $this->assertModelExists($vault);
+        $this->assertSame($epoch, $user->fresh()->crew_bid_credential_epoch);
+    }
+
+    public function test_saved_connection_for_another_employee_is_refused_after_a_first_link(): void
+    {
+        $user = $this->unlocked();
+        $user->fresh()->forceFill(['crew_bid_employee_number' => '910001', 'crew_bid_employee_verified_at' => now()])->save();
+
+        $this->expectException(BidPortalException::class);
+        $this->expectExceptionMessage('Use the K4 account matching your verified employee number.');
+        app(CrewBidVaultService::class)->credentials($user->fresh(), session()->driver());
+    }
+
     public function test_verified_employee_change_and_account_deletion_remove_the_vault(): void
     {
         $this->memory();
         $user = User::factory()->crewBidsAccess()->create();
+        $user->forceFill(['crew_bid_employee_number' => '900000', 'crew_bid_employee_verified_at' => now()])->save();
         $vault = CrewBidCredentialVault::factory()->create(['user_id' => $user->id]);
         $user->forceFill(['crew_bid_employee_number' => '910001', 'crew_bid_employee_verified_at' => now()])->save();
         $this->assertModelMissing($vault);
