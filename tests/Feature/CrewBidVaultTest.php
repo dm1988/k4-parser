@@ -57,8 +57,36 @@ class CrewBidVaultTest extends TestCase
         $this->assertNotNull($lease);
         $this->assertStringNotContainsString($lease['key'], $session);
         $this->withCookie(config('session.cookie'), session()->getId());
-        $this->get(route('crew-bids.connection.index'))->assertOk()->assertSee('Unlocked for this session')->assertDontSee('synthetic-password');
+        $this->get(route('crew-bids.connection.index'))->assertOk()->assertSee('Employee number 9•••00')->assertSee('Unlocked for this session')->assertDontSee('synthetic-password');
         $http->assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && str_contains($request->url(), 'BidSheet.aspx'));
+    }
+
+    #[DataProvider('employeeNumberHints')]
+    public function test_existing_employee_hint_shows_known_suffix_until_unlock(string $employee, string $expected): void
+    {
+        $this->memory();
+        $user = User::factory()->crewBidsAccess()->create();
+        CrewBidCredentialVault::factory()->create([
+            'user_id' => $user->id,
+            'account_hint' => '••'.substr($employee, -2),
+            'envelope' => fn (array $attributes): array => app(CrewBidVaultCrypto::class)->seal($attributes['id'], $user->id, 'password', $employee, 'synthetic-password'),
+        ]);
+
+        $this->actingAs($user)->get(route('crew-bids.connection.index'))
+            ->assertSee('Employee number ending in '.substr($employee, -2));
+        $this->post(route('crew-bids.connection.unlock'), ['app_password' => 'password'])->assertSessionHasNoErrors();
+        $this->assertSame($expected, CrewBidCredentialVault::query()->sole()->account_hint);
+        $this->get(route('crew-bids.connection.index'))->assertSee('Employee number '.$expected);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function employeeNumberHints(): array
+    {
+        return [
+            'five digits with a leading zero' => ['01260', '0••60'],
+            'short number' => ['123', '•••'],
+            'one digit' => ['1', '•'],
+        ];
     }
 
     public function test_connection_routes_require_authentication_access_and_an_enabled_feature(): void

@@ -5,7 +5,7 @@
             <a href="{{ route('crew-bids.index') }}" class="inline-flex min-h-11 items-center underline focus-visible:ring-2 focus-visible:ring-amber-500">Back to K4 Bids</a>
             <x-crew-bids.security-help />
         </div>
-        <p role="status" class="font-semibold">{{ $connection['connected'] ? 'Connected '.$connection['hint'].' · '.($connection['unlocked'] ? 'Unlocked for this session' : 'Locked') : 'No saved K4 connection' }}</p>
+        <p role="status" class="font-semibold">{{ $connection['connected'] ? 'Connected · Employee number '.$connection['hint'].' · '.($connection['unlocked'] ? 'Unlocked for this session' : 'Locked') : 'No saved K4 connection' }}</p>
         @if (! config('crew_bids.vault.enabled'))<p role="status" class="text-sm">Saved K4 login reuse is disabled. You can still forget your saved connection.</p>@endif
         @if (session('crew_bid_sync_notice'))<p role="status" class="rounded-lg border border-[#C5A059] p-3 text-sm">{{ session('crew_bid_sync_notice') }}</p>@endif
         @if (session('crew_bid_sync_error'))<p role="alert" class="rounded-lg border border-amber-500 p-3 text-sm">{{ session('crew_bid_sync_error') }}</p>@endif

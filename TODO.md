@@ -1175,3 +1175,9 @@ Commit message: `fix: standardize delay reporting UTC timestamps`
 - Verified 109 focused tests (798 assertions), including the dedicated Redis integration checks. Pint passed. Larastan reported six findings in untouched User and PredictCrewBidLines code.
 
 Commit message: `fix: clarify shared K4 login and connection save outcomes`
+
+## Completed: K4 employee number hints
+
+Saved connection prompts label the employee number and show one dot per hidden digit. Numbers of four or more digits display their first digit and last two. Older hints show their known suffix until the next unlock. All 40 focused vault tests passed (276 assertions), along with Pint and scoped Larastan.
+
+Commit message: `fix: clarify masked K4 employee numbers`

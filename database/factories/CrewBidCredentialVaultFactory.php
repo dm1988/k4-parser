@@ -23,7 +23,7 @@ class CrewBidCredentialVaultFactory extends Factory
         return [
             'id' => (string) Str::ulid(),
             'user_id' => User::factory()->crewBidsAccess(),
-            'account_hint' => '••00',
+            'account_hint' => '9•••00',
             'envelope' => fn (array $attributes): array => app(CrewBidVaultCrypto::class)->seal($attributes['id'], (int) $attributes['user_id'], 'password', '900000', 'synthetic-password'),
         ];
     }

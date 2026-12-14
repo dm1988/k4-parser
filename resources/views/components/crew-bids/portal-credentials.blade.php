@@ -12,10 +12,10 @@
 @endif
 @if ($offerConnection)
     @if ($useSaved)
-        <p class="text-sm"><span x-show="!manual">Using your saved K4 connection ({{ $connection['hint'] }}).</span><span x-show="manual" x-cloak>Using a one-time login for this action.</span></p>
+        <p class="text-sm"><span x-show="!manual">Using your saved K4 connection (employee number {{ $connection['hint'] }}).</span><span x-show="manual" x-cloak>Using a one-time login for this action.</span></p>
         <input type="hidden" name="use_saved_credentials" value="1" :disabled="manual">
     @elseif ($connection['connected'])
-        <p class="text-sm">Saved K4 connection ({{ $connection['hint'] }}) is locked. <a href="{{ route('crew-bids.connection.index') }}" class="font-semibold underline">Unlock with your app password</a></p>
+        <p class="text-sm">Saved K4 connection (employee number {{ $connection['hint'] }}) is locked. <a href="{{ route('crew-bids.connection.index') }}" class="font-semibold underline">Unlock with your app password</a></p>
     @else
         <p class="text-sm"><a href="{{ route('crew-bids.connection.index') }}" class="font-semibold underline">Save a K4 connection</a> to reuse it for predictions, refreshes and bid submissions.</p>
     @endif

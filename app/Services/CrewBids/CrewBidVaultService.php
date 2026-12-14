@@ -48,7 +48,7 @@ class CrewBidVaultService
             }
             $this->checkEmployee($current, $employee);
             CrewBidCredentialVault::query()->where('user_id', $user->id)->delete();
-            (new CrewBidCredentialVault)->forceFill(['id' => $id, 'user_id' => $user->id, 'envelope' => $envelope, 'account_hint' => '••'.substr($employee, -2)])->save();
+            (new CrewBidCredentialVault)->forceFill(['id' => $id, 'user_id' => $user->id, 'envelope' => $envelope, 'account_hint' => $this->maskEmployeeNumber($employee)])->save();
             $current->forceFill(['crew_bid_credential_epoch' => Str::random(32)])->save();
         });
         try {
@@ -68,6 +68,10 @@ class CrewBidVaultService
         try {
             $credentials = $this->crypto->credentials($vault->id, $user->id, $vault->envelope, $key);
             $this->checkEmployee($user, $credentials['employee']);
+            $vault->account_hint = $this->maskEmployeeNumber($credentials['employee']);
+            if ($vault->isDirty('account_hint')) {
+                $vault->save();
+            }
             unset($credentials);
             $this->lock($session);
             $handle = Str::random(64);
@@ -145,7 +149,12 @@ class CrewBidVaultService
             }
         }
 
-        return ['connected' => $vault !== null, 'unlocked' => $unlocked, 'hint' => $vault?->account_hint];
+        $hint = $vault?->account_hint;
+        if ($hint !== null && preg_match('/^••([0-9]{1,2})$/u', $hint, $legacy)) {
+            $hint = 'ending in '.$legacy[1];
+        }
+
+        return ['connected' => $vault !== null, 'unlocked' => $unlocked, 'hint' => $hint];
     }
 
     public function lock(Session $session, ?int $owner = null): void
@@ -198,6 +207,16 @@ class CrewBidVaultService
                 $this->rewrappingOwner = null;
             }
         });
+    }
+
+    private function maskEmployeeNumber(#[SensitiveParameter] string $employee): string
+    {
+        $length = strlen($employee);
+        if ($length <= 3) {
+            return str_repeat('•', $length);
+        }
+
+        return $employee[0].str_repeat('•', $length - 3).substr($employee, -2);
     }
 
     private function enabled(): void
