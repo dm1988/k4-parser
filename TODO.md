@@ -115,7 +115,7 @@ Implementation commit message: `test: enforce application naming and layer bound
 ## Plan: Flight plan: Reserve fuel
 ### Goal
 
-Show alternate-airport burn and calculated FMS reserve fuel as distinct values. Resolve the reserve additive from the aircraft fleet record, with explicit support for 747-400F, 777-F, and 777-300ERSF. Keep source fuel quantities separate from the derived calculation and label every unit.
+Show alternate-airport burn and calculated FMS reserve fuel as distinct values. For both 777 fleets, calculate FMS reserve as alternate burn plus 8,000 lb. Resolve the additive from the aircraft fleet record, including 747-400F once its value is approved. Keep source fuel quantities separate from the derived calculation and label every unit.
 
 ### Current implementation
 
@@ -127,27 +127,23 @@ Show alternate-airport burn and calculated FMS reserve fuel as distinct values. 
 
 ### Problem
 
-The FMS label conflates alternate burn with reserve fuel. There is no stored aircraft additive or confirmed calculation contract, and current fixtures cannot reliably distinguish the three fleet models. A guessed formula, missing additive treated as zero, or mixed pounds/kilograms could produce a misleading operational value.
+The FMS label conflates alternate burn with reserve fuel. There is no stored aircraft additive, the 747-400F additive is unknown, and current fixtures cannot reliably distinguish the three fleet models. A guessed 747 value, missing additive treated as zero, or mixed pounds/kilograms could produce a misleading operational value.
 
-### Calculation decisions needed before implementation
+### Calculation contract and remaining input
 
-- Confirm the exact FMS reserve formula: which of alternate burn:
-  - alternate + finalReserve
-- Supply approved additive values and units for each model;
-  - the two 777 variants share a value, while 747 differs
-  - 777 = 8,000lbs additive
-  - 747 = ?
-- Define the no-alternate case: whether the confirmed formula permits calculation without alternate burn. A missing value is not an explicit zero.
-- Confirm calculation/display rounding. Recommended storage is whole pounds per aircraft, conversion through `FuelQuantity` when the release uses kilograms, and rounding only for display; adjust storage precision if the supplied values require it.
+- For 777-F and 777-300ERSF, `FMS reserve (lb) = alternate burn (lb) + 8,000 lb`. The release's `RESERVE` value is a separate source quantity and is not added to this calculation.
+- Apply the same alternate-plus-additive pattern to 747-400F only after its approved additive in pounds is supplied. Until then, leave the 747 additive null and show FMS reserve as unavailable. A tail-specific value must take precedence over a fleet seed value.
+- If `ALTN` burn is missing or invalid, show FMS reserve as unavailable; do not treat it as zero. An explicit zero is valid and still receives the configured additive.
+- Store the additive in whole pounds and retain the unrounded calculation. Convert `ALTN` through `FuelQuantity` to pounds before addition, including for a kilogram release. Display the result in thousands of pounds (`k lbs`); use one decimal place, matching the existing fuel-summary convention, unless an approved precision is supplied.
 
 ### Implementation plan
 
-1. Add a new reversible migration for a nullable `aircraft.reserve_fuel_additive_lb` column, subject to the confirmed units/precision. Use no zero default. Add the fillable attribute and integer cast to `Aircraft`; keep existing migrations unchanged. Expose an optional, non-negative integer field with an `lb` suffix in the existing Aircraft admin form and a clearly labeled table column.
-2. Populate approved fleet values through an idempotent, narrowly scoped seeder, separate from the schema migration. Match the established model names, leave unsupported models unavailable, and avoid overwriting configured tail-specific values on reruns. Verify production fleet coverage and populate additives before expecting complete reserve calculations. Keep 747 fleet import work outside this task unless records are actually missing.
-3. Add an aircraft reserve-additive resolver following the normalized-tail lookup pattern and a small calculation service that consumes typed source quantities plus the resolved additive. Resolve during `HandleFlightPlanExtraction`, pass the result into the builder, and keep database queries and arithmetic out of Blade and presenters. Convert all required inputs into one unit before applying the confirmed formula; preserve explicit zero and return unavailable when a required input or additive is missing or invalid.
-4. Extend normalized fuel data with separate additive and calculated FMS reserve fields, retaining `alternate` and `finalReserve` as source values. Serialize the additive used and the calculated result with the saved release so later fleet edits do not silently change an existing brief. Update DTO array shapes, builders, and saved-result tests. Older payloads without the new fields should still load, with calculated reserve unavailable until re-upload.
-5. Replace the ambiguous FMS field with distinct `Alternate airport burn` and `FMS reserve fuel` values. Keep source `RESERVE` labeled as `Release reserve` wherever needed to distinguish it from the derived value. Update the FMS section's source-only heading/evidence text to acknowledge the calculation, and distinguish missing release data from unavailable fleet configuration. Reuse the existing metric components and compact layout.
-6. Add deterministic factory states for all three models with matching type/model values. Cover resolution, the approved formula, normalized tails, missing/unknown aircraft, unconfigured additives, explicit zero, invalid values, unit conversion, and the approved no-alternate behavior. Verify that calculated values survive save/reload and that older saved releases retain honest unavailable states.
+1. Add a new reversible migration for a nullable `aircraft.reserve_fuel_additive_lb` column, with no zero default. Add the fillable attribute and integer cast to `Aircraft`; keep existing migrations unchanged. Expose an optional, non-negative integer field with an `lb` suffix in the existing Aircraft admin form and a clearly labeled table column.
+2. Populate 8,000 lb for both 777 models through an idempotent, narrowly scoped seeder, separate from the schema migration. Leave 747-400F null until its approved value is supplied, leave unsupported models unavailable, and avoid overwriting configured tail-specific values on reruns. Verify production fleet coverage before expecting complete reserve calculations. Keep 747 fleet import work outside this task unless records are actually missing.
+3. Resolve weight limits and the reserve additive from one normalized-tail aircraft lookup during `HandleFlightPlanExtraction`; do not infer the additive from a release aircraft-type string or an unknown tail. Pass typed quantities into a small calculation service and its result into the builder. Keep database queries and arithmetic out of Blade and presenters. Convert `ALTN` burn into pounds, add the aircraft additive once, and exclude source `RESERVE`. Preserve explicit zero and return unavailable when `ALTN` or the additive is missing or invalid.
+4. Extend normalized fuel data with separate additive and calculated FMS reserve fields, retaining `alternate` and `finalReserve` as source values. Persist an unavailability reason as well as the additive used and calculated result, so saved briefs can distinguish missing release fuel from missing fleet configuration without querying current aircraft data. Update DTO array shapes, builders, and saved-result tests. Older payloads without the new fields should still load, with calculated reserve unavailable until re-upload.
+5. Replace the ambiguous FMS field with distinct `Alternate airport burn` and `FMS reserve fuel` values. Keep source `RESERVE` labeled as `Release reserve` wherever needed to distinguish it from the derived value. Update the FMS section's source-only heading/evidence text to acknowledge the calculation. Give the calculated metric a fallback based on its saved unavailability reason; the current shared “Not present in this release” fallback would be misleading when fleet configuration is missing. Reuse the existing metric components and compact layout.
+6. Add deterministic factory states for all three models with matching type/model values. Cover resolution, the 777 calculation (`5,600 lb ALTN + 8,000 lb = 13.6 k lbs` displayed), normalized tails, missing/unknown aircraft, unconfigured 747 additive, explicit zero, missing or invalid `ALTN`, kilogram conversion, and exclusion of source `RESERVE`. Verify that calculated values and unavailable reasons survive save/reload, and that older saved releases retain honest unavailable states. Cover admin input validation and seeder reruns without overwriting tail-specific values.
 
 ### Validation for implementation
 
@@ -155,7 +151,7 @@ Run only affected PHPUnit tests through Sail: the new resolver/calculator tests,
 
 ### Planning outcome
 
-Traced the source-to-FMS data flow, confirmed Sail is running and the connected development database contains all three fleet models, and identified the misleading FMS label and missing additive storage. This is a documentation-only plan; application code and production data were not changed. Formula, additive values, no-alternate behavior, and rounding remain open business inputs.
+Reviewed the source-to-FMS data flow on 2026-12-14 and refined this documentation-only plan. The user confirmed that the 777 FMS value adds 8,000 lb to flight-plan alternate burn and can be displayed in thousands of pounds. Source `RESERVE` stays separate. The plan calls for one tail lookup, a saved calculation status, and a specific fallback for missing fleet configuration. The 747-400F additive remains unknown, so its FMS result will stay unavailable until that value is approved. One decimal `k lbs` is the proposed display precision. Application code, schema, and data were not changed; no tests, Pint, or Larastan were run for this documentation change.
 
 Commit message for implementation: `feat: distinguish alternate burn from calculated FMS reserve fuel`
 
