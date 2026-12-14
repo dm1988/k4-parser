@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use SensitiveParameter;
+use Throwable;
 
 class CrewBidVaultService
 {
@@ -24,7 +25,11 @@ class CrewBidVaultService
         $this->enabled();
         $user = $this->verifyPassword($user, $password);
         $this->checkEmployee($user, $employee);
-        $this->secrets->available();
+        try {
+            $this->secrets->available();
+        } catch (BidPortalException) {
+            throw new BidPortalException('K4 connection saving is temporarily unavailable. Your portal password has not been checked. Try saving again later.');
+        }
         app(CrewBidOperationGuard::class)->begin($user, $session);
         app(BidPortalSession::class)->viewEmployees($employee, $portalPassword, function (string $html) use ($employee): array {
             if (! app(ReadBidPortalPage::class)->context($html, $employee)['account_matches_input']) {
@@ -46,8 +51,12 @@ class CrewBidVaultService
             (new CrewBidCredentialVault)->forceFill(['id' => $id, 'user_id' => $user->id, 'envelope' => $envelope, 'account_hint' => '••'.substr($employee, -2)])->save();
             $current->forceFill(['crew_bid_credential_epoch' => Str::random(32)])->save();
         });
-        $this->lock($session);
-        $this->unlock($user->fresh(), $session, $password);
+        try {
+            $this->lock($session);
+            $this->unlock($user->fresh(), $session, $password);
+        } catch (Throwable) {
+            throw new BidPortalException('Your K4 connection was saved, but this session could not be unlocked. Try unlocking it again later.');
+        }
     }
 
     public function unlock(User $user, Session $session, #[SensitiveParameter] string $password): void

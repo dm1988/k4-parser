@@ -17,7 +17,7 @@
                     <a href="{{ route('crew-bids.employees.index', ['package' => $package, 'seat' => $seat]) }}" class="inline-flex min-h-11 items-center rounded-lg bg-[#1B365D] px-4 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-amber-500">View updated prediction</a>
                     @if ($refresh['format'])<a href="{{ route('crew-bids.employees.refresh.download', ['package' => $package, 'refresh' => $refresh['id']]) }}" class="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-slate-700">Download {{ $refresh['format'] }}</a>@endif
                 </div>
-                <p x-show="state === 'failed'" @if ($refresh['state'] !== 'failed') x-cloak @endif class="text-sm">The last successful snapshot remains available. <a href="#refresh-shared-bids" @click="document.getElementById('refresh-shared-bids').open = true" class="font-semibold underline focus-visible:ring-2 focus-visible:ring-amber-500">Enter your portal login to retry</a>.</p>
+                <p x-show="state === 'failed'" @if ($refresh['state'] !== 'failed') x-cloak @endif class="text-sm">The last successful snapshot remains available. <a href="#refresh-shared-bids" @click="document.getElementById('refresh-shared-bids').open = true" class="font-semibold underline focus-visible:ring-2 focus-visible:ring-amber-500">Retry the refresh</a>.</p>
                 <noscript><p class="text-sm">Reload this page to check progress. Your refresh continues in the background.</p></noscript>
             </section>
         @endif
@@ -45,9 +45,13 @@
             @endif
         </section>
         <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900" aria-labelledby="employee-link-title">
-            <h2 id="employee-link-title" class="font-semibold">Link your employee number</h2>
-            @if ($prediction['employee_name'])<p role="status" class="text-sm font-semibold">Linked: {{ $prediction['employee_name'] }} · seniority {{ $prediction['employee_seniority'] }}</p>@endif
-            <p class="text-sm">Verify your Kalitta login once. Future predictions find you automatically using the imported seniority list. You can verify again to correct an existing link.</p>
+            <h2 id="employee-link-title" class="font-semibold">Employee link for predictions</h2>
+            @if ($employeeLinked)
+                <p role="status" class="text-sm">{{ $prediction['employee_name'] ? 'Linked to '.$prediction['employee_name'].' · seniority '.$prediction['employee_seniority'] : 'Your employee number is linked.' }}</p>
+                <details class="space-y-3">
+                    <summary class="cursor-pointer text-sm font-semibold">Change employee link</summary>
+            @endif
+            <p class="text-sm">Verify your employee number once so predictions can find you in the seniority list.</p>
             <form method="POST" action="{{ route('crew-bids.employees.read', $package) }}" autocomplete="off" class="space-y-4" x-data="{ busy: false }" @pageshow.window="busy = false" @submit="if (busy) { $event.preventDefault(); return; } busy = true; setTimeout(() => { $el.elements.employee.value = ''; $el.elements.portal_password.value = ''; }, 0)">
                 @csrf
                 <input type="hidden" name="seat" value="{{ $seat }}">
@@ -55,6 +59,9 @@
                 <x-crew-bids.portal-credentials :viewing="true" id-prefix="link" />
                 <button type="submit" :disabled="busy" class="min-h-11 rounded-lg bg-[#1B365D] px-4 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50"><span x-show="!busy">Verify & link my employee number</span><span x-show="busy" x-cloak role="status">Verifying…</span></button>
             </form>
+            @if ($employeeLinked)
+                </details>
+            @endif
         </section>
         <details id="refresh-shared-bids" x-data x-init="$el.open = window.location.hash === '#refresh-shared-bids'" class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
             <summary class="min-h-7 cursor-pointer rounded font-semibold focus-visible:ring-2 focus-visible:ring-amber-500">Refresh shared bids / portal exports</summary>

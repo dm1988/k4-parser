@@ -126,25 +126,46 @@ class CrewBidVaultTest extends TestCase
         $store->unavailable = true;
         $http = SharedBidPortal::fake();
         $this->actingAs(User::factory()->crewBidsAccess()->create())->post(route('crew-bids.connection.store'), $this->input())
-            ->assertRedirect()->assertSessionHas('crew_bid_sync_error', 'The secure K4 memory store is unavailable. Try again after service is restored.');
+            ->assertRedirect()->assertSessionHas('crew_bid_sync_error', 'K4 connection saving is temporarily unavailable. Your portal password has not been checked. Try saving again later.');
 
         $this->assertDatabaseCount('crew_bid_credential_vaults', 0);
         $this->assertSame([], $store->entries);
         $http->assertNothingSent();
     }
 
+    public function test_unlock_failure_after_saving_keeps_the_connection_available_for_a_later_unlock(): void
+    {
+        $store = $this->memory();
+        $user = User::factory()->crewBidsAccess()->create();
+        SharedBidPortal::fake();
+        CrewBidCredentialVault::created(function () use ($store): void {
+            $store->unavailable = true;
+        });
+
+        $this->actingAs($user)->post(route('crew-bids.connection.store'), $this->input())
+            ->assertSessionHas('crew_bid_sync_error', 'Your K4 connection was saved, but this session could not be unlocked. Try unlocking it again later.')
+            ->assertSessionMissing('crew_bid_vault_handle');
+
+        $this->assertDatabaseHas('crew_bid_credential_vaults', ['user_id' => $user->id]);
+        $store->unavailable = false;
+        $this->post(route('crew-bids.connection.unlock'), ['app_password' => 'password'])
+            ->assertSessionHas('crew_bid_vault_handle');
+    }
+
     public function test_saved_login_can_queue_a_refresh_without_typing_or_persisting_the_portal_password(): void
     {
         $store = $this->memory();
-        Queue::fake([RefreshCrewBidSnapshot::class]);
+        $queue = Queue::fake([RefreshCrewBidSnapshot::class]);
         $user = $this->unlocked();
         $package = BidPackage::factory()->create(['period' => '2026-12']);
         $http = SharedBidPortal::fake();
 
+        $this->get(route('crew-bids.employees.index', ['package' => $package, 'seat' => 'FO']))
+            ->assertOk()->assertSee('Using your saved K4 connection')->assertSee('Use a login once');
         $this->post(route('crew-bids.employees.read', $package), ['use_saved_credentials' => 1, 'seat' => 'FO'])->assertRedirect()->assertSessionMissing('crew_bid_sync_error');
 
         Queue::assertPushed(RefreshCrewBidSnapshot::class, 1);
-        $job = Queue::pushed(RefreshCrewBidSnapshot::class)->sole();
+        $job = $queue->pushed(RefreshCrewBidSnapshot::class)->sole();
         $this->assertNull(Cache::get('crew-bid-refresh:'.$job->refreshId.':credentials'));
         $this->assertSame('synthetic-password', $store->get('refresh:'.$job->refreshId)['password']);
         $http->assertNothingSent();
@@ -157,7 +178,7 @@ class CrewBidVaultTest extends TestCase
     public function test_lock_cancels_already_queued_saved_and_one_off_logins(): void
     {
         $store = $this->memory();
-        Queue::fake([RefreshCrewBidSnapshot::class]);
+        $queue = Queue::fake([RefreshCrewBidSnapshot::class]);
         $user = $this->unlocked();
         $savedPackage = BidPackage::factory()->create();
         $manualPackage = BidPackage::factory()->create(['period' => '2027-01']);
@@ -168,7 +189,7 @@ class CrewBidVaultTest extends TestCase
         $this->delete(route('crew-bids.connection.lock'))->assertRedirect()->assertSessionMissing('crew_bid_vault_handle');
 
         Queue::assertPushed(RefreshCrewBidSnapshot::class, 2);
-        foreach (Queue::pushed(RefreshCrewBidSnapshot::class) as $job) {
+        foreach ($queue->pushed(RefreshCrewBidSnapshot::class) as $job) {
             $job->handle(app(QueuedCrewBidRefresh::class), app(SyncCrewBidSnapshot::class));
             $this->assertNull($store->get('refresh:'.$job->refreshId));
         }
@@ -180,7 +201,7 @@ class CrewBidVaultTest extends TestCase
     public function test_logging_out_revokes_a_previously_queued_login(): void
     {
         $this->memory();
-        Queue::fake([RefreshCrewBidSnapshot::class]);
+        $queue = Queue::fake([RefreshCrewBidSnapshot::class]);
         $user = $this->unlocked();
         $package = BidPackage::factory()->create();
         $http = SharedBidPortal::fake();
@@ -188,7 +209,7 @@ class CrewBidVaultTest extends TestCase
         $this->post(route('logout'))->assertRedirect('/');
 
         Queue::assertPushed(RefreshCrewBidSnapshot::class, 1);
-        $job = Queue::pushed(RefreshCrewBidSnapshot::class)->sole();
+        $job = $queue->pushed(RefreshCrewBidSnapshot::class)->sole();
         $job->handle(app(QueuedCrewBidRefresh::class), app(SyncCrewBidSnapshot::class));
 
         $this->assertSame('failed', app(QueuedCrewBidRefresh::class)->current($user, $package, 'FO')['state']);

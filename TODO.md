@@ -1156,3 +1156,10 @@ Commit message: `fix: standardize delay reporting UTC timestamps`
 ## Completed: Mobile bid list and review
 
 - [x] Separate editing from read-only review, expose K4 comparison from the status button, preserve warnings and draft order, and keep the next step in the footer. Checked drawer widths from 320 to 430 px.
+
+## Completed: Shared K4 connection and save feedback
+
+- [x] Show the shared connection on bid actions, group one-time credentials under a disclosure, and collapse employee verification once linked. Save feedback distinguishes an outage before portal verification from an unlock failure after saving. Restored and checked the dedicated local Sail service.
+- Verified 109 focused tests (798 assertions), including the dedicated Redis integration checks. Pint passed. Larastan reported six findings in untouched User and PredictCrewBidLines code.
+
+Commit message: `fix: clarify shared K4 login and connection save outcomes`

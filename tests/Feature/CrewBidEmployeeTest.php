@@ -16,6 +16,7 @@ use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Testing\Fakes\QueueFake;
 use Tests\Fixtures\InMemoryCrewBidSecretStore;
 use Tests\Fixtures\SharedBidPortal;
 use Tests\TestCase;
@@ -24,11 +25,13 @@ class CrewBidEmployeeTest extends TestCase
 {
     use RefreshDatabase;
 
+    private QueueFake $queue;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->app->instance(CrewBidSecretStore::class, new InMemoryCrewBidSecretStore);
-        Queue::fake();
+        $this->queue = Queue::fake();
     }
 
     public function test_viewer_requires_login_access_and_an_available_package_before_contacting_the_portal(): void
@@ -120,7 +123,9 @@ class CrewBidEmployeeTest extends TestCase
 
         $document = new DOMDocument;
         @$document->loadHTML($response->getContent());
-        $cells = (new DOMXPath($document))->query('//table[caption[contains(., "Original submitted choice order")]]/tbody/tr/td[1]');
+        $xpath = new DOMXPath($document);
+        $this->assertSame(1, $xpath->query('//details[not(@open) and summary="Change employee link"]/form[input[@name="operation" and @value="link"]]')->length);
+        $cells = $xpath->query('//table[caption[contains(., "Original submitted choice order")]]/tbody/tr/td[1]');
         $this->assertSame(['1', '3'], array_map(fn ($cell): string => trim($cell->textContent), iterator_to_array($cells)));
     }
 
@@ -221,7 +226,7 @@ class CrewBidEmployeeTest extends TestCase
     private function runRefresh(): string
     {
         Queue::assertPushed(RefreshCrewBidSnapshot::class);
-        $job = Queue::pushed(RefreshCrewBidSnapshot::class)->first();
+        $job = $this->queue->pushed(RefreshCrewBidSnapshot::class)->first();
         $job->handle(app(QueuedCrewBidRefresh::class), app(SyncCrewBidSnapshot::class));
 
         return $job->refreshId;

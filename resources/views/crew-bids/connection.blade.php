@@ -25,13 +25,14 @@
             @endif
         @endif
         @if (config('crew_bids.vault.enabled'))
+        <p class="text-sm">One saved K4 login works across predictions, bid refreshes and submissions. Unlock it with the password you use to sign in to this app.</p>
         <details @if (! $connection['connected']) open @endif class="space-y-4 rounded-lg border border-slate-300 p-4 dark:border-slate-700">
             <summary class="cursor-pointer font-semibold">{{ $connection['connected'] ? 'Update K4 credentials' : 'Connect K4 account' }}</summary>
             <form method="POST" action="{{ route('crew-bids.connection.store') }}" autocomplete="off" class="space-y-4" x-data="{ busy: false }" @submit="busy = true">
                 @csrf
                 <label class="block text-sm font-medium">App password<input name="app_password" type="password" required maxlength="1024" autocomplete="current-password" class="mt-1 block w-full rounded-lg border-slate-300 dark:border-slate-700 dark:bg-slate-950"></label>
                 <x-crew-bids.portal-credentials :allow-saved="false" :show-security-help="false" id-prefix="connection" />
-                <label class="flex min-h-11 items-start gap-3 text-sm"><input type="checkbox" name="confirmed" value="1" required class="mt-1 rounded border-slate-300">Save this K4 login as password-encrypted data on the server. Updating replaces the saved connection and revokes its other unlocked sessions.</label>
+                <label class="flex min-h-11 items-start gap-3 text-sm"><input type="checkbox" name="confirmed" value="1" required class="mt-1 rounded border-slate-300">Save my encrypted K4 login on the server. @if ($connection['connected']) Updating replaces my saved connection and locks its other sessions. @endif</label>
                 <button :disabled="busy" class="min-h-11 rounded-lg bg-[#1B365D] px-4 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50"><span x-show="!busy">Verify and save connection</span><span x-show="busy" x-cloak>Verifying with K4…</span></button>
             </form>
         </details>

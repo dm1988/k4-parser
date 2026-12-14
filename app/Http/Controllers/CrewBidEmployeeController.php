@@ -31,10 +31,11 @@ class CrewBidEmployeeController extends Controller
         $snapshot = CrewBidSnapshot::forPackage($package, $seat);
         $workspace = BidWorkspace::query()->where('user_id', $user->id)->where('bid_package_id', $package->id)->where('seat', $seat)->first();
         $prediction = $this->predictions->forUser($package, $snapshot, $seat, $user, $workspace->selections ?? []);
-        $person = $user->crew_bid_employee_verified_at === null ? null : ($snapshot->bidders[$user->crew_bid_employee_number] ?? null);
+        $employeeLinked = $user->crew_bid_employee_verified_at !== null;
+        $person = $employeeLinked ? ($snapshot->bidders[$user->crew_bid_employee_number] ?? null) : null;
         $refresh = $this->refreshes->current($user, $package, $seat);
 
-        return view('crew-bids.employees', compact('package', 'snapshot', 'seat', 'prediction', 'person', 'refresh'));
+        return view('crew-bids.employees', compact('package', 'snapshot', 'seat', 'prediction', 'person', 'employeeLinked', 'refresh'));
     }
 
     public function read(#[SensitiveParameter] Request $request, BidPackage $package, LinkCrewBidEmployee $link): RedirectResponse
