@@ -4,6 +4,7 @@ namespace Tests\Feature\Livewire\FlightPlanBrief\Tasks;
 
 use App\Enums\FlightPlanTask;
 use App\Livewire\FlightPlanBrief;
+use App\Models\Aircraft;
 use App\Models\User;
 use App\Services\FlightPlan\Extractor\ExtractFlightPlanData;
 use Illuminate\Http\UploadedFile;
@@ -17,6 +18,10 @@ class FmsTest extends FlightPlanBriefTestCase
     public function test_fms_uses_a_dedicated_non_copyable_route_layout_while_jepp_preserves_its_existing_panel(): void
     {
         Storage::fake('user_flight_releases');
+        Aircraft::factory()->freighter777()->create([
+            'tail_number' => 'N774CK',
+            'reserve_fuel_additive_lb' => 8000,
+        ]);
 
         $this->mock(ExtractFlightPlanData::class, function (MockInterface $mock): void {
             $this->expectOnce($mock, 'extractFile')
@@ -49,7 +54,8 @@ class FmsTest extends FlightPlanBriefTestCase
                     ],
                 ));
         });
-        $component = Livewire::actingAs(User::factory()->admin()->create())
+        $user = User::factory()->admin()->create();
+        $component = Livewire::actingAs($user)
             ->test(FlightPlanBrief::class)
             ->set('flightRelease', UploadedFile::fake()->create('flight-release.pdf', 120, 'application/pdf'));
 
@@ -81,8 +87,10 @@ class FmsTest extends FlightPlanBriefTestCase
             ->assertSeeText('FL290')
             ->assertDontSeeText('Planned Duration')
             ->assertSeeText('07h12m')
-            ->assertSeeText('Alternate Airport Reserves')
+            ->assertSeeText('Alternate airport burn')
             ->assertSeeText('5,600 LB')
+            ->assertSeeText('FMS reserve fuel')
+            ->assertSeeText('13.6 k lbs')
             ->assertSeeText('PANC')
             ->assertSeeText('KMIA')
             ->assertSeeText('KRSW')
@@ -104,8 +112,10 @@ class FmsTest extends FlightPlanBriefTestCase
                 'KRSW',
                 'Distance to Destination',
                 '5,549 NM',
-                'Alternate Airport Reserves',
+                'Alternate airport burn',
                 '5,600 LB',
+                'FMS reserve fuel',
+                '13.6 k lbs',
                 'FMS initial altitude',
                 'FL290',
                 'Cost Index',
@@ -125,9 +135,60 @@ class FmsTest extends FlightPlanBriefTestCase
             ->call('$refresh')
             ->assertSet('activeTask', FlightPlanTask::Fms->value)
             ->assertSeeText('62930')
+            ->assertSeeText('13.6 k lbs')
             ->assertDontSee('data-copy-target=', escape: false);
 
         $this->assertSame($flightPlanKey, $component->get('flightPlanKey'));
+
+        Aircraft::query()->where('tail_number', 'N774CK')->update(['reserve_fuel_additive_lb' => 9000]);
+
+        Livewire::actingAs($user)
+            ->test(FlightPlanBrief::class)
+            ->call('selectTask', FlightPlanTask::Fms->value)
+            ->assertSeeText('13.6 k lbs')
+            ->assertDontSeeText('14.6 k lbs');
+    }
+
+    public function test_unconfigured_747_shows_alternate_burn_but_no_calculated_reserve(): void
+    {
+        Storage::fake('user_flight_releases');
+        Aircraft::factory()->freighter747()->create(['tail_number' => 'N701CK']);
+
+        $this->mock(ExtractFlightPlanData::class, function (MockInterface $mock): void {
+            $this->expectOnce($mock, 'extractFile')
+                ->andReturn($this->parsedFlightPlan(
+                    identity: [
+                        'flight_number' => 'CKS256',
+                        'trip_number' => null,
+                        'recall_number' => '62930',
+                        'aircraft_type' => 'B747-400F',
+                        'tail_number' => 'N701CK',
+                        'flight_date' => '2026-05-25',
+                        'release_revision' => null,
+                    ],
+                    fuel: [
+                        'cost_index' => null,
+                        'ramp' => null,
+                        'taxi' => null,
+                        'takeoff' => null,
+                        'trip' => null,
+                        'contingency' => null,
+                        'alternate' => ['amount' => 5600.0, 'unit' => 'lb'],
+                        'final_reserve' => ['amount' => 6900.0, 'unit' => 'lb'],
+                        'estimated_landing' => null,
+                    ],
+                ));
+        });
+
+        Livewire::actingAs(User::factory()->admin()->create())
+            ->test(FlightPlanBrief::class)
+            ->set('flightRelease', UploadedFile::fake()->create('flight-release.pdf', 120, 'application/pdf'))
+            ->call('selectTask', FlightPlanTask::Fms->value)
+            ->assertSeeText('Alternate airport burn')
+            ->assertSeeText('5,600 LB')
+            ->assertSeeText('FMS reserve fuel')
+            ->assertSeeText('Aircraft reserve additive unavailable')
+            ->assertDontSeeText('13.6 k lbs');
     }
 
     public function test_fms_renders_honest_missing_states_without_copy_controls(): void
@@ -166,6 +227,7 @@ class FmsTest extends FlightPlanBriefTestCase
             ->call('selectTask', FlightPlanTask::Fms->value)
             ->assertSet('activeTask', FlightPlanTask::Fms->value)
             ->assertSeeText('FMS route setup')
+            ->assertSeeText('Alternate burn not present in this release')
             ->assertSeeText('No alternate airport listed.')
             ->assertSeeText('Departure runway')
             ->assertSeeText('SID')

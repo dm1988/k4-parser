@@ -2,6 +2,7 @@
 
 namespace App\View\Presenters\FlightRelease;
 
+use App\DTOs\FuelPlanData;
 use App\DTOs\WaypointData;
 use App\ValueObjects\FuelQuantity;
 use App\View\Models\FlightPlanPageData;
@@ -36,9 +37,32 @@ final readonly class FuelPresenter
         ];
     }
 
-    public function alternateReserve(): ?string
+    public function alternateBurn(): ?string
     {
         return $this->pageData?->flightPlan->fuelPlan?->alternate?->format();
+    }
+
+    public function fmsReserve(): ?string
+    {
+        $reserve = $this->pageData?->flightPlan->fuelPlan?->fmsReserve;
+
+        return $reserve === null
+            ? null
+            : Number::format($reserve->toPounds()->amount / 1000, precision: 1).' k lbs';
+    }
+
+    public function fmsReserveEmptyText(): string
+    {
+        $fuelPlan = $this->pageData?->flightPlan->fuelPlan;
+
+        if ($fuelPlan?->alternate === null) {
+            return 'Alternate burn not present in this release';
+        }
+
+        return match ($fuelPlan->fmsReserveUnavailableReason) {
+            FuelPlanData::MISSING_AIRCRAFT_ADDITIVE => 'Aircraft reserve additive unavailable',
+            default => 'Unavailable for this saved release',
+        };
     }
 
     /** @return list<array{label: string, value: ?string, unit: ?string}> */
@@ -52,7 +76,7 @@ final readonly class FuelPresenter
             $this->field('Takeoff', $fuelPlan?->takeoff),
             $this->field('Trip', $fuelPlan?->trip),
             $this->field('Alternate', $fuelPlan?->alternate),
-            $this->field('Reserve', $fuelPlan?->finalReserve),
+            $this->field('Release reserve', $fuelPlan?->finalReserve),
             $this->field('Estimated landing', $fuelPlan?->estimatedLanding),
         ];
     }

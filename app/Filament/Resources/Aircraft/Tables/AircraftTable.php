@@ -52,6 +52,11 @@ class AircraftTable
                     ->numeric()
                     ->suffix(' lb')
                     ->sortable(),
+                TextColumn::make('reserve_fuel_additive_lb')
+                    ->label('FMS Reserve Additive')
+                    ->numeric()
+                    ->suffix(' lb')
+                    ->sortable(),
                 TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()

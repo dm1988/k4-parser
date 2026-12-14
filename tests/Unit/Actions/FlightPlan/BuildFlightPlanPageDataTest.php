@@ -75,6 +75,41 @@ class BuildFlightPlanPageDataTest extends TestCase
         ], array_column($pageData->flightPlan->dispatcherNotes, 'text'));
     }
 
+    public function test_it_restores_a_saved_fms_reserve_and_keeps_older_payloads_unavailable(): void
+    {
+        $payload = $this->resultPayload();
+        $payload['flight_plan_data']['fuelPlan']['reserveAdditive'] = ['amount' => 8000.0, 'unit' => 'lb'];
+        $payload['flight_plan_data']['fuelPlan']['fmsReserve'] = ['amount' => 13600.0, 'unit' => 'lb'];
+        $payload['flight_plan_data']['fuelPlan']['fmsReserveUnavailableReason'] = null;
+
+        $restored = app(BuildFlightPlanPageData::class)->handle($payload);
+
+        $this->assertSame(5600.0, $restored->flightPlan->fuelPlan?->alternate?->amount);
+        $this->assertSame(6900.0, $restored->flightPlan->fuelPlan->finalReserve?->amount);
+        $this->assertSame(8000.0, $restored->flightPlan->fuelPlan->reserveAdditive?->amount);
+        $this->assertSame(13600.0, $restored->flightPlan->fuelPlan->fmsReserve?->amount);
+
+        $payload['flight_plan_data']['fuelPlan']['fmsReserve'] = null;
+        $payload['flight_plan_data']['fuelPlan']['fmsReserveUnavailableReason'] = 'missing_aircraft_additive';
+
+        $unavailable = app(BuildFlightPlanPageData::class)->handle($payload);
+
+        $this->assertNull($unavailable->flightPlan->fuelPlan?->fmsReserve);
+        $this->assertSame('missing_aircraft_additive', $unavailable->flightPlan->fuelPlan?->fmsReserveUnavailableReason);
+
+        unset(
+            $payload['flight_plan_data']['fuelPlan']['reserveAdditive'],
+            $payload['flight_plan_data']['fuelPlan']['fmsReserve'],
+            $payload['flight_plan_data']['fuelPlan']['fmsReserveUnavailableReason'],
+        );
+
+        $older = app(BuildFlightPlanPageData::class)->handle($payload);
+
+        $this->assertNull($older->flightPlan->fuelPlan?->reserveAdditive);
+        $this->assertNull($older->flightPlan->fuelPlan?->fmsReserve);
+        $this->assertNull($older->flightPlan->fuelPlan?->fmsReserveUnavailableReason);
+    }
+
     public function test_it_restores_waypoint_labels_and_legacy_waypoints_conservatively(): void
     {
         $payload = $this->resultPayload();

@@ -26,6 +26,7 @@ class AircraftResourceTest extends TestCase
             'max_takeoff_weight' => 870000,
             'max_landing_weight' => 652000,
             'minimum_flight_weight' => 352293,
+            'reserve_fuel_additive_lb' => 8000,
         ]);
         $secondAircraft = Aircraft::factory()->create([
             'tail_number' => 'N771CK',
@@ -39,6 +40,7 @@ class AircraftResourceTest extends TestCase
                 '870,000 lb',
                 '652,000 lb',
                 '352,293 lb',
+                '8,000 lb',
             ])
             ->searchTable('N770CK')
             ->assertCanSeeTableRecords([$firstAircraft])
@@ -62,6 +64,7 @@ class AircraftResourceTest extends TestCase
                 'max_takeoff_weight' => 870000,
                 'max_landing_weight' => 652000,
                 'minimum_flight_weight' => 352293,
+                'reserve_fuel_additive_lb' => 8000,
             ])
             ->call('create')
             ->assertHasNoFormErrors()
@@ -77,6 +80,7 @@ class AircraftResourceTest extends TestCase
             'max_takeoff_weight' => 870000,
             'max_landing_weight' => 652000,
             'minimum_flight_weight' => 352293,
+            'reserve_fuel_additive_lb' => 8000,
         ]);
     }
 
@@ -102,6 +106,7 @@ class AircraftResourceTest extends TestCase
                 'max_takeoff_weight' => 875000,
                 'max_landing_weight' => 666000,
                 'minimum_flight_weight' => 353313,
+                'reserve_fuel_additive_lb' => 9000,
             ])
             ->call('save')
             ->assertHasNoFormErrors();
@@ -115,6 +120,7 @@ class AircraftResourceTest extends TestCase
             'max_takeoff_weight' => 875000,
             'max_landing_weight' => 666000,
             'minimum_flight_weight' => 353313,
+            'reserve_fuel_additive_lb' => 9000,
         ]);
     }
 
@@ -131,6 +137,7 @@ class AircraftResourceTest extends TestCase
                 'max_takeoff_weight' => -1,
                 'max_landing_weight' => -1,
                 'minimum_flight_weight' => -1,
+                'reserve_fuel_additive_lb' => -1,
             ])
             ->call('create')
             ->assertHasFormErrors([
@@ -139,6 +146,7 @@ class AircraftResourceTest extends TestCase
                 'max_takeoff_weight' => 'min',
                 'max_landing_weight' => 'min',
                 'minimum_flight_weight' => 'min',
+                'reserve_fuel_additive_lb' => 'min',
             ]);
     }
 

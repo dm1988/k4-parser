@@ -53,12 +53,13 @@ class HandleFlightPlanExtraction
             $parsedFlightPlan = $this->extractor->extractFile($disk->path($path), $onProgress);
             $onProgress?->__invoke('Building your flight plan brief…');
             $tailNumber = $parsedFlightPlan->identity['tail_number'] ?? null;
-            $aircraftWeightLimits = $this->aircraftWeightLimitResolver->resolve(
+            $aircraftConfiguration = $this->aircraftWeightLimitResolver->resolveForFlightPlan(
                 is_string($tailNumber) ? $tailNumber : null,
             );
             $flightPlan = $this->serializer->serialize($this->builder->handle(
                 $parsedFlightPlan,
-                $aircraftWeightLimits,
+                $aircraftConfiguration['weightLimits'],
+                $aircraftConfiguration['reserveAdditive'],
             ));
 
             $this->extractRequestLogger->complete(

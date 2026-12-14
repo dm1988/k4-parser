@@ -22,10 +22,34 @@ class AircraftFactory extends Factory
         return [
             'tail_number' => sprintf('N%sCK', $series),
             'manufacturer' => 'Boeing',
-            'type' => fake()->randomElement(['Boeing 777-F', 'Boeing 777-300ERSF']),
-            'model' => fake()->randomElement(['777-F', '777-300ERSF']),
+            'type' => 'Boeing 777-F',
+            'model' => '777-F',
             'is_active' => true,
             'airline' => 'Kalitta Air, LLC',
         ];
+    }
+
+    public function freighter777(): static
+    {
+        return $this->state(fn (): array => [
+            'type' => 'Boeing 777-F',
+            'model' => '777-F',
+        ]);
+    }
+
+    public function ersf777(): static
+    {
+        return $this->state(fn (): array => [
+            'type' => 'Boeing 777-300ERSF',
+            'model' => '777-300ERSF',
+        ]);
+    }
+
+    public function freighter747(): static
+    {
+        return $this->state(fn (): array => [
+            'type' => 'Boeing 747-400F',
+            'model' => '747-400F',
+        ]);
     }
 }

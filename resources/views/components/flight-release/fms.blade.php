@@ -8,7 +8,7 @@
 <div {{ $attributes->merge(['class' => 'flex min-w-0 flex-col gap-5 p-3 sm:p-5']) }}>
     <section aria-labelledby="fms-fields-heading" class="flex min-w-0 flex-col gap-3">
         <div>
-            <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Source release values</p>
+            <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Release values and calculated reserve</p>
             <h3 id="fms-fields-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">FMS route setup <x-flight-release.planning-qualifier :show="$model->isPreliminary()" /></h3>
         </div>
 
@@ -17,7 +17,7 @@
                 <x-flight-release.metric
                     :label="$field['label']"
                     :value="$field['value']"
-                    empty-text="Not present in this release"
+                    :empty-text="$field['emptyText'] ?? 'Not present in this release'"
                 />
             @endforeach
         </dl>
@@ -94,5 +94,5 @@
         </div>
     </section>
 
-    <x-flight-release.source-evidence message="FMS values are repeated from normalized release data. Unsupported performance values are not inferred, and raw source evidence remains private." />
+    <x-flight-release.source-evidence message="FMS reserve fuel adds the aircraft reserve additive to release alternate burn. Other values come from normalized release data; raw source evidence remains private." />
 </div>

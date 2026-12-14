@@ -55,7 +55,8 @@ class FlightReleasePageViewModelTest extends TestCase
         $this->assertNull($viewModel->overviewEtpCount());
         $this->assertNull($viewModel->overviewEtopsTime());
         $this->assertNull($viewModel->fmsDistanceToDestination());
-        $this->assertNull($viewModel->fmsAlternateReserve());
+        $this->assertNull($viewModel->fmsAlternateBurn());
+        $this->assertNull($viewModel->fmsReserveFuel());
         $this->assertSame([], $viewModel->fmsFields());
         $this->assertSame([
             ['label' => 'Ramp', 'value' => null, 'unit' => null],
@@ -63,7 +64,7 @@ class FlightReleasePageViewModelTest extends TestCase
             ['label' => 'Takeoff', 'value' => null, 'unit' => null],
             ['label' => 'Trip', 'value' => null, 'unit' => null],
             ['label' => 'Alternate', 'value' => null, 'unit' => null],
-            ['label' => 'Reserve', 'value' => null, 'unit' => null],
+            ['label' => 'Release reserve', 'value' => null, 'unit' => null],
             ['label' => 'Estimated landing', 'value' => null, 'unit' => null],
         ], $viewModel->fuelScoreFields());
         $this->assertSame([], $viewModel->fuelScoreWaypoints());
@@ -171,20 +172,25 @@ class FlightReleasePageViewModelTest extends TestCase
             'alternate' => ['amount' => 5600.0, 'unit' => 'lb'],
             'finalReserve' => null,
             'estimatedLanding' => null,
+            'reserveAdditive' => ['amount' => 8000.0, 'unit' => 'lb'],
+            'fmsReserve' => ['amount' => 13600.0, 'unit' => 'lb'],
+            'fmsReserveUnavailableReason' => null,
         ];
 
         $viewModel = $this->viewModel($payload);
 
         $this->assertSame('62930', $viewModel->recallNumber());
         $this->assertSame('5,549 NM', $viewModel->fmsDistanceToDestination());
-        $this->assertSame('5,600 LB', $viewModel->fmsAlternateReserve());
+        $this->assertSame('5,600 LB', $viewModel->fmsAlternateBurn());
+        $this->assertSame('13.6 k lbs', $viewModel->fmsReserveFuel());
         $this->assertSame([
             ['label' => 'AC Type', 'value' => 'B777-200F'],
             ['label' => 'Flight Number', 'value' => 'CKS241'],
             ['label' => 'Recall Number', 'value' => '62930'],
             ['label' => 'Alternate', 'value' => 'KRSW'],
             ['label' => 'Distance to Destination', 'value' => '5,549 NM'],
-            ['label' => 'Alternate Airport Reserves', 'value' => '5,600 LB'],
+            ['label' => 'Alternate airport burn', 'value' => '5,600 LB'],
+            ['label' => 'FMS reserve fuel', 'value' => '13.6 k lbs', 'emptyText' => 'Unavailable for this saved release'],
             ['label' => 'FMS initial altitude', 'value' => 'FL290'],
             ['label' => 'Cost Index', 'value' => '200'],
         ], $viewModel->fmsFields());
@@ -222,7 +228,7 @@ class FlightReleasePageViewModelTest extends TestCase
             ['label' => 'Takeoff', 'value' => '214.8', 'unit' => 'k lbs'],
             ['label' => 'Trip', 'value' => '195.1', 'unit' => 'k lbs'],
             ['label' => 'Alternate', 'value' => '5.6', 'unit' => 'k lbs'],
-            ['label' => 'Reserve', 'value' => '6.9', 'unit' => 'k lbs'],
+            ['label' => 'Release reserve', 'value' => '6.9', 'unit' => 'k lbs'],
             ['label' => 'Estimated landing', 'value' => '19.7', 'unit' => 'k lbs'],
         ], $this->viewModel($payload)->fuelScoreFields());
     }
@@ -356,7 +362,7 @@ class FlightReleasePageViewModelTest extends TestCase
     }
 
     #[Test]
-    public function it_preserves_a_zero_kilogram_alternate_reserve_for_fms(): void
+    public function it_preserves_a_zero_kilogram_alternate_burn_in_an_older_saved_brief(): void
     {
         $payload = $this->resultPayload();
         $payload['flight_plan_data']['fuelPlan'] = [
@@ -372,12 +378,14 @@ class FlightReleasePageViewModelTest extends TestCase
 
         $viewModel = $this->viewModel($payload);
 
-        $this->assertSame('0 KG', $viewModel->fmsAlternateReserve());
-        $alternateReserveField = collect($viewModel->fmsFields())
-            ->firstWhere('label', 'Alternate Airport Reserves');
+        $this->assertSame('0 KG', $viewModel->fmsAlternateBurn());
+        $this->assertNull($viewModel->fmsReserveFuel());
+        $this->assertSame('Unavailable for this saved release', $viewModel->fmsFields()[6]['emptyText']);
+        $alternateBurnField = collect($viewModel->fmsFields())
+            ->firstWhere('label', 'Alternate airport burn');
 
-        $this->assertIsArray($alternateReserveField);
-        $this->assertSame('0 KG', $alternateReserveField['value']);
+        $this->assertIsArray($alternateBurnField);
+        $this->assertSame('0 KG', $alternateBurnField['value']);
     }
 
     #[Test]

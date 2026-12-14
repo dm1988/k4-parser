@@ -186,6 +186,11 @@ class BuildFlightPlanPageData
             'alternate' => $this->fuelQuantity($data['alternate'] ?? null),
             'finalReserve' => $this->fuelQuantity($data['finalReserve'] ?? null),
             'estimatedLanding' => $this->fuelQuantity($data['estimatedLanding'] ?? null),
+            'reserveAdditive' => $this->fuelQuantity($data['reserveAdditive'] ?? null),
+            'fmsReserve' => $this->fuelQuantity($data['fmsReserve'] ?? null),
+            'fmsReserveUnavailableReason' => in_array($data['fmsReserveUnavailableReason'] ?? null, [FuelPlanData::MISSING_ALTERNATE_BURN, FuelPlanData::MISSING_AIRCRAFT_ADDITIVE], true)
+                ? $data['fmsReserveUnavailableReason']
+                : null,
         ];
 
         if (array_filter($quantities, static fn (mixed $value): bool => $value !== null) === []) {

@@ -16,6 +16,7 @@ use App\DTOs\ScheduleData;
 use App\DTOs\SlotTimeData;
 use App\DTOs\WeightBalance\AircraftWeightLimits;
 use App\Enums\OperationsSpecification;
+use App\Services\FlightPlan\CalculateFmsReserveFuel;
 use App\Services\FlightPlan\CrewMemberDataBuilder;
 use App\Services\FlightPlan\EtopsDataBuilder;
 use App\Services\FlightPlan\FlightInitFieldNormalizer;
@@ -43,13 +44,15 @@ class BuildFlightPlanData
         private readonly CrewMemberDataBuilder $crewMemberDataBuilder,
         private readonly WaypointDataBuilder $waypointDataBuilder,
         private readonly TakeoffLandingReportDataBuilder $takeoffLandingReportDataBuilder,
+        private readonly CalculateFmsReserveFuel $calculateFmsReserveFuel,
     ) {}
 
     public function handle(
         ParsedFlightPlanData $parsed,
         ?AircraftWeightLimits $aircraftWeightLimits = null,
+        ?FuelQuantity $reserveAdditive = null,
     ): FlightPlanData {
-        $fuelPlan = $this->fuelPlan($parsed);
+        $fuelPlan = $this->fuelPlan($parsed, $reserveAdditive);
 
         return new FlightPlanData(
             identity: new FlightIdentityData(
@@ -182,13 +185,16 @@ class BuildFlightPlanData
         return $value instanceof AirportData ? $value : null;
     }
 
-    private function fuelPlan(ParsedFlightPlanData $parsed): ?FuelPlanData
+    private function fuelPlan(ParsedFlightPlanData $parsed, ?FuelQuantity $reserveAdditive): ?FuelPlanData
     {
         $fuel = $parsed->fuel;
 
         if (array_filter($fuel, static fn (mixed $value): bool => $value !== null) === []) {
             return null;
         }
+
+        $alternateBurn = $this->fuelQuantity($fuel['alternate'] ?? null);
+        $fmsReserve = $this->calculateFmsReserveFuel->handle($alternateBurn, $reserveAdditive);
 
         return new FuelPlanData(
             costIndex: $this->fuelPlanFieldNormalizer->costIndex($fuel['cost_index'] ?? null),
@@ -197,9 +203,12 @@ class BuildFlightPlanData
             takeoff: $this->fuelQuantity($fuel['takeoff'] ?? null),
             trip: $this->fuelQuantity($fuel['trip'] ?? null),
             contingency: $this->fuelQuantity($fuel['contingency'] ?? null),
-            alternate: $this->fuelQuantity($fuel['alternate'] ?? null),
+            alternate: $alternateBurn,
             finalReserve: $this->fuelQuantity($fuel['final_reserve'] ?? null),
             estimatedLanding: $this->fuelQuantity($fuel['estimated_landing'] ?? null),
+            reserveAdditive: $reserveAdditive,
+            fmsReserve: $fmsReserve['quantity'],
+            fmsReserveUnavailableReason: $fmsReserve['unavailableReason'],
         );
     }
 

@@ -45,6 +45,11 @@ class AircraftForm
                     ->integer()
                     ->minValue(0)
                     ->suffix('lb'),
+                TextInput::make('reserve_fuel_additive_lb')
+                    ->label('FMS Reserve Fuel Additive')
+                    ->integer()
+                    ->minValue(0)
+                    ->suffix('lb'),
             ]);
     }
 }

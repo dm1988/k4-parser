@@ -8,6 +8,7 @@ use App\DTOs\CrewManifestInputData;
 use App\DTOs\Maintenance\MaintenanceInputData;
 use App\DTOs\ParsedFlightPlanData;
 use App\Enums\OperationsSpecification;
+use App\ValueObjects\FuelQuantity;
 use PHPUnit\Framework\TestCase;
 
 class BuildFlightPlanDataTest extends TestCase
@@ -150,7 +151,7 @@ class BuildFlightPlanDataTest extends TestCase
             ],
         );
 
-        $flightPlan = app(BuildFlightPlanData::class)->handle($parsed);
+        $flightPlan = app(BuildFlightPlanData::class)->handle($parsed, reserveAdditive: FuelQuantity::pounds(8000));
 
         $this->assertSame('CKS256', $flightPlan->identity->flightNumber);
         $this->assertSame('62930', $flightPlan->identity->recallNumber);
@@ -166,6 +167,11 @@ class BuildFlightPlanDataTest extends TestCase
         $this->assertSame('Los Angeles International Airport', $flightPlan->route->departureAirport?->name);
         $this->assertSame(5549, $flightPlan->route->distanceNauticalMiles);
         $this->assertSame(216800.0, $flightPlan->fuelPlan?->ramp?->amount);
+        $this->assertSame(5600.0, $flightPlan->fuelPlan->alternate?->amount);
+        $this->assertSame(6900.0, $flightPlan->fuelPlan->finalReserve?->amount);
+        $this->assertSame(8000.0, $flightPlan->fuelPlan->reserveAdditive?->amount);
+        $this->assertSame(13600.0, $flightPlan->fuelPlan->fmsReserve?->amount);
+        $this->assertNull($flightPlan->fuelPlan->fmsReserveUnavailableReason);
         $this->assertSame(200, $flightPlan->fuelPlan->costIndex);
         $this->assertTrue($flightPlan->maintenanceLog?->sectionPresent);
         $this->assertSame('28-22-01', $flightPlan->maintenanceLog->items[0]->number);

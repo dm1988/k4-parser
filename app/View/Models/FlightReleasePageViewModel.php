@@ -366,9 +366,14 @@ readonly class FlightReleasePageViewModel
         return $this->overviewRouteDistance();
     }
 
-    public function fmsAlternateReserve(): ?string
+    public function fmsAlternateBurn(): ?string
     {
-        return $this->fuelPresenter->alternateReserve();
+        return $this->fuelPresenter->alternateBurn();
+    }
+
+    public function fmsReserveFuel(): ?string
+    {
+        return $this->fuelPresenter->fmsReserve();
     }
 
     /** @return list<array{label: string, value: ?string, unit: ?string}> */
@@ -385,7 +390,7 @@ readonly class FlightReleasePageViewModel
         return $this->fuelPresenter->waypoints();
     }
 
-    /** @return list<array{label: string, value: ?string}> */
+    /** @return list<array{label: string, value: ?string, emptyText?: string}> */
     public function fmsFields(): array
     {
         if ($this->pageData === null) {
@@ -398,7 +403,8 @@ readonly class FlightReleasePageViewModel
             ['label' => 'Recall Number', 'value' => $this->recallNumber()],
             ['label' => 'Alternate', 'value' => $this->alternate()],
             ['label' => 'Distance to Destination', 'value' => $this->fmsDistanceToDestination()],
-            ['label' => 'Alternate Airport Reserves', 'value' => $this->fmsAlternateReserve()],
+            ['label' => 'Alternate airport burn', 'value' => $this->fmsAlternateBurn()],
+            ['label' => 'FMS reserve fuel', 'value' => $this->fmsReserveFuel(), 'emptyText' => $this->fuelPresenter->fmsReserveEmptyText()],
             ['label' => 'FMS initial altitude', 'value' => $this->fmsInitialAltitude()],
             ['label' => 'Cost Index', 'value' => $this->fmsCostIndex()],
         ];

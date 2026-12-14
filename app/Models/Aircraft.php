@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'max_landing_weight',
     'max_autoland_weight',
     'minimum_flight_weight',
+    'reserve_fuel_additive_lb',
     'engines',
 ])]
 class Aircraft extends Model
@@ -46,6 +47,7 @@ class Aircraft extends Model
     {
         return [
             'is_active' => 'boolean',
+            'reserve_fuel_additive_lb' => 'integer',
         ];
     }
 

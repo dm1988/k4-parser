@@ -20,6 +20,8 @@ class FuelPlanDataTest extends TestCase
             alternate: FuelQuantity::pounds(9200),
             finalReserve: FuelQuantity::pounds(12000),
             estimatedLanding: FuelQuantity::pounds(65000),
+            reserveAdditive: FuelQuantity::pounds(8000),
+            fmsReserve: FuelQuantity::pounds(17200),
         );
 
         $this->assertSame(216800.0, $fuel->ramp?->amount);
@@ -31,6 +33,9 @@ class FuelPlanDataTest extends TestCase
             ['amount' => 1800.0, 'unit' => 'lb'],
             $fuel->toArray()['taxi'],
         );
+        $this->assertSame(['amount' => 8000.0, 'unit' => 'lb'], $fuel->toArray()['reserveAdditive']);
+        $this->assertSame(['amount' => 17200.0, 'unit' => 'lb'], $fuel->toArray()['fmsReserve']);
+        $this->assertNull($fuel->toArray()['fmsReserveUnavailableReason']);
     }
 
     public function test_it_allows_unavailable_fuel_figures_to_remain_null(): void
