@@ -35,24 +35,6 @@ Goal: Have one unified upload path. Service will determine if a schedule or flig
 
 Cached results: Keep extract schedule and flight plan brief tabs for now. There's not really a better way to render cached results for now.
 
-## [x] Completed: Schedule: Max file (screenshot) upload to config
-Have setting in .env file as opposed to hard coded.
-Previously:
-max:5 set in validation
-message validation: 'files.max' => 'You may upload up to five images.',
-
-Goal:
-Make the schedule screenshot count configurable through `.env`, retaining five as the default and using the configured value in validation, its error message, and upload help text.
-
-Outcome (2026-12-14): `SCHEDULE_MAX_SCREENSHOT_UPLOADS` now configures the schedule screenshot limit through `config/schedule.php`, with five as the default. The Livewire validation rule, its error message, and both upload help-text states use that value; singular "image" is used when the limit is one. The focused schedule upload and validation tests passed (44 passed, 1 skipped; 436 assertions), including a configured limit of two accepting two images and rejecting three. Sail confirmed the effective default is five, and Pint passed. Larastan ran once and reported six existing errors in `app/Models/User.php` and `app/Services/CrewBids/PredictCrewBidLines.php`; it reported none in this task's changed files. Unrelated working-tree edits were preserved.
-
-Commit message: `feat: configure schedule screenshot upload limit`
-
-References:
-.env.example
-config/schedule.php
-app/Validation/ExtractValidationRules.php
-resources/views/components/extract/form.blade.php
 
 ## Plan: PEST architechure tests
 
@@ -112,50 +94,6 @@ Planning commit message: `docs: plan Pest architecture tests and adoption constr
 
 Implementation commit message: `test: enforce application naming and layer boundaries`
 
-## [x] Completed: Flight plan: Reserve fuel
-### Goal
-
-Show alternate-airport burn and calculated FMS reserve fuel as distinct values. For both 777 fleets, calculate FMS reserve as alternate burn plus 8,000 lb. Resolve the additive from the aircraft fleet record, including 747-400F once its value is approved. Keep source fuel quantities separate from the derived calculation and label every unit.
-
-### Before implementation
-
-- `FlightFuelExtractor` extracted `ALTN` into `alternate` and `RESERVE` into `final_reserve`. `FuelPlanData` preserved these as separate `FuelQuantity` values through serialization and saved-result loading.
-- `FuelPresenter::alternateReserve()` returned only `fuelPlan.alternate`. The FMS field labeled that value `Alternate Airport Reserves`, presenting alternate burn as reserve fuel without a calculation.
-- The `aircraft` table stored tail number, type, model, and weight limits, but had no reserve additive. `AircraftWeightLimitResolver` already normalized tail numbers during extraction.
-- `AircraftWeightSeeder` imports 74Y, 77V, and 77X aircraft as 747-400F, 777-300ERSF, and 777-F. The connected development database currently contains 22, 7, and 8 records respectively. The original task notes that the full fleet is implemented in production; production coverage was not independently verified. `AircraftSeeder` alone covers only the two 777 models.
-- `AircraftFactory` chose type and model independently and generated only 777 aircraft.
-
-### Problem addressed
-
-The FMS label conflated alternate burn with reserve fuel. The fleet additive was not stored, the 747-400F value was unknown, and fixtures could not reliably distinguish all three models. A guessed 747 value, missing additive treated as zero, or mixed pounds/kilograms could produce a misleading operational value.
-
-### Calculation contract and remaining input
-
-- For 777-F and 777-300ERSF, `FMS reserve (lb) = alternate burn (lb) + 8,000 lb`. The release's `RESERVE` value is a separate source quantity and is not added to this calculation.
-- Apply the same alternate-plus-additive pattern to 747-400F only after its approved additive in pounds is supplied. Until then, leave the 747 additive null and show FMS reserve as unavailable. A tail-specific value must take precedence over a fleet seed value.
-- If `ALTN` burn is missing or invalid, show FMS reserve as unavailable; do not treat it as zero. An explicit zero is valid and still receives the configured additive.
-- Store the additive in whole pounds and retain the unrounded calculation. Convert `ALTN` through `FuelQuantity` to pounds before addition, including for a kilogram release. Display the result in thousands of pounds (`k lbs`); use one decimal place, matching the existing fuel-summary convention, unless an approved precision is supplied.
-
-### Implementation
-
-1. Added a reversible, nullable `aircraft.reserve_fuel_additive_lb` column, model cast and fillable attribute, and an optional non-negative aircraft admin field and table column labeled in pounds.
-2. Added an idempotent seeder that fills unset additives with 8,000 lb for 777-F and 777-300ERSF. It preserves tail-specific values and leaves 747-400F and unsupported models unconfigured. `DatabaseSeeder` calls it after the existing aircraft seeder.
-3. Extended the normalized-tail aircraft lookup to retrieve weight limits and the additive in one query. The calculator converts release `ALTN` burn to pounds, adds the configured additive once, and excludes source `RESERVE`; missing inputs remain unavailable while explicit zero remains valid.
-4. Saved the additive used, unrounded calculated reserve, and unavailable reason in `FuelPlanData`. Saved briefs retain their original result after aircraft settings change. Older payloads load without deriving a new value.
-5. Replaced the ambiguous FMS label with `Alternate airport burn` and `FMS reserve fuel`; the latter displays one decimal in `k lbs`. Fuel Score labels source `RESERVE` as `Release reserve`. The FMS empty state distinguishes missing alternate burn from missing aircraft configuration.
-6. Added consistent factory states for all three models and focused calculation, resolver, seeder, admin, saved-result, and FMS tests.
-
-### Validation and rollout
-
-Sail ran 129 focused tests with 1,233 assertions, all passing. After the final resolver adjustment, its three focused tests passed with 18 assertions. Pint passed. One full Larastan run reported six existing errors in `User.php` and `PredictCrewBidLines.php` plus a redundant non-negative check in the new resolver; that check was removed, and Larastan was not rerun. `git diff HEAD --check` passed. The FMS display was exercised through Livewire rendering tests, not a manual light/dark browser review; no frontend assets changed.
-
-The local development database received this migration and the additive seeder. All 15 local 777 records have 8,000 lb; all 22 747 records remain null. The general `migrate` command also applied nine previously pending, unrelated migrations; those local schema changes were left in place to avoid dropping possible data. Production was not migrated or seeded. Apply the migration and run `AircraftReserveFuelSeeder` after confirming production fleet records, then verify 777 coverage. The 747 value remains pending approval and can be entered per aircraft when known.
-
-### Outcome
-
-Implemented on 2026-12-14. A 5,600 lb alternate burn now produces 13.6 k lbs FMS reserve for a configured 777, while the original alternate and release reserve remain separately visible. Unconfigured 747s show the alternate burn and an unavailable calculated reserve. The saved result retains the calculation or its unavailable reason without rereading current aircraft settings.
-
-Commit message: `feat: distinguish alternate burn from calculated FMS reserve fuel`
 
 -------------------------------------------------------
 
@@ -241,6 +179,70 @@ I'd make page segmentation mode configurable per extraction call.
 
 # Completed Tasks
 Usage: append most recent completed items to the top, just below this line.
+
+## [x] Completed: Flight plan: Reserve fuel
+### Goal
+
+Show alternate-airport burn and calculated FMS reserve fuel as distinct values. For both 777 fleets, calculate FMS reserve as alternate burn plus 8,000 lb. Resolve the additive from the aircraft fleet record, including 747-400F once its value is approved. Keep source fuel quantities separate from the derived calculation and label every unit.
+
+### Before implementation
+
+- `FlightFuelExtractor` extracted `ALTN` into `alternate` and `RESERVE` into `final_reserve`. `FuelPlanData` preserved these as separate `FuelQuantity` values through serialization and saved-result loading.
+- `FuelPresenter::alternateReserve()` returned only `fuelPlan.alternate`. The FMS field labeled that value `Alternate Airport Reserves`, presenting alternate burn as reserve fuel without a calculation.
+- The `aircraft` table stored tail number, type, model, and weight limits, but had no reserve additive. `AircraftWeightLimitResolver` already normalized tail numbers during extraction.
+- `AircraftWeightSeeder` imports 74Y, 77V, and 77X aircraft as 747-400F, 777-300ERSF, and 777-F. The connected development database currently contains 22, 7, and 8 records respectively. The original task notes that the full fleet is implemented in production; production coverage was not independently verified. `AircraftSeeder` alone covers only the two 777 models.
+- `AircraftFactory` chose type and model independently and generated only 777 aircraft.
+
+### Problem addressed
+
+The FMS label conflated alternate burn with reserve fuel. The fleet additive was not stored, the 747-400F value was unknown, and fixtures could not reliably distinguish all three models. A guessed 747 value, missing additive treated as zero, or mixed pounds/kilograms could produce a misleading operational value.
+
+### Calculation contract and remaining input
+
+- For 777-F and 777-300ERSF, `FMS reserve (lb) = alternate burn (lb) + 8,000 lb`. The release's `RESERVE` value is a separate source quantity and is not added to this calculation.
+- Apply the same alternate-plus-additive pattern to 747-400F only after its approved additive in pounds is supplied. Until then, leave the 747 additive null and show FMS reserve as unavailable. A tail-specific value must take precedence over a fleet seed value.
+- If `ALTN` burn is missing or invalid, show FMS reserve as unavailable; do not treat it as zero. An explicit zero is valid and still receives the configured additive.
+- Store the additive in whole pounds and retain the unrounded calculation. Convert `ALTN` through `FuelQuantity` to pounds before addition, including for a kilogram release. Display the result in thousands of pounds (`k lbs`); use one decimal place, matching the existing fuel-summary convention, unless an approved precision is supplied.
+
+### Implementation
+
+1. Added a reversible, nullable `aircraft.reserve_fuel_additive_lb` column, model cast and fillable attribute, and an optional non-negative aircraft admin field and table column labeled in pounds.
+2. Added an idempotent seeder that fills unset additives with 8,000 lb for 777-F and 777-300ERSF. It preserves tail-specific values and leaves 747-400F and unsupported models unconfigured. `DatabaseSeeder` calls it after the existing aircraft seeder.
+3. Extended the normalized-tail aircraft lookup to retrieve weight limits and the additive in one query. The calculator converts release `ALTN` burn to pounds, adds the configured additive once, and excludes source `RESERVE`; missing inputs remain unavailable while explicit zero remains valid.
+4. Saved the additive used, unrounded calculated reserve, and unavailable reason in `FuelPlanData`. Saved briefs retain their original result after aircraft settings change. Older payloads load without deriving a new value.
+5. Replaced the ambiguous FMS label with `Alternate airport burn` and `FMS reserve fuel`; the latter displays one decimal in `k lbs`. Fuel Score labels source `RESERVE` as `Release reserve`. The FMS empty state distinguishes missing alternate burn from missing aircraft configuration.
+6. Added consistent factory states for all three models and focused calculation, resolver, seeder, admin, saved-result, and FMS tests.
+
+### Validation and rollout
+
+Sail ran 129 focused tests with 1,233 assertions, all passing. After the final resolver adjustment, its three focused tests passed with 18 assertions. Pint passed. One full Larastan run reported six existing errors in `User.php` and `PredictCrewBidLines.php` plus a redundant non-negative check in the new resolver; that check was removed, and Larastan was not rerun. `git diff HEAD --check` passed. The FMS display was exercised through Livewire rendering tests, not a manual light/dark browser review; no frontend assets changed.
+
+The local development database received this migration and the additive seeder. All 15 local 777 records have 8,000 lb; all 22 747 records remain null. The general `migrate` command also applied nine previously pending, unrelated migrations; those local schema changes were left in place to avoid dropping possible data. Production was not migrated or seeded. Apply the migration and run `AircraftReserveFuelSeeder` after confirming production fleet records, then verify 777 coverage. The 747 value remains pending approval and can be entered per aircraft when known.
+
+### Outcome
+
+Implemented on 2026-12-14. A 5,600 lb alternate burn now produces 13.6 k lbs FMS reserve for a configured 777, while the original alternate and release reserve remain separately visible. Unconfigured 747s show the alternate burn and an unavailable calculated reserve. The saved result retains the calculation or its unavailable reason without rereading current aircraft settings.
+
+Commit message: `feat: distinguish alternate burn from calculated FMS reserve fuel`
+
+## [x] Completed: Schedule: Max file (screenshot) upload to config
+Have setting in .env file as opposed to hard coded.
+Previously:
+max:5 set in validation
+message validation: 'files.max' => 'You may upload up to five images.',
+
+Goal:
+Make the schedule screenshot count configurable through `.env`, retaining five as the default and using the configured value in validation, its error message, and upload help text.
+
+Outcome (2026-12-14): `SCHEDULE_MAX_SCREENSHOT_UPLOADS` now configures the schedule screenshot limit through `config/schedule.php`, with five as the default. The Livewire validation rule, its error message, and both upload help-text states use that value; singular "image" is used when the limit is one. The focused schedule upload and validation tests passed (44 passed, 1 skipped; 436 assertions), including a configured limit of two accepting two images and rejecting three. Sail confirmed the effective default is five, and Pint passed. Larastan ran once and reported six existing errors in `app/Models/User.php` and `app/Services/CrewBids/PredictCrewBidLines.php`; it reported none in this task's changed files. Unrelated working-tree edits were preserved.
+
+Commit message: `feat: configure schedule screenshot upload limit`
+
+References:
+.env.example
+config/schedule.php
+app/Validation/ExtractValidationRules.php
+resources/views/components/extract/form.blade.php
 
 ## Completed: Crew Bids prediction and detail rendering
 

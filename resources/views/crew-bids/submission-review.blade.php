@@ -20,6 +20,7 @@
         @elseif ($submission->status !== 'reviewed' || $submission->expires_at->isPast())
             <p role="status">This comparison expired. Return to your bid list and compare again.</p>
         @else
+            <h2 class="font-semibold">Step 2 of 2 · Confirm and submit</h2>
             <p class="text-sm">{{ count($review['added']) }} added · {{ count($review['removed']) }} removed · {{ $review['reordered'] ? 'Retained choices reordered' : 'Retained order unchanged' }}. The portal reports an open bid window; it does not provide a verified closing time here.</p>
             <div class="grid gap-5 sm:grid-cols-2">
                 <div><h2 class="font-semibold">Current portal report</h2><ol class="mt-2 list-inside list-decimal space-y-1 font-mono text-sm">@foreach ($review['before'] as $number)<li>{{ $number }}</li>@endforeach</ol></div>

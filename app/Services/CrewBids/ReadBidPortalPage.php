@@ -160,14 +160,6 @@ class ReadBidPortalPage
             || ($maximumLine !== null && (string) $maximumLine !== $cells[5])) {
             throw new BidPortalException('The portal bid context values are not supported.');
         }
-        $button = $this->element($form, 'ContentPlaceHolder1_btn_update');
-        $updatePostback = $button !== null
-            && $button->getAttribute('type') === 'button'
-            && $button->getAttribute('name') === self::PREFIX.'btn_update'
-            && ! $button->hasAttribute('disabled')
-            && ! $this->disabledByFieldset($button)
-            && trim($button->getAttribute('value')) === 'Update'
-            && preg_match('/\A(?:javascript:)?__doPostBack\([\'\"]ctl00\$ContentPlaceHolder1\$btn_update[\'\"],[\'\"][\'\"]\)\s*;?\z/', trim($button->getAttribute('onclick'))) === 1;
 
         return [
             'account_matches_input' => $this->text($account) === trim($employee),
@@ -176,8 +168,12 @@ class ReadBidPortalPage
             'period' => $month[2].'-'.str_pad($month[1], 2, '0', STR_PAD_LEFT),
             'package_id' => (int) $cells[0],
             'package_revision' => (int) $cells[4],
-            'window_status' => in_array($cells[6], ['Open', 'Closed'], true) ? $cells[6] : 'Unknown',
-            'update_postback' => $updatePostback,
+            'window_status' => match (strtolower($cells[6])) {
+                'open' => 'Open',
+                'closed' => 'Closed',
+                default => 'Unknown',
+            },
+            'update_postback' => $this->submissionTarget($form) !== null,
         ];
     }
 
@@ -265,10 +261,31 @@ class ReadBidPortalPage
         if (($fields['__VIEWSTATE'] ?? '') === '' || ($fields['__EVENTVALIDATION'] ?? '') === '') {
             throw new BidPortalException('The Bid Sheet is missing fresh Web Forms state.');
         }
-        $fields['__EVENTTARGET'] = self::PREFIX.'btn_update';
+        $fields['__EVENTTARGET'] = $this->submissionTarget($form) ?? throw new BidPortalException('The Kalitta submission button could not be verified.');
         $fields['__EVENTARGUMENT'] = '';
 
         return $fields;
+    }
+
+    private function submissionTarget(#[SensitiveParameter] DOMElement $form): ?string
+    {
+        $target = null;
+        foreach (['btn_update' => 'Update', 'btn_save' => 'Submit'] as $id => $label) {
+            $button = $this->element($form, 'ContentPlaceHolder1_'.$id);
+            if ($button === null || $button->hasAttribute('disabled') || $this->disabledByFieldset($button)) {
+                continue;
+            }
+            $name = self::PREFIX.$id;
+            $postback = '/\A(?:javascript:)?__doPostBack\(\s*([\'"])'.preg_quote($name, '/').'\1\s*,\s*([\'"])\2\s*\)\s*;?\z/';
+            if ($target !== null || $button->tagName !== 'input' || $button->getAttribute('type') !== 'button'
+                || $button->getAttribute('name') !== $name || trim($button->getAttribute('value')) !== $label
+                || preg_match($postback, trim($button->getAttribute('onclick'))) !== 1) {
+                return null;
+            }
+            $target = $name;
+        }
+
+        return $target;
     }
 
     private function form(#[SensitiveParameter] string $html): DOMElement

@@ -114,9 +114,21 @@ class SubmitPortalBid
         if (! $context['account_matches_input'] || ! $sheet['submitted_report']) {
             throw new BidPortalException('The portal account or submitted-report link could not be verified.');
         }
-        if ($writable && ($context['window_status'] !== 'Open' || ! $context['update_postback']
-            || count(array_filter($sheet['slots'], fn (array $slot): bool => $slot['editable'])) !== count($sheet['slots']))) {
-            throw new BidPortalException('The portal bid window is closed or the Update form is not supported.');
+        if ($writable) {
+            if ($context['window_status'] === 'Closed') {
+                throw new BidPortalException('Kalitta lists this bid window as closed. No bid was sent.');
+            }
+            if ($context['window_status'] !== 'Open') {
+                throw new BidPortalException('The app could not read the bid window status. Check the Bid Sheet in Kalitta. No bid was sent.');
+            }
+            if (! $context['update_postback']) {
+                throw new BidPortalException('Kalitta lists this window as open, but the app could not verify the Bid Sheet\'s Submit button. Use the Kalitta Bid Sheet to submit directly. No bid was sent.');
+            }
+            foreach ($sheet['slots'] as $slot) {
+                if (! $slot['editable']) {
+                    throw new BidPortalException('Kalitta lists this window as open, but choice '.$slot['rank'].' is read-only. Check your choices on the Kalitta Bid Sheet. No bid was sent.');
+                }
+            }
         }
         $current = $this->report($get);
         $afterHtml = $get('/Pages/BidSheet.aspx');

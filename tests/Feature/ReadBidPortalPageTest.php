@@ -13,8 +13,8 @@ class ReadBidPortalPageTest extends TestCase
 {
     public function test_reads_open_bid_context_and_update_postback_without_returning_account_identity(): void
     {
-        $html = str_replace('Closed', 'Open', $this->fixture('bid-sheet'));
-        $html = str_replace('</form>', '<input type="button" name="ctl00$ContentPlaceHolder1$btn_update" id="ContentPlaceHolder1_btn_update" value="Update" onclick="javascript:__doPostBack(&#39;ctl00$ContentPlaceHolder1$btn_update&#39;,&#39;&#39;)" /></form>', $html);
+        $html = str_replace('Closed', 'OPEN', $this->fixture('bid-sheet'));
+        $html = str_replace('</form>', '<input type="button" name="ctl00$ContentPlaceHolder1$btn_update" id="ContentPlaceHolder1_btn_update" value="Update" onclick="javascript:__doPostBack(&#39;ctl00$ContentPlaceHolder1$btn_update&#39;, &#39;&#39;)" /></form>', $html);
 
         $context = app(ReadBidPortalPage::class)->context($html, '900000', 104);
 

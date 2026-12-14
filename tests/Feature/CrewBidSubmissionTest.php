@@ -14,6 +14,7 @@ use App\Services\CrewBids\CrewBidSecretStore;
 use App\Services\CrewBids\CrewBidVaultService;
 use App\Services\CrewBids\ResolveSubmittedBidOrder;
 use DOMDocument;
+use DOMElement;
 use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
@@ -23,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Fixtures\InMemoryCrewBidSecretStore;
 use Tests\TestCase;
 
@@ -72,6 +74,7 @@ class CrewBidSubmissionTest extends TestCase
         $cancel = false;
         $reads = 0;
         $http = $this->portal(onRead: function () use (&$cancel, &$reads): void {
+            // @phpstan-ignore booleanAnd.leftAlwaysFalse ($cancel is set to true by reference before the final preflight)
             if ($cancel && ++$reads === 2) {
                 app(CrewBidVaultService::class)->lock(session()->driver());
                 session()->save();
@@ -86,6 +89,47 @@ class CrewBidSubmissionTest extends TestCase
         $this->assertSame(0, $this->writeAttempts);
         $this->assertCount(0, $this->writes($http));
         $this->assertNull($submission->fresh()->attempted_at);
+    }
+
+    #[DataProvider('blockedBidSheets')]
+    public function test_review_explains_the_block_before_sending_any_bid(string $search, string $replace, string $reason): void
+    {
+        [$user, $package] = $this->workspace();
+        $http = $this->portal(sheetChanges: [$search => $replace]);
+
+        $this->actingAs($user)->post($this->createUrl($package), $this->credentials() + ['revision' => 1])
+            ->assertSessionHas('bid_submission_error', fn (string $error): bool => str_contains($error, $reason) && str_contains($error, 'No bid was sent.'));
+        $this->assertDatabaseCount('bid_submissions', 0);
+        $this->assertCount(0, $this->writes($http));
+    }
+
+    /** @return array<string, array{string, string, string}> */
+    public static function blockedBidSheets(): array
+    {
+        return [
+            'closed' => ['>Open<', '>Closed<', 'window as closed'],
+            'unknown' => ['>Open<', '>Pending<', 'could not read the bid window status'],
+            'unsupported Update' => ['__doPostBack(', 'differentAction(', 'could not verify the Bid Sheet\'s Submit button'],
+            'locked rank' => ['name="ctl00$ContentPlaceHolder1$tb_l16"', 'readonly name="ctl00$ContentPlaceHolder1$tb_l16"', 'choice 2 is read-only'],
+        ];
+    }
+
+    public function test_submits_through_the_bid_sheet_submit_button_kalitta_currently_renders(): void
+    {
+        [$user, $package] = $this->workspace();
+        Mail::fake();
+        Notification::fake();
+        $http = $this->portal(sheetChanges: [
+            '<input type="button" id="ContentPlaceHolder1_btn_update" name="ctl00$ContentPlaceHolder1$btn_update" value="Update" onclick="javascript:__doPostBack(&#39;ctl00$ContentPlaceHolder1$btn_update&#39;,&#39;&#39;)">' => '<input type="button" name="ctl00$ContentPlaceHolder1$btn_save" value="Submit" onclick="javascript:__doPostBack(&#39;ctl00$ContentPlaceHolder1$btn_save&#39;,&#39;&#39;)" id="ContentPlaceHolder1_btn_save" tabindex="999" style="background-color:#FF5050;font-weight:bold;height:34px;width:100px;">',
+        ]);
+        $this->actingAs($user)->post($this->createUrl($package), $this->credentials() + ['revision' => 1]);
+        $submission = BidSubmission::query()->sole();
+
+        $this->post(route('crew-bids.submissions.submit', $submission), $this->credentials() + ['confirmed' => 1])->assertRedirect();
+
+        $this->assertSame('matched', $submission->fresh()->status);
+        $this->assertCount(1, $this->writes($http));
+        $this->assertSame('ctl00$ContentPlaceHolder1$btn_save', $this->writes($http)->values()[0][0]->data()['__EVENTTARGET']);
     }
 
     public function test_guest_requests_cannot_start_the_portal_flow(): void
@@ -106,7 +150,7 @@ class CrewBidSubmissionTest extends TestCase
         Mail::fake();
         Notification::fake();
         $http = $this->portal();
-        $this->actingAs($user)->get($this->createUrl($package))->assertOk()->assertSee(['Submit to Kalitta', 'F1', 'R2']);
+        $this->actingAs($user)->get($this->createUrl($package))->assertOk()->assertSee(['Step 1 of 2', 'Preview bid changes', 'F1', 'R2']);
 
         $response = $this->post($this->createUrl($package), $this->credentials() + ['revision' => 1]);
 
@@ -116,7 +160,7 @@ class CrewBidSubmissionTest extends TestCase
         $this->assertSame(['F1', 'R2'], $submission->review['selections']);
         $this->assertNull($submission->attempted_at);
         $http->assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && str_contains($request->url(), 'BidSheet.aspx'));
-        $this->get(route('crew-bids.submissions.show', $submission))->assertOk()->assertSee(['Current portal report', 'Replace with this exact order', 'Submit this bid to Kalitta'])
+        $this->get(route('crew-bids.submissions.show', $submission))->assertOk()->assertSee(['Step 2 of 2', 'Current portal report', 'Replace with this exact order', 'Submit this bid to Kalitta'])
             ->assertDontSee('900000')->assertDontSee('synthetic-password');
 
         $this->post(route('crew-bids.submissions.submit', $submission), $this->credentials() + ['confirmed' => 1])->assertRedirect();
@@ -291,7 +335,7 @@ class CrewBidSubmissionTest extends TestCase
 
         foreach (['employee' => 'off', 'portal_password' => 'new-password'] as $name => $autocomplete) {
             $input = $xpath->query('//input[@name="'.$name.'"]')->item(0);
-            $this->assertNotNull($input);
+            $this->assertInstanceOf(DOMElement::class, $input);
             $this->assertSame('', $input->getAttribute('value'));
             $this->assertTrue($input->hasAttribute('readonly'));
             $this->assertSame($autocomplete, $input->getAttribute('autocomplete'));
@@ -327,13 +371,15 @@ class CrewBidSubmissionTest extends TestCase
         return $http->recorded(fn (Request $request): bool => $request->method() === 'POST' && str_contains($request->url(), 'BidSheet.aspx'));
     }
 
-    private function portal(bool $timeout = false, ?\Closure $onRead = null): BidPortalHttpClient
+    /** @param array<string, string> $sheetChanges */
+    private function portal(bool $timeout = false, ?\Closure $onRead = null, array $sheetChanges = []): BidPortalHttpClient
     {
         $http = new BidPortalHttpClient;
         $http->preventStrayRequests();
         $this->app->instance(BidPortalHttpClient::class, $http);
         $written = false;
         $sheet = file_get_contents(base_path('tests/Fixtures/crew-bids/portal-open-bid-sheet.html'));
+        $sheet = strtr($sheet, $sheetChanges);
         $http->fake([
             self::ORIGIN.'/' => fn (Request $request) => $request->method() === 'GET'
                 ? $http->response(file_get_contents(base_path('tests/Fixtures/crew-bids/portal-login.html')))
