@@ -22,12 +22,13 @@ use App\DTOs\WaypointData;
 use App\Enums\EtopsApplicability;
 use App\Enums\MaintenanceItemType;
 use App\Enums\OperationsSpecification;
+use App\Enums\ReleaseStatus;
 use App\Enums\WaypointKind;
 use App\Services\FlightPlan\FlightPlanResultSerializer;
 use App\ValueObjects\AirportCode;
 use App\ValueObjects\FuelQuantity;
 use App\ValueObjects\WeightQuantity;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 class FlightPlanResultSerializerTest extends TestCase
 {
@@ -82,9 +83,10 @@ class FlightPlanResultSerializerTest extends TestCase
             dispatcherNotes: [new DispatcherNoteData('Review the dispatch note.')],
         );
 
-        $result = (new FlightPlanResultSerializer)->serialize($flightPlan);
+        $result = app(FlightPlanResultSerializer::class)->serialize($flightPlan);
 
-        $this->assertSame(['flight_plan_data'], array_keys($result));
+        $this->assertSame(1, $result['schema_version']);
+        $this->assertSame(['schema_version', 'flight_plan_data'], array_keys($result));
         $this->assertSame('CKS256', $result['flight_plan_data']['identity']['flightNumber']);
         $this->assertSame('Los Angeles International', $result['flight_plan_data']['route']['departureAirport']['name']);
         $this->assertSame('12h10m', $result['flight_plan_data']['schedule']['blockDuration']);
@@ -108,5 +110,47 @@ class FlightPlanResultSerializerTest extends TestCase
         $this->assertSame('b44', $result['flight_plan_data']['releaseAuthorization']['operationsSpecification']);
         $this->assertSame('Review the dispatch note.', $result['flight_plan_data']['dispatcherNotes'][0]['text']);
         $this->assertArrayNotHasKey('crewMembers', $result['flight_plan_data']['maintenanceLog']);
+    }
+
+    public function test_legacy_briefs_keep_valid_evidence_and_quantities_when_optional_fields_are_malformed(): void
+    {
+        $serializer = app(FlightPlanResultSerializer::class);
+        $payload = ['flight_plan_data' => [
+            'identity' => [],
+            'schedule' => [],
+            'route' => ['departure' => 'PANC', 'destination' => 'KLAX', 'alternate' => '??'],
+            'releaseStatus' => ['status' => 'preliminary', 'sourceWarning' => []],
+            'flightInit' => 'invalid',
+            'fuelPlan' => [
+                'ramp' => ['amount' => 0, 'unit' => 'kg'],
+                'taxi' => ['amount' => '10', 'unit' => 'lb'],
+            ],
+            'envelope' => ['sectionPresent' => true, 'sourceType' => 'takeoff_landing_report'],
+        ]];
+
+        $plan = $serializer->deserialize($payload);
+
+        $this->assertNotNull($plan);
+        $this->assertNull($plan->route->alternate);
+        $this->assertNull($plan->flightInit);
+        $this->assertSame(ReleaseStatus::Unknown, $plan->releaseStatus->status);
+        $this->assertSame(['amount' => 0.0, 'unit' => 'kg'], $plan->fuelPlan?->ramp?->toArray());
+        $this->assertNull($plan->fuelPlan->taxi);
+        $this->assertTrue($plan->takeoffLandingReport?->sectionPresent);
+    }
+
+    public function test_only_supported_schema_versions_are_read(): void
+    {
+        $serializer = app(FlightPlanResultSerializer::class);
+        $payload = ['flight_plan_data' => [
+            'identity' => [],
+            'schedule' => [],
+            'route' => ['departure' => 'PANC', 'destination' => 'KLAX'],
+        ]];
+
+        $this->assertNotNull($serializer->deserialize(['schema_version' => 1] + $payload));
+        foreach ([null, '1', 2] as $version) {
+            $this->assertNull($serializer->deserialize(['schema_version' => $version] + $payload));
+        }
     }
 }

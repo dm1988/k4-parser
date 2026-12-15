@@ -138,7 +138,7 @@ class ExtractionTest extends FlightPlanBriefTestCase
         $storedFlightPlan = app(FlightPlanResultStore::class)->get($user, $flightPlanKey);
 
         $this->assertIsArray($storedFlightPlan);
-        $this->assertSame(['flight_plan_data'], array_keys($storedFlightPlan));
+        $this->assertSame(['schema_version', 'flight_plan_data'], array_keys($storedFlightPlan));
         $this->assertArrayNotHasKey('sensitive_internal_marker', $storedFlightPlan);
         $this->assertSame('PANC', $storedFlightPlan['flight_plan_data']['route']['departure']);
         $this->assertArrayNotHasKey('sourceFragments', $storedFlightPlan['flight_plan_data']);

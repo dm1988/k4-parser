@@ -3,6 +3,7 @@
 namespace App\DTOs;
 
 use Carbon\CarbonImmutable;
+use Carbon\Exceptions\InvalidFormatException;
 use JsonSerializable;
 
 final readonly class FlightIdentityData implements JsonSerializable
@@ -16,6 +17,21 @@ final readonly class FlightIdentityData implements JsonSerializable
         public ?CarbonImmutable $flightDate = null,
         public ?string $releaseRevision = null,
     ) {}
+
+    public static function parseFlightDate(mixed $value): ?CarbonImmutable
+    {
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        try {
+            $date = CarbonImmutable::createFromFormat('!Y-m-d', $value, 'UTC');
+        } catch (InvalidFormatException) {
+            return null;
+        }
+
+        return $date !== null && $date->toDateString() === $value ? $date : null;
+    }
 
     /**
      * @return array{flightNumber: string|null, tripNumber: string|null, recallNumber: string|null, aircraftType: string|null, tailNumber: string|null, flightDate: string|null, releaseRevision: string|null}
