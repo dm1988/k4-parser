@@ -203,6 +203,41 @@ class CrewBidPredictionTest extends TestCase
         $this->assertSame($snapshot->id, CrewBidSnapshot::query()->sole()->id);
     }
 
+    public function test_bid_list_labels_hold_projections_without_changing_the_chosen_order(): void
+    {
+        $user = User::factory()->crewBidsAccess()->create([
+            'crew_bid_employee_number' => '910003',
+            'crew_bid_employee_verified_at' => now(),
+        ]);
+        PilotSeniorityList::factory()->create();
+        $package = $this->package();
+        $workspace = BidWorkspace::factory()->create(['user_id' => $user->id, 'bid_package_id' => $package->id, 'selections' => ['F1', 'R2', 'F3']]);
+        CrewBidSnapshot::factory()->create();
+
+        $component = Livewire::actingAs($user)->test(CrewBids::class);
+
+        $this->assertSame(['F1' => 'unavailable', 'R2' => 'likely', 'F3' => 'available'], $this->bidListProjections($component->html()));
+
+        $component->call('move', 'F3', 0);
+
+        $this->assertSame(['F3' => 'likely', 'F1' => 'unavailable', 'R2' => 'available'], $this->bidListProjections($component->html()));
+        $this->assertSame(['F3', 'F1', 'R2'], $workspace->fresh()->selections);
+    }
+
+    public function test_bid_list_has_no_hold_projection_when_predictions_are_unavailable(): void
+    {
+        $user = User::factory()->crewBidsAccess()->create();
+        $package = $this->package();
+        BidWorkspace::factory()->create(['user_id' => $user->id, 'bid_package_id' => $package->id, 'selections' => ['F1', 'R2']]);
+
+        $component = Livewire::actingAs($user)->test(CrewBids::class);
+
+        $projections = $this->bidListProjections($component->html());
+        $this->assertSame(['F1', 'R2'], array_keys($projections));
+        $this->assertNotContains('likely', $projections);
+        $this->assertNotContains('unavailable', $projections);
+    }
+
     public function test_predictions_refresh_uses_the_latest_snapshot_and_returns_only_prediction_content(): void
     {
         $this->freezeTime();
@@ -321,6 +356,20 @@ class CrewBidPredictionTest extends TestCase
         $this->assertSame('F1', $result['likely']);
         $this->assertSame(['910002'], array_column($result['lines']['F1']['occupants'], 'id'));
         $this->assertStringContainsString('1 shared bidder is not on the seniority list and treated as junior', $result['reason']);
+    }
+
+    /** @return array<string, string> */
+    private function bidListProjections(string $html): array
+    {
+        $document = new DOMDocument;
+        @$document->loadHTML('<?xml encoding="UTF-8">'.$html);
+        $projections = [];
+        foreach ((new DOMXPath($document))->query('//ol[@id="bid-list-items"]/li') as $choice) {
+            $this->assertInstanceOf(DOMElement::class, $choice);
+            $projections[$choice->getAttribute('wire:sort:item')] = $choice->getAttribute('data-prediction-state');
+        }
+
+        return $projections;
     }
 
     private function package(): BidPackage

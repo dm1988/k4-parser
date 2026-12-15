@@ -2,11 +2,11 @@
 <article x-data="bidLineCard" @click="toggleFromCard($event)"
     data-prediction-state="{{ $prediction['state'] ?? 'none' }}"
     :data-prediction-state="lineProjection(@js($line->id), @js($prediction)).state" {{ $attributes->class([
-    'cc-bid-line group/bid-line cursor-pointer rounded-xl border border-l-4 border-slate-200 bg-white p-3 shadow-[0_1px_3px_0_rgb(15_23_42/0.08),0_1px_2px_-1px_rgb(15_23_42/0.06)] transition-[border-color,box-shadow,translate,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:shadow-[0_8px_20px_-6px_rgb(15_23_42/0.18),0_2px_6px_-2px_rgb(15_23_42/0.10)] motion-safe:hover:-translate-y-0.5 motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-900 dark:shadow-[0_1px_3px_rgb(0_0_0/0.24),0_1px_2px_rgb(0_0_0/0.16)] dark:hover:shadow-[0_8px_20px_-6px_rgb(0_0_0/0.5),0_2px_6px_-2px_rgb(0_0_0/0.3)]',
+    'cc-bid-line group/bid-line cursor-pointer rounded-xl border border-l-4 border-slate-200 bg-white p-3 shadow-[0_1px_3px_0_rgb(15_23_42/0.08),0_1px_2px_-1px_rgb(15_23_42/0.06)] transition-[border-color,box-shadow,translate] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:shadow-[0_8px_20px_-6px_rgb(15_23_42/0.18),0_2px_6px_-2px_rgb(15_23_42/0.10)] motion-safe:hover:-translate-y-0.5 motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-900 dark:shadow-[0_1px_3px_rgb(0_0_0/0.24),0_1px_2px_rgb(0_0_0/0.16)] dark:hover:shadow-[0_8px_20px_-6px_rgb(0_0_0/0.5),0_2px_6px_-2px_rgb(0_0_0/0.3)]',
     'data-[prediction-state=none]:has-[[data-bid-expandable][open]]:border-l-[#1B365D] dark:data-[prediction-state=none]:has-[[data-bid-expandable][open]]:border-l-blue-300 data-[prediction-state=unknown]:has-[[data-bid-expandable][open]]:border-l-[#1B365D] dark:data-[prediction-state=unknown]:has-[[data-bid-expandable][open]]:border-l-blue-300',
     'data-[prediction-state=available]:border-l-emerald-500 dark:data-[prediction-state=available]:border-l-emerald-500',
     'data-[prediction-state=likely]:border-l-amber-500 dark:data-[prediction-state=likely]:border-l-amber-500 data-[prediction-state=limited]:border-l-amber-500 dark:data-[prediction-state=limited]:border-l-amber-500',
-    'data-[prediction-state=unavailable]:border-l-slate-600 data-[prediction-state=unavailable]:opacity-60 data-[prediction-state=unavailable]:hover:opacity-100 data-[prediction-state=unavailable]:focus-within:opacity-100 dark:data-[prediction-state=unavailable]:border-l-slate-600',
+    'data-[prediction-state=unavailable]:border-l-slate-600 dark:data-[prediction-state=unavailable]:border-l-slate-600',
 ]) }}>
     <div class="relative -mx-3 -mt-3 grid min-h-11 grid-cols-[minmax(80px,auto)_minmax(0,1fr)_auto] items-center gap-2 rounded-t-xl border-b border-slate-200 bg-inherit p-3 dark:border-slate-700 sm:gap-3 group-has-[[data-bid-expandable][open]]/bid-line:sticky group-has-[[data-bid-expandable][open]]/bid-line:top-[var(--crew-bids-header-height,0px)] group-has-[[data-bid-expandable][open]]/bid-line:z-20 group-has-[[data-bid-expandable][open]]/bid-line:shadow-sm">
         <div>
@@ -48,6 +48,7 @@
             @if ($line->submittedRank !== null)<span class="whitespace-nowrap px-2 text-[10px] font-semibold leading-4 text-[#1B365D] dark:text-amber-200">Submitted #{{ $line->submittedRank }}</span>@endif
         </div>
     </div>
+    <p aria-hidden="true" class="mt-3 hidden text-xs leading-4 font-semibold text-slate-700 group-data-[prediction-state=unavailable]/bid-line:block dark:text-slate-200">Projected unavailable</p>
     @if ($line->warnings !== [])<p class="mt-3 truncate text-xs leading-4 font-medium text-amber-800 dark:text-amber-300">{{ $line->warningSummary }}</p>@endif
     <div x-id="['date-help']" class="space-y-1.5 py-3">
     <div class="flex items-stretch gap-1">
