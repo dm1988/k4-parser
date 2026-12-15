@@ -5,9 +5,11 @@ namespace App\Livewire;
 use App\Actions\CrewBids\ImportBidPackage;
 use App\Actions\CrewBids\ImportPilotSeniority;
 use App\Actions\CrewBids\PublishBidPackage;
+use App\Actions\CrewBids\RecordCrewBidUsage;
 use App\Actions\CrewBids\SaveBidWorkspace;
 use App\Actions\CrewBids\SaveCrewBidPayProfile;
 use App\DTOs\CrewBidBrowseCriteria;
+use App\Enums\CrewBidActivity;
 use App\Enums\CrewBidSort;
 use App\Livewire\Forms\BidAwardsForm;
 use App\Models\BidAwardReport;
@@ -162,8 +164,9 @@ class CrewBids extends Component
         Gate::authorize('use-crew-bids');
     }
 
-    public function mount(): void
+    public function mount(RecordCrewBidUsage $recordUsage): void
     {
+        $recordUsage->handle($this->user(), CrewBidActivity::Opened);
         $imported = session()->pull('crew_bid_import_context');
         if (is_array($imported) && in_array($imported['seat'] ?? null, ['CA', 'FO'], true)) {
             $package = BidPackage::query()->whereNotNull('published_at')->whereNull('archived_at')->find($imported['package_id'] ?? null);

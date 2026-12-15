@@ -2,6 +2,7 @@
 
 namespace App\Actions\CrewBids;
 
+use App\Enums\CrewBidActivity;
 use App\Enums\CrewBidGoal;
 use App\Models\BidPackage;
 use App\Models\BidWorkspace;
@@ -15,6 +16,8 @@ use Illuminate\Validation\ValidationException;
 
 class SaveBidWorkspace
 {
+    public function __construct(private RecordCrewBidUsage $recordUsage) {}
+
     /** @param array<string, mixed> $preferences
      * @param  list<string>  $selections
      */
@@ -52,6 +55,7 @@ class SaveBidWorkspace
                 throw ValidationException::withMessages(['workspace' => 'This list changed in another tab. Your edits are retained. Reload saved choices before retrying.']);
             }
             $workspace->update(['preferences' => $preferences, 'selections' => $selections, 'revision' => $revision + 1]);
+            $this->recordUsage->handle($user, CrewBidActivity::Saved);
 
             return $workspace;
         });

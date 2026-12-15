@@ -131,7 +131,20 @@ Confirm the production fleet records, apply the reserve fuel migration, run `Air
 - In a fresh browser session, verify valid uploads, invalid-file feedback, retry, and repeated uploads. Empty requests should return 422 and completion errors should clear the loading state.
 
 # Completed Tasks
+
+## Completed: General subscription model
+
+- [x] Documented the proposed paid service and interactive free preview in [Subscription model](docs/SUBSCRIPTION_MODEL.md).
+- Commit message: `docs: outline the K4 Parser subscription and free preview`
 Usage: append most recent completed items to the top, just below this line. Retain up to 5 completed H2 tasks.
+
+## Completed: Record K4 Bids usage
+
+(2026-12-15) The app counts K4 Bids page loads and workspace saves per user and UTC day. The admin dashboard shows active users, opens, saves and K4 submissions for the last 30 days. Line choices and preferences are not recorded, and a failed count never blocks a save. Counting starts at deployment, while K4 submissions come from existing records.
+
+Run the `create_crew_bid_usages_table` migration when deploying. Sail passed seven new tests and the related bid tests that can run locally. Three award PDF tests need `pdftotext`, which the container lacks. The count was checked on MySQL. Pint passed, and Larastan reported only the existing `User.php` finding.
+
+Commit message: `feat: record K4 Bids usage for admins`
 
 ## Completed: Stop iPhone swipes from reordering My bid list
 
@@ -154,9 +167,3 @@ Commit message: `feat: show unselected match counts on bulk add`
 (2026-12-15) My bid list labels the Likely hold and Projected unavailable choices. Browser cards show a visible Projected unavailable label instead of dimming. Bid order and prediction logic are unchanged. The layout has not been checked in a browser.
 
 Commit message: `feat: label hold projections in the bid list and line browser`
-
-## Completed: Share crew-bid line ID parsing
-
-The bid importer, page-data factory, snapshot mapper, and submitted-order resolver now use CrewBidLineId to extract the portal line number.
-
-Commit message: `refactor: centralize crew-bid line ID parsing`
