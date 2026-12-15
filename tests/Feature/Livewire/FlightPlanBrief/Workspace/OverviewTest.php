@@ -87,7 +87,7 @@ class OverviewTest extends FlightPlanBriefTestCase
             ->assertSeeText('Fuel summary');
         $component->call('selectTask', FlightPlanTask::Fms->value)
             ->assertSeeText('Preliminary planning data')
-            ->assertSeeText('Source release values')
+            ->assertSeeText('Release values and calculated reserve')
             ->assertSeeText('Planned runways and procedures')
             ->assertSeeText('DCT');
         $component->call('selectTask', FlightPlanTask::Etops->value)
