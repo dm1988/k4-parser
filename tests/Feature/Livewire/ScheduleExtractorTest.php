@@ -3,6 +3,7 @@
 namespace Tests\Feature\Livewire;
 
 use App\Actions\ShouldPromptForCoffee;
+use App\DTOs\AirportResolution;
 use App\DTOs\ExtractedResultData;
 use App\Exceptions\ExtractSourceResolutionException;
 use App\Livewire\ScheduleExtractor;
@@ -340,8 +341,10 @@ class ScheduleExtractorTest extends TestCase
 
         $this->travelTo('2026-11-19 12:00:00');
         $this->mock(AirportLookupClient::class, function (MockInterface $mock): void {
-            $mock->shouldReceive('lookupByIataOrFail')->with('NGO')->once()->andReturnNull();
-            $mock->shouldReceive('lookupByIataOrFail')->with('CVG')->once()->andReturnNull();
+            $mock->shouldReceive('resolveByCodes')->with(['NGO', 'CVG'])->once()->andReturn([
+                'NGO' => AirportResolution::missing('NGO'),
+                'CVG' => AirportResolution::missing('CVG'),
+            ]);
         });
         $file = UploadedFile::fake()->createWithContent('deadhead.jpeg', file_get_contents($path));
 
@@ -524,7 +527,11 @@ class ScheduleExtractorTest extends TestCase
     private function mockImageResults(array $results, bool $reverse): array
     {
         $this->mock(AirportLookupClient::class, function (MockInterface $mock): void {
-            $mock->shouldReceive('lookupByIataOrFail')->andReturnNull();
+            $mock->shouldReceive('resolveByCodes')
+                ->andReturnUsing(static fn (array $codes): array => array_combine(
+                    $codes,
+                    array_map(AirportResolution::missing(...), $codes),
+                ));
         });
         $this->mock(ScheduleInputResolver::class, function (MockInterface $mock) use ($results): void {
             $mock->shouldReceive('resolve')->times(count($results))

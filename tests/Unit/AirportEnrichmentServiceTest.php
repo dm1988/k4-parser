@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\DTOs\AirportData;
+use App\DTOs\AirportResolution;
 use App\DTOs\Flight;
 use App\Services\Clients\AirportLookupClient;
 use App\Services\Schedule\AirportEnrichmentService;
@@ -13,12 +14,16 @@ class AirportEnrichmentServiceTest extends TestCase
     public function test_it_resolves_each_unique_code_once_and_attaches_serializable_metadata(): void
     {
         $client = $this->createMock(AirportLookupClient::class);
-        $client->expects($this->exactly(2))
-            ->method('lookupByIataOrFail')
-            ->willReturnCallback(static fn (string $code): ?AirportData => match ($code) {
-                'AUS' => new AirportData('KAUS', 'AUS', 'Austin Airport', 'Austin', 'Texas', 'United States'),
-                'HKG' => null,
-            });
+        $client->expects($this->once())
+            ->method('resolveByCodes')
+            ->with(['AUS', 'HKG'])
+            ->willReturn([
+                'AUS' => AirportResolution::found(
+                    'AUS',
+                    new AirportData('KAUS', 'AUS', 'Austin Airport', 'Austin', 'Texas', 'United States'),
+                ),
+                'HKG' => AirportResolution::missing('HKG'),
+            ]);
         $this->app->instance(AirportLookupClient::class, $client);
 
         $flight = Flight::fromArray([

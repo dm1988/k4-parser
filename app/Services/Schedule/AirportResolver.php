@@ -33,36 +33,35 @@ final class AirportResolver
             ->filter()
             ->unique(static fn (AirportCode $code): string => $code->value);
 
-        $resolved = [];
+        $cached = [];
+        $uncached = [];
 
         foreach ($validCodes as $airportCode) {
-            $codeString = $airportCode->value;
-            $cached = $this->cache->get($codeString);
+            $code = $airportCode->value;
+            $cached[$code] = $this->cache->get($code);
 
-            if ($cached !== null) {
-                $resolved[$codeString] = $cached;
-
-                continue;
+            if ($cached[$code] === null) {
+                $uncached[] = $code;
             }
+        }
 
+        $lookups = [];
+        if ($uncached !== []) {
             try {
-                $airport = $airportCode->isIata()
-                    ? $this->client->lookupByIataOrFail($codeString)
-                    : $this->client->lookupByIcaoOrFail($codeString);
-
-                $resolution = $airport
-                    ? AirportResolution::found($codeString, $airport)
-                    : AirportResolution::missing($codeString);
-
-                $this->cache->put($resolution);
-                $resolved[$codeString] = $resolution;
+                $lookups = $this->client->resolveByCodes($uncached);
             } catch (Throwable $exception) {
                 report($exception);
-
-                $resolution = AirportResolution::unavailable($codeString);
-                $this->cache->put($resolution);
-                $resolved[$codeString] = $resolution;
             }
+        }
+
+        $resolved = [];
+        foreach ($cached as $code => $resolution) {
+            if ($resolution === null) {
+                $resolution = $lookups[$code] ?? AirportResolution::unavailable($code);
+                $this->cache->put($resolution);
+            }
+
+            $resolved[$code] = $resolution;
         }
 
         return $resolved;

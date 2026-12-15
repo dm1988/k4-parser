@@ -3,65 +3,84 @@
 namespace Tests\Unit;
 
 use App\DTOs\AirportData;
-use App\Services\Clients\AirportLookupClient;
+use App\DTOs\AirportResolution;
+use App\Services\Infrastructure\AirportCodeCache;
 use App\Services\Schedule\AirportResolver;
-use RuntimeException;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class AirportResolverTest extends TestCase
 {
     public function test_it_resolves_four_letter_icao_codes(): void
     {
-        $airport = new AirportData(
-            'PANC',
-            'ANC',
-            'Ted Stevens Anchorage International Airport',
-            'Anchorage',
-            'Alaska',
-            'United States',
-        );
-        $client = $this->createMock(AirportLookupClient::class);
-        $client->expects($this->never())->method('lookupByIataOrFail');
-        $client->expects($this->once())
-            ->method('lookupByIcaoOrFail')
-            ->with('PANC')
-            ->willReturn($airport);
+        Config::set('services.airport_provider.url', 'https://airports.example.test');
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://airports.example.test/airports/lookup?icao=PANC' => Http::response([
+                'data' => ['icao' => 'PANC', 'iata' => 'ANC'],
+            ]),
+        ]);
 
-        $resolved = app(AirportResolver::class, ['client' => $client])
-            ->resolveMany([' panc ', 'PANC']);
+        $resolved = app(AirportResolver::class)->resolveMany([' panc ', 'PANC']);
 
         $this->assertSame(['PANC'], array_keys($resolved));
         $this->assertTrue($resolved['PANC']->wasFound());
-        $this->assertSame($airport, $resolved['PANC']->airport);
+        $this->assertSame('ANC', $resolved['PANC']->airport?->iata);
+        Http::assertSentCount(1);
     }
 
-    public function test_it_normalizes_deduplicates_caches_and_isolates_failures(): void
+    public function test_it_resolves_mixed_cache_hits_and_misses_and_caches_each_outcome(): void
     {
-        $client = $this->createMock(AirportLookupClient::class);
-        $client->expects($this->exactly(3))
-            ->method('lookupByIataOrFail')
-            ->willReturnCallback(static fn (string $code): ?AirportData => match ($code) {
-                'AUS' => new AirportData('KAUS', 'AUS', 'Austin Airport', 'Austin', 'Texas', 'United States'),
-                'HKG' => null,
-                'YYZ' => throw new RuntimeException('Provider unavailable'),
-                default => throw new RuntimeException("Unexpected airport code: {$code}"),
-            });
+        $startedAt = now()->startOfSecond()->toImmutable();
+        $this->travelTo($startedAt);
+        $cache = app(AirportCodeCache::class);
+        $cache->put(AirportResolution::found(
+            'AUS',
+            new AirportData('KAUS', 'AUS', 'Austin Airport', 'Austin', 'Texas', 'United States'),
+        ));
+        Config::set('services.airport_provider.url', 'https://airports.example.test');
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://airports.example.test/airports/lookup?icao=KSEA' => Http::response([
+                'data' => ['icao' => 'KSEA', 'iata' => 'SEA'],
+            ]),
+            'https://airports.example.test/airports/lookup?iata=HKG' => Http::response(status: 404),
+            'https://airports.example.test/airports/lookup?iata=YYZ' => Http::response(status: 503),
+        ]);
 
-        $resolved = app(AirportResolver::class, ['client' => $client])
-            ->resolveMany([' aus ', 'AUS', 'bad-code', '', 'HKG', 'YYZ']);
+        $resolver = app(AirportResolver::class);
+        $resolved = $resolver->resolveMany([' ksea ', ' aus ', 'KSEA', 'bad-code', '', 'HKG', 'YYZ']);
 
-        $this->assertSame(['AUS', 'HKG', 'YYZ'], array_keys($resolved));
-        $this->assertTrue($resolved['AUS']->wasFound());
+        $this->assertSame(['KSEA', 'AUS', 'HKG', 'YYZ'], array_keys($resolved));
+        $this->assertTrue($resolved['KSEA']->wasFound());
+        $this->assertSame('KAUS', $resolved['AUS']->airport?->icao);
         $this->assertTrue($resolved['HKG']->isMissing());
         $this->assertTrue($resolved['YYZ']->isUnavailable());
+        Http::assertSentCount(5);
 
-        $cachedClient = $this->createMock(AirportLookupClient::class);
-        $cachedClient->expects($this->never())->method('lookupByIataOrFail');
-        $cached = app(AirportResolver::class, ['client' => $cachedClient])
-            ->resolveMany(['AUS', 'HKG', 'YYZ']);
+        $cached = $resolver->resolveMany(['KSEA', 'AUS', 'HKG', 'YYZ']);
 
-        $this->assertTrue($cached['AUS']->wasFound());
+        $this->assertTrue($cached['KSEA']->wasFound());
+        $this->assertSame('KAUS', $cached['AUS']->airport?->icao);
         $this->assertTrue($cached['HKG']->isMissing());
         $this->assertTrue($cached['YYZ']->isUnavailable());
+        Http::assertSentCount(5);
+
+        $this->travelTo($startedAt->addMinutes(5)->subSecond());
+        $this->assertTrue($cache->get('YYZ')?->isUnavailable());
+        $this->travelTo($startedAt->addMinutes(5));
+        $this->assertNull($cache->get('YYZ'));
+
+        $this->travelTo($startedAt->addHours(12)->subSecond());
+        $this->assertTrue($cache->get('HKG')?->isMissing());
+        $this->travelTo($startedAt->addHours(12));
+        $this->assertNull($cache->get('HKG'));
+
+        $this->travelTo($startedAt->addDays(30)->subSecond());
+        $this->assertTrue($cache->get('KSEA')?->wasFound());
+        $this->travelTo($startedAt->addDays(30));
+        $this->assertNull($cache->get('KSEA'));
+        $this->travelBack();
     }
 }

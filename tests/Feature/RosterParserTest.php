@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\DTOs\AirportData;
+use App\DTOs\AirportResolution;
 use App\DTOs\Flight;
 use App\Models\Airline;
 use App\Models\User;
@@ -13,7 +14,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
-use UnexpectedValueException;
 
 class RosterParserTest extends TestCase
 {
@@ -475,12 +475,17 @@ TEXT;
     {
         Http::preventStrayRequests();
         $airportLookup = $this->createMock(AirportLookupClient::class);
-        $airportLookup->method('lookupByIataOrFail')
-            ->willReturnCallback(static fn (string $code): AirportData => match ($code) {
-                'AUS' => new AirportData('KAUS', 'AUS', 'Austin-Bergstrom International Airport', 'Austin', 'Texas', 'United States'),
-                'CVG' => new AirportData('KCVG', 'CVG', 'Cincinnati/Northern Kentucky International Airport', 'Hebron', 'Kentucky', 'United States'),
-                default => throw new UnexpectedValueException("Unexpected airport code: {$code}"),
-            });
+        $airportLookup->method('resolveByCodes')
+            ->willReturn([
+                'AUS' => AirportResolution::found(
+                    'AUS',
+                    new AirportData('KAUS', 'AUS', 'Austin-Bergstrom International Airport', 'Austin', 'Texas', 'United States'),
+                ),
+                'CVG' => AirportResolution::found(
+                    'CVG',
+                    new AirportData('KCVG', 'CVG', 'Cincinnati/Northern Kentucky International Airport', 'Hebron', 'Kentucky', 'United States'),
+                ),
+            ]);
         $this->app->instance(AirportLookupClient::class, $airportLookup);
 
         $text = <<<'TEXT'
