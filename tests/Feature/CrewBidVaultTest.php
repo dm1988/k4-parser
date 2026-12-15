@@ -492,6 +492,7 @@ class CrewBidVaultTest extends TestCase
 
     public function test_first_employee_link_preserves_the_saved_connection_and_its_unlock(): void
     {
+        $this->memory();
         $user = $this->unlocked();
         $vault = CrewBidCredentialVault::query()->sole();
         $epoch = $user->fresh()->crew_bid_credential_epoch;
@@ -504,6 +505,7 @@ class CrewBidVaultTest extends TestCase
 
     public function test_saved_connection_for_another_employee_is_refused_after_a_first_link(): void
     {
+        $this->memory();
         $user = $this->unlocked();
         $user->fresh()->forceFill(['crew_bid_employee_number' => '910001', 'crew_bid_employee_verified_at' => now()])->save();
 
@@ -631,6 +633,7 @@ class CrewBidVaultTest extends TestCase
 
     public function test_unlock_returns_to_the_requesting_page_but_never_leaves_the_app(): void
     {
+        $this->memory();
         $user = User::factory()->crewBidsAccess()->create();
         CrewBidCredentialVault::factory()->create(['user_id' => $user->id]);
         $this->actingAs($user)->get(route('crew-bids.connection.index', ['return' => '/crew-bids/submissions/package/1/FO']))->assertOk()
