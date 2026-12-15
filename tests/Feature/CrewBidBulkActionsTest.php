@@ -8,6 +8,7 @@ use App\Models\BidPackage;
 use App\Models\BidWorkspace;
 use App\Models\User;
 use DOMDocument;
+use DOMElement;
 use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Exceptions;
@@ -44,28 +45,59 @@ class CrewBidBulkActionsTest extends TestCase
         [$user, $workspace] = $this->workspace();
         $page = Livewire::actingAs($user)->test(CrewBids::class)->set('showList', true);
         $normal = $this->document($page->html());
-        $this->assertTrue($normal->query('//*[@id="bid-list-items"]')->item(0)->hasAttribute('wire:sort'));
+        $this->assertTrue($this->element($normal, '//*[@id="bid-list-items"]')->hasAttribute('wire:sort'));
         $menu = $normal->query('//*[@id="bid-list-drawer"]/section/footer//*[@id="bid-list-more-actions"]')->item(0);
         $this->assertNotNull($menu);
         $this->assertStringContainsString('Compare with K4', $menu->textContent);
         $this->assertStringContainsString('Replace My bid list with K4 order', $menu->textContent);
-        $this->assertSame(route('crew-bids.submissions.sync.create', ['package' => $workspace->bid_package_id, 'seat' => 'FO']), $normal->query('//*[@id="bid-list-more-actions"]//form')->item(0)->getAttribute('action'));
-        $this->assertStringContainsString('Add all 5 matching flying lines', $menu->textContent);
+        $this->assertSame(route('crew-bids.submissions.sync.create', ['package' => $workspace->bid_package_id, 'seat' => 'FO']), $this->element($normal, '//*[@id="bid-list-more-actions"]//form')->getAttribute('action'));
+        $this->assertStringContainsString('Add 1 unselected match', $menu->textContent);
         $this->assertStringContainsString('Clear bid list', $menu->textContent);
 
         $page->call('toggleListEditMode')->assertSet('editingList', true)->assertSee('0 selected')->assertSee('Move to top')->assertSee('Move to bottom')->assertSee('Remove selected');
 
         $editing = $this->document($page->html());
-        $this->assertFalse($editing->query('//*[@id="bid-list-items"]')->item(0)->hasAttribute('wire:sort'));
+        $this->assertFalse($this->element($editing, '//*[@id="bid-list-items"]')->hasAttribute('wire:sort'));
         $this->assertSame(5, $editing->query('//*[@id="bid-list-items"]//input[@type="checkbox"]')->length);
-        $this->assertSame('Select F1 for bulk actions', $editing->query('//*[@id="bid-list-items"]//input')->item(0)->getAttribute('aria-label'));
+        $this->assertSame('Select F1 for bulk actions', $this->element($editing, '//*[@id="bid-list-items"]//input')->getAttribute('aria-label'));
         $this->assertSame(1, $editing->query('//*[@id="bid-list-drawer"]/section/section[@aria-label="Bid list bulk actions"]')->length);
         $this->assertStringNotContainsString('wire:sort:handle', $page->html());
         $this->assertSame(1, $workspace->fresh()->revision);
         $page->set('checkedSelections', ['F1'])->call('toggleListEditMode')->assertSet('editingList', false)->assertSet('checkedSelections', []);
         $restored = $this->document($page->html());
-        $this->assertTrue($restored->query('//*[@id="bid-list-items"]')->item(0)->hasAttribute('wire:sort'));
+        $this->assertTrue($this->element($restored, '//*[@id="bid-list-items"]')->hasAttribute('wire:sort'));
         $this->assertSame(0, $restored->query('//*[@id="bid-list-items"]//input[@type="checkbox"]')->length);
+    }
+
+    public function test_bulk_add_reports_unselected_matches_as_choices_and_filters_change(): void
+    {
+        [$user, $workspace] = $this->workspace();
+        $package = BidPackage::query()->findOrFail($workspace->bid_package_id);
+        $payload = $package->payload;
+        $payload['lines']['F6']['credit'] = 6000;
+        $payload['lines']['F7'] = array_replace($payload['lines']['F6'], ['id' => 'F7']);
+        $package->update(['payload' => $payload]);
+
+        $page = Livewire::actingAs($user)->test(CrewBids::class);
+        $this->assertBulkAdd('Add 2 unselected matches', false, $page->html());
+
+        $page->set('tab', 'reserve');
+        $this->assertBulkAdd('1 match already added', true, $page->html());
+
+        $page->set('tab', 'flying')->set('minimumCredit', 100);
+        $this->assertBulkAdd('Add 2 unselected matches', false, $page->html());
+        $page->call('add', 'F7');
+        $this->assertBulkAdd('Add 1 unselected match', false, $page->html());
+        $page->call('addMatching')->assertSet('selections', ['F1', 'R2', 'F3', 'F4', 'F5', 'F7', 'F6']);
+        $this->assertBulkAdd('All 2 matches already added', true, $page->html());
+
+        $page->set('minimumCredit', null);
+        $this->assertBulkAdd('All 6 matches already added', true, $page->html());
+        $page->call('remove', 'F3');
+        $this->assertBulkAdd('Add 1 unselected match', false, $page->html());
+
+        $page->set('minimumCredit', 200);
+        $this->assertBulkAdd('No matches to add', true, $page->html());
     }
 
     public function test_nonadjacent_rows_move_in_list_order_and_stay_checked_for_followup_actions(): void
@@ -252,6 +284,25 @@ class CrewBidBulkActionsTest extends TestCase
             'selections' => ['F1', 'R2', 'F3', 'F4', 'F5'], 'revision' => 1]);
 
         return [$user, $workspace];
+    }
+
+    private function assertBulkAdd(string $label, bool $disabled, string $html): void
+    {
+        $document = $this->document($html);
+        foreach (['//header//button', '//*[@id="bid-list-more-actions"]//button'] as $location) {
+            $button = $this->element($document, $location.'[@*[name()="wire:click"]="addMatching"]');
+            $this->assertSame($label, $document->evaluate('normalize-space(span[1])', $button));
+            $this->assertSame($disabled, $button->hasAttribute('disabled'));
+            $this->assertFalse($button->hasAttribute('aria-label'));
+        }
+    }
+
+    private function element(DOMXPath $document, string $query): DOMElement
+    {
+        $element = $document->query($query)->item(0);
+        $this->assertInstanceOf(DOMElement::class, $element);
+
+        return $element;
     }
 
     private function document(string $html): DOMXPath

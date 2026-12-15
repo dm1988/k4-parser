@@ -54,6 +54,7 @@ class CrewBidsPageDataFactory
                 goals: $goals,
                 submittedRank: $criteria->sort === CrewBidSort::Submitted && $submittedOrder->available() ? ($submittedOrder->ranks[$line['id']] ?? null) : null,
             ), $browse->lines),
+            unselectedMatchCount: count(array_diff(array_column($browse->lines, 'id'), $criteria->selections)),
             filterSummaries: $filterSummaries,
             activeFilterCount: count($activeFilters),
             activeFilterSummary: $activeFilters === [] ? 'No active browsing filters' : implode(' · ', $activeFilters),
