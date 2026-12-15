@@ -131,7 +131,15 @@ Confirm the production fleet records, apply the reserve fuel migration, run `Air
 - In a fresh browser session, verify valid uploads, invalid-file feedback, retry, and repeated uploads. Empty requests should return 422 and completion errors should clear the loading state.
 
 # Completed Tasks
-Usage: append most recent completed items to the top, just below this line.
+Usage: append most recent completed items to the top, just below this line. Retain up to 5 completed H2 tasks.
+
+## Completed: Stop iPhone swipes from reordering My bid list
+
+(2026-12-15) Livewire checks for drag handles once, so a list that started empty made whole rows draggable and blocked scrolling. The list now names its handle, and touch needs a 250 ms hold on the handle before a drag starts. Move, Up, Down, Position, Remove and the handle are at least 44 by 44 px, and touch devices show a short hint.
+
+Simulated iPhone touches in headless Chrome reproduced the reorder and confirmed the fix on the rendered drawer. It has not been tested on a physical iPhone. Sail passed 128 focused tests, and Pint and the frontend build passed. The `reserved dirty alias` JavaScript test still fails as before.
+
+Commit message: `fix: keep iPhone swipes from reordering the bid list`
 
 ## Completed: Make bulk add reflect unselected matches
 

@@ -69,6 +69,21 @@ class CrewBidBulkActionsTest extends TestCase
         $this->assertSame(0, $restored->query('//*[@id="bid-list-items"]//input[@type="checkbox"]')->length);
     }
 
+    public function test_a_list_that_starts_empty_only_drags_from_handles_after_a_touch_hold(): void
+    {
+        [$user, $workspace] = $this->workspace();
+        $workspace->update(['selections' => []]);
+
+        $page = Livewire::actingAs($user)->test(CrewBids::class);
+        $config = $this->element($this->document($page->html()), '//*[@id="bid-list-items"]')->getAttribute('x-sort:config');
+        $this->assertStringContainsString("handle: '[data-bid-drag-handle]'", $config);
+        $this->assertMatchesRegularExpression('/\bdelay: [1-9]\d*/', $config);
+        $this->assertStringContainsString('delayOnTouchOnly: true', $config);
+
+        $page->call('add', 'F1')->call('add', 'F3');
+        $this->assertSame(2, $this->document($page->html())->query('//*[@id="bid-list-items"]/li//*[@data-bid-drag-handle]')->length);
+    }
+
     public function test_bulk_add_reports_unselected_matches_as_choices_and_filters_change(): void
     {
         [$user, $workspace] = $this->workspace();
