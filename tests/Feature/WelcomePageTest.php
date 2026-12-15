@@ -48,11 +48,10 @@ class WelcomePageTest extends TestCase
         $response->assertSeeInOrder([
             '<h2 id="schedule-extractor-title"',
             '<h2 id="flight-plan-extractor-title"',
-            'data-demo-badge',
             'Inside Schedule Extractor',
             'images/iphone_screenshot.PNG',
         ], escape: false);
-        $this->assertSame(1, preg_match_all('/\sdata-demo-badge(?:=|\s|>)/', $html));
+        $response->assertDontSeeText('Demo');
     }
 
     public function test_guest_actions_offer_login_and_registration_without_tool_access(): void
@@ -135,7 +134,6 @@ class WelcomePageTest extends TestCase
         $response = $this->get(route('welcome'))->assertOk()
             ->assertSeeText('Schedule Extractor')
             ->assertSeeText('Flight Plan Extractor')
-            ->assertSeeText('Demo')
             ->assertSeeText('Temporarily unavailable');
 
         foreach ([
@@ -231,7 +229,6 @@ class WelcomePageTest extends TestCase
         $this->assertStringNotContainsString('cc-btn-secondary', $cards[0][0]);
         $this->assertStringContainsString('cc-btn-secondary', $cards[0][1]);
         $this->assertStringNotContainsString('cc-btn-primary', $cards[0][1]);
-        $this->assertStringContainsString('Demo · Preview', $cards[0][1]);
         $response->assertSeeInOrder(['Data Security &amp; Privacy', 'Inside Schedule Extractor'], escape: false);
     }
 

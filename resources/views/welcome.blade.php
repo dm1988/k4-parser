@@ -67,7 +67,6 @@
                 title="Flight Plan Extractor"
                 description="Turn a supported flight release into a Flight Plan Brief, with extracted planning details organized for review."
                 :action="$flightPlanAction"
-                :demo="true"
             >
                 <x-slot:icon><x-heroicon-o-paper-airplane class="h-6 w-6" /></x-slot:icon>
                 <ul class="flex flex-col gap-3" role="list">

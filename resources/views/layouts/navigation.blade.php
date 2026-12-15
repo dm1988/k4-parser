@@ -12,10 +12,7 @@
                     @endif
                     @if (Auth::user()?->canUseFlightRelease())
                     <x-nav-link :href="route('flight-release.index')" :active="request()->routeIs('flight-release.*')">
-                        <span class="flex items-center gap-2">
-                            {{ __('Flight Plan Brief') }}
-                            <x-demo-badge data-demo-badge />
-                        </span>
+                        {{ __('Flight Plan Brief') }}
                     </x-nav-link>
                     @endif
                     @if (Auth::user()?->canUseCrewBids())
@@ -126,10 +123,7 @@
             @if (Auth::user()?->canUseFlightRelease())
             <x-responsive-nav-link :href="route('flight-release.index')"
                 :active="request()->routeIs('flight-release.*')">
-                <span class="flex items-center gap-2">
-                    {{ __('Flight Plan Brief') }}
-                    <x-demo-badge data-demo-badge />
-                </span>
+                {{ __('Flight Plan Brief') }}
             </x-responsive-nav-link>
             @endif
             @if (Auth::user()?->canUseCrewBids())

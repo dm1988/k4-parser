@@ -72,7 +72,7 @@ class AdminNavigationTest extends TestCase
             ->assertDontSee(route('filament.admin.pages.dashboard'), escape: false);
     }
 
-    public function test_verified_demo_users_see_badged_flight_plan_links_in_desktop_and_mobile_navigation(): void
+    public function test_verified_users_see_flight_plan_links_in_desktop_and_mobile_navigation(): void
     {
         Config::set('features.flight_release.enabled', true);
         Config::set('features.flight_release.for_all_users', true);
@@ -83,19 +83,18 @@ class AdminNavigationTest extends TestCase
         $response->assertOk()
             ->assertSeeText('Flight Plan Brief')
             ->assertDontSeeText('Extract Flight Plan')
-            ->assertSeeText('Demo')
-            ->assertSee('cc-badge inline-flex shrink-0 items-center', escape: false)
+            ->assertDontSeeText('Demo')
             ->assertSeeInOrder([
                 'hidden items-stretch',
-                'data-demo-badge',
+                'Flight Plan Brief',
                 'id="mobile-navigation"',
-                'data-demo-badge',
+                'Flight Plan Brief',
             ], escape: false);
 
         $this->assertSame(2, substr_count($response->getContent(), 'Flight Plan Brief'));
     }
 
-    public function test_flight_plan_navigation_is_hidden_when_demo_access_is_not_granted(): void
+    public function test_flight_plan_navigation_is_hidden_when_access_is_not_granted(): void
     {
         Config::set('features.flight_release.enabled', true);
         Config::set('features.flight_release.for_all_users', false);
@@ -103,16 +102,14 @@ class AdminNavigationTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertDontSeeText('Flight Plan Brief')
-            ->assertDontSee('data-demo-badge', escape: false);
+            ->assertDontSeeText('Flight Plan Brief');
 
         Config::set('features.flight_release.enabled', false);
 
         $this->actingAs(User::factory()->admin()->create())
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertDontSeeText('Flight Plan Brief')
-            ->assertDontSee('data-demo-badge', escape: false);
+            ->assertDontSeeText('Flight Plan Brief');
     }
 
     public function test_navigation_uses_safe_links_and_forms_without_inline_javascript(): void

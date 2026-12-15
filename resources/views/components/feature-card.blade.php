@@ -1,4 +1,4 @@
-@props(['id', 'title', 'description', 'action', 'demo' => false, 'primary' => false])
+@props(['id', 'title', 'description', 'action', 'primary' => false])
 
 <article {{ $attributes->class([
     'cc-card relative flex min-w-0 flex-col overflow-hidden',
@@ -9,9 +9,6 @@
             <span class="text-[#E8D2A5]" aria-hidden="true">{{ $icon }}</span>
         @endisset
         <h2 id="{{ $id }}-title" class="text-xl font-bold">{{ $title }}</h2>
-        @if ($demo)
-            <x-demo-badge variant="prominent" data-demo-badge>Demo · Preview</x-demo-badge>
-        @endif
     </div>
     <div class="flex flex-1 flex-col gap-6 p-6 sm:p-8">
         <p class="text-base leading-relaxed text-[#4A5568] dark:text-slate-300">{{ $description }}</p>
