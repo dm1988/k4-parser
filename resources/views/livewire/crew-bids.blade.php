@@ -132,7 +132,7 @@
                         <li class="flex items-center gap-3"><span aria-hidden="true" class="shrink-0 rounded-l border-l-4 border-amber-500 py-1 pl-2"><x-heroicon-o-exclamation-circle class="h-4 w-4 text-amber-700 dark:text-amber-300" /></span><span><strong class="font-semibold">Amber · exclamation circle:</strong> Only one position remains on a line with multiple positions.</span></li>
                         <li class="flex items-center gap-3"><span aria-hidden="true" class="shrink-0 rounded-l border-l-4 border-slate-600 py-1 pl-2"><x-heroicon-o-no-symbol class="h-4 w-4 text-slate-600 dark:text-slate-400" /></span><span><strong class="font-semibold">Slate · barred circle:</strong> Projected unavailable. Senior projections fill all positions; the card and your bid list show a label.</span></li>
                         <li class="flex items-center gap-3"><span aria-hidden="true" class="shrink-0 rounded-l border-l-4 border-slate-200 py-1 pl-2 dark:border-slate-700"><x-heroicon-o-question-mark-circle class="h-4 w-4 text-slate-500 dark:text-slate-400" /></span><span><strong class="font-semibold">Neutral · question mark:</strong> Prediction unavailable, or no positions for your seat. The icon's label gives the reason.</span></li>
-                        <li class="flex items-center gap-3"><span aria-hidden="true" class="h-6 w-7 shrink-0 rounded-l border-l-4 border-[#1B365D] dark:border-blue-300"></span><span><strong class="font-semibold">Blue:</strong> Trips or Details is expanded on a card without an active projection color.</span></li>
+                        <li class="flex items-center gap-3"><span aria-hidden="true" class="h-6 w-7 shrink-0 rounded-l border-l-4 border-[#1B365D] dark:border-blue-300"></span><span><strong class="font-semibold">Blue:</strong> Trips or Line Details is expanded on a card without an active projection color.</span></li>
                     </ul>
                     <p class="mt-3 text-xs text-slate-600 dark:text-slate-300">A neutral border with no status icon means no prediction is available. Projections use your seat, seniority and shared bids; later bids can change them.</p>
                 </section>
@@ -140,7 +140,7 @@
                     <h3 id="bid-usage-guide-title" class="text-sm font-semibold">Quick guide</h3>
                     <ol class="mt-3 list-decimal space-y-2 ps-4 text-xs text-slate-600 dark:text-slate-300">
                         <li>Choose Lines, Trips, or Reserve. Use Preferences, Sort, and Filters to compare options.</li>
-                        <li>Select a calendar date to inspect its activity. Open Trips or Details to see more about a line.</li>
+                        <li>Select a calendar date to inspect its activity. Open Trips or Line Details to see more about a line.</li>
                         <li>Add lines to My bid list, arrange them in your preferred order, then open Review bid when ready.</li>
                     </ol>
                     <p class="mt-3 text-xs text-slate-600 dark:text-slate-300">Saving your list keeps your draft in the app. Submitting to Kalitta is a separate step.</p>

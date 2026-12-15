@@ -1,4 +1,5 @@
 @props(['line', 'prediction' => null, 'payBreakdownVersion', 'timelineVersion'])
+@php($disclosureClasses = 'min-h-7 cursor-pointer truncate rounded-md py-1.5 text-left font-mono font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-blue-200')
 <article x-data="bidLineCard" @click="toggleFromCard($event)"
     data-prediction-state="{{ $prediction['state'] ?? 'none' }}"
     :data-prediction-state="lineProjection(@js($line->id), @js($prediction)).state" {{ $attributes->class([
@@ -74,7 +75,7 @@
                 x-data="bidDisclosure(() => $wire.loadTripDetails(@js($line->id), @js((string) $line->trips[0]['id'])))"
                 @toggle.self="if ($el.open) load()"
             @endif>
-            <summary class="min-h-7 cursor-pointer truncate rounded-md py-1.5 text-left font-mono font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-blue-200"><span class="inline-flex max-w-full items-center gap-1 align-top"><x-heroicon-o-paper-airplane class="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{{ $line->tripSummaryLabel }}</span></span></summary>
+            <summary class="{{ $disclosureClasses }}"><span class="inline-flex max-w-full items-center gap-1 align-top"><x-heroicon-o-paper-airplane class="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{{ $line->tripSummaryLabel }}</span></span></summary>
             <div class="mt-2 space-y-2" aria-label="Trips for {{ $line->id }}">
             @foreach ($line->trips as $trip)
                 <details wire:key="bid-trip-{{ $line->id }}-{{ $trip['id'] }}-{{ $timelineVersion }}" wire:ignore.self class="rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700"
@@ -99,8 +100,8 @@
             </div>
         </details>
     @endif
-    <details data-bid-expandable wire:ignore.self @if ($line->trips === []) data-bid-primary @endif class="ms-auto min-w-0 open:ms-0">
-        <summary class="min-h-7 cursor-pointer whitespace-nowrap rounded-md py-1.5 text-right font-medium underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-amber-500"><span class="inline-flex items-center gap-1 align-top"><x-heroicon-o-document-text class="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span>Details</span></span></summary>
+    <details data-bid-expandable wire:ignore.self @if ($line->trips === []) data-bid-primary @endif class="min-w-0">
+        <summary class="{{ $disclosureClasses }}"><span class="inline-flex max-w-full items-center gap-1 align-top"><x-heroicon-o-document-text class="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span class="truncate">Line {{ $line->id }} Details</span></span></summary>
         @foreach ($line->warnings as $warning)<p class="mt-2 text-sm font-medium text-amber-800 dark:text-amber-300">{{ $warning }}</p>@endforeach
         @if ($line->quickFlags !== [])
             <ul class="mt-2 space-y-1 text-xs" aria-label="Trip flag explanations for {{ $line->id }}">
@@ -128,7 +129,7 @@
         @endif
     </details>
     @if ($line->matchDetails !== [] || $line->filterDetails !== [])
-        <details data-bid-expandable class="min-w-0">
+        <details data-bid-expandable class="ms-auto min-w-0 open:ms-0">
             <summary aria-label="Why this matched" title="Why this matched" class="ms-auto flex h-7 w-7 cursor-pointer list-none items-center justify-center rounded-md p-1 text-slate-600 focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-slate-300 [&::-webkit-details-marker]:hidden"><x-heroicon-o-question-mark-circle class="h-5 w-5 shrink-0" aria-hidden="true" /><span class="sr-only">Why this matched</span></summary>
             <div class="mt-2 rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-700">
                 @if ($line->matchDetails !== [])

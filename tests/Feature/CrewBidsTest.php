@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Testing\TestResponse;
+use Livewire\Component;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -215,8 +216,8 @@ class CrewBidsTest extends TestCase
         $user = User::factory()->admin()->create();
         $page = Livewire::actingAs($user)->test(CrewBids::class)
             ->call('add', 'F3')->call('add', 'F1')->set('goals', ['days_off', 'credit'])
-            ->set('sort', 'credit')->set('showPreferences', true)
-            ->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F3', 'F1']);
+            ->set('sort', 'credit')->set('showPreferences', true);
+        $page->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F3', 'F1']);
 
         $page->call('finishSetup')->assertHasNoErrors()->assertSet('sort', 'best')
             ->assertSet('showPreferences', false)->assertSet('selections', ['F3', 'F1'])
@@ -325,7 +326,7 @@ class CrewBidsTest extends TestCase
     /** @return array<string, array{bool, string}> */
     public static function primaryLineDisclosures(): array
     {
-        return ['linked trip' => [true, 'Trip 749'], 'no linked trips' => [false, 'Details']];
+        return ['linked trip' => [true, 'Trip 749'], 'no linked trips' => [false, 'Line F1 Details']];
     }
 
     #[DataProvider('primaryLineDisclosures')]
@@ -850,14 +851,14 @@ class CrewBidsTest extends TestCase
         ];
         $package->update(['payload' => $payload]);
 
-        $page = Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class)
-            ->assertViewHas('lines', function (array $lines): bool {
-                $trip = $lines[0]['trip_details'][0];
+        $page = Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class);
+        $page->assertViewHas('lines', function (array $lines): bool {
+            $trip = $lines[0]['trip_details'][0];
 
-                return $trip['legs'][0]['block'] === '1:30' && $trip['legs'][1]['block'] === '11:50'
-                    && $trip['legs'][0]['block_basis'] === 'calculated' && $trip['minimum_rest'] === null
-                    && $trip['layovers'] === [['airport' => 'CVG', 'duration' => '28h 15m']];
-            });
+            return $trip['legs'][0]['block'] === '1:30' && $trip['legs'][1]['block'] === '11:50'
+                && $trip['legs'][0]['block_basis'] === 'calculated' && $trip['minimum_rest'] === null
+                && $trip['layovers'] === [['airport' => 'CVG', 'duration' => '28h 15m']];
+        });
 
         $this->openTripDetails($page)->assertSee('11:50')->assertSee('28h 15m')->assertSee('2027-01-01 01:00')
             ->assertSee('Arrives 2027-01-01')
@@ -883,8 +884,8 @@ class CrewBidsTest extends TestCase
         ];
         $package->update(['payload' => $payload]);
 
-        $page = Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class)
-            ->assertViewHas('lines', fn (array $lines): bool => $lines[0]['trip_details'][0]['layovers'] === [] && $lines[0]['trip_details'][0]['legs'][0]['connection_status'] === $status && $lines[0]['trip_details'][0]['legs'][0]['layover_highlight'] === null);
+        $page = Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class);
+        $page->assertViewHas('lines', fn (array $lines): bool => $lines[0]['trip_details'][0]['layovers'] === [] && $lines[0]['trip_details'][0]['legs'][0]['connection_status'] === $status && $lines[0]['trip_details'][0]['legs'][0]['layover_highlight'] === null);
 
         $this->openTripDetails($page)->assertSee($message)->assertSee('Connection uncertain')
             ->assertDontSee('Short layover · under 10h')->assertDontSee('Extended layover · 24h+');
@@ -915,15 +916,15 @@ class CrewBidsTest extends TestCase
         ];
         $package->update(['payload' => $payload]);
 
-        $page = Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class)
-            ->assertViewHas('lines', function (array $lines): bool {
-                $legs = $lines[0]['trip_details'][0]['legs'];
+        $page = Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class);
+        $page->assertViewHas('lines', function (array $lines): bool {
+            $legs = $lines[0]['trip_details'][0]['legs'];
 
-                return $legs[0]['block_basis'] === 'unavailable' && $legs[1]['block_basis'] === 'unavailable'
-                    && $legs[0]['layover_label'] === '0h 0m' && $legs[2]['block'] === '3:50'
-                    && array_column($legs, 'timeline_type') === ['deadhead', 'ground', 'flying']
-                    && $legs[2]['block_basis'] === 'source' && $legs[2]['connection_status'] === null;
-            });
+            return $legs[0]['block_basis'] === 'unavailable' && $legs[1]['block_basis'] === 'unavailable'
+                && $legs[0]['layover_label'] === '0h 0m' && $legs[2]['block'] === '3:50'
+                && array_column($legs, 'timeline_type') === ['deadhead', 'ground', 'flying']
+                && $legs[2]['block_basis'] === 'source' && $legs[2]['connection_status'] === null;
+        });
 
         $this->openTripDetails($page)
             ->assertDontSee('Not recorded for this transport leg')->assertSee('3h 0m')->assertSee('0h 0m')->assertSee('3:50')
@@ -947,14 +948,14 @@ class CrewBidsTest extends TestCase
         ];
         $package->update(['payload' => $payload]);
 
-        $page = Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class)
-            ->assertViewHas('lines', function (array $lines) use ($expectedGroup, $duration): bool {
-                $groups = $lines[0]['trip_details'][0]['layover_groups'];
+        $page = Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class);
+        $page->assertViewHas('lines', function (array $lines) use ($expectedGroup, $duration): bool {
+            $groups = $lines[0]['trip_details'][0]['layover_groups'];
 
-                return count($groups[$expectedGroup]) === 1 && $groups[$expectedGroup][0]['duration'] === $duration
-                    && $groups[$expectedGroup][0]['source_rest'] === '1:00'
-                    && $groups[$expectedGroup === 'short' ? 'longer' : 'short'] === [];
-            });
+            return count($groups[$expectedGroup]) === 1 && $groups[$expectedGroup][0]['duration'] === $duration
+                && $groups[$expectedGroup][0]['source_rest'] === '1:00'
+                && $groups[$expectedGroup === 'short' ? 'longer' : 'short'] === [];
+        });
 
         $details = $this->openTripDetails($page)->assertSee($duration)->assertSee('1 CA, 2 FO')->assertSee('UTC interval');
         if ($expectedGroup === 'short') {
@@ -989,14 +990,14 @@ class CrewBidsTest extends TestCase
         ];
         $package->update(['payload' => $payload]);
 
-        $page = Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class)
-            ->assertViewHas('lines', function (array $lines) use ($highlight): bool {
-                $trip = $lines[0]['trip_details'][0];
-                $layover = array_merge($trip['layover_groups']['short'], $trip['layover_groups']['longer'])[0];
+        $page = Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class);
+        $page->assertViewHas('lines', function (array $lines) use ($highlight): bool {
+            $trip = $lines[0]['trip_details'][0];
+            $layover = array_merge($trip['layover_groups']['short'], $trip['layover_groups']['longer'])[0];
 
-                return $trip['legs'][0]['layover_highlight'] === $highlight && $layover['highlight'] === $highlight
-                    && $trip['legs'][1]['layover_highlight'] === null && $trip['minimum_rest'] === '8:00';
-            });
+            return $trip['legs'][0]['layover_highlight'] === $highlight && $layover['highlight'] === $highlight
+                && $trip['legs'][1]['layover_highlight'] === null && $trip['minimum_rest'] === '8:00';
+        });
 
         $details = $this->openTripDetails($page);
         if ($highlight === 'short') {
@@ -1175,13 +1176,14 @@ class CrewBidsTest extends TestCase
             ->assertDontSee('Calculated occupied days after month-end');
     }
 
-    /** @param Testable<CrewBids> $page */
+    /** @param Testable<Component> $page */
     private function openTripDetails(Testable $page): TestResponse
     {
         $page->call('loadTripDetails', 'F1', '749')->assertHasNoErrors();
 
-        $this->assertArrayNotHasKey('html', $page->effects);
+        $effects = $page->__get('effects');
+        $this->assertArrayNotHasKey('html', $effects);
 
-        return TestResponse::fromBaseResponse(response($page->effects['returns'][0]));
+        return TestResponse::fromBaseResponse(response($effects['returns'][0]));
     }
 }
