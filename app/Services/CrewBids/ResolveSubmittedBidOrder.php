@@ -7,6 +7,7 @@ use App\Models\BidPackage;
 use App\Models\BidSubmission;
 use App\Models\BidWorkspace;
 use App\Models\User;
+use App\ValueObjects\CrewBidLineId;
 use Illuminate\Contracts\Encryption\DecryptException;
 
 class ResolveSubmittedBidOrder
@@ -75,12 +76,13 @@ class ResolveSubmittedBidOrder
         $ranks = [];
         $expectedNumbers = [];
         foreach ($selections as $index => $id) {
-            if (! is_string($id) || preg_match('/\A[FQR]([1-9]\d{0,3})\z/', $id, $match) !== 1
-                || isset($ranks[$id]) || in_array((int) $match[1], $expectedNumbers, true)) {
+            $lineNumber = is_string($id) ? CrewBidLineId::lineNumberFromId($id) : null;
+            if ($lineNumber === null
+                || isset($ranks[$id]) || in_array($lineNumber, $expectedNumbers, true)) {
                 return new SubmittedBidOrder;
             }
             $ranks[$id] = $index + 1;
-            $expectedNumbers[] = (int) $match[1];
+            $expectedNumbers[] = $lineNumber;
         }
         if ($numbers !== $expectedNumbers) {
             return new SubmittedBidOrder;

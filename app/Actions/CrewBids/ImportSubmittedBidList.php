@@ -8,6 +8,7 @@ use App\Models\BidWorkspace;
 use App\Models\User;
 use App\Services\CrewBids\ReadPersonalSubmittedBids;
 use App\Services\CrewBids\StoreSubmittedBidSnapshot;
+use App\ValueObjects\CrewBidLineId;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -51,11 +52,12 @@ class ImportSubmittedBidList
         }
         $byNumber = [];
         foreach ($package->payload['lines'] as $id => $line) {
+            $lineNumber = CrewBidLineId::lineNumberFromId($id);
             if ((int) ($line[$seat === 'CA' ? 'captains' : 'first_officers'] ?? 0) < 1
-                || preg_match('/\A[FQR]([1-9]\d{0,3})\z/', $id, $match) !== 1) {
+                || $lineNumber === null) {
                 continue;
             }
-            $byNumber[(int) $match[1]][] = $id;
+            $byNumber[$lineNumber][] = $id;
         }
         $selections = [];
         foreach ($report['numbers'] as $number) {

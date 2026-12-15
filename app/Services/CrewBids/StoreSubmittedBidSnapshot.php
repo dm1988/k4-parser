@@ -8,6 +8,7 @@ use App\Models\BidSubmission;
 use App\Models\BidWorkspace;
 use App\Models\SubmittedBidSnapshot;
 use App\Models\User;
+use App\ValueObjects\CrewBidLineId;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
@@ -143,8 +144,9 @@ class StoreSubmittedBidSnapshot
     {
         $byNumber = [];
         foreach ($package->payload['lines'] as $id => $line) {
-            if (preg_match('/\A[FQR]([1-9]\d{0,3})\z/', $id, $match) === 1) {
-                $byNumber[(int) $match[1]][] = $id;
+            $lineNumber = CrewBidLineId::lineNumberFromId($id);
+            if ($lineNumber !== null) {
+                $byNumber[$lineNumber][] = $id;
             }
         }
         $rows = [];

@@ -1207,3 +1207,9 @@ Commit message: `docs: record December 2026 bid prediction performance`
 Moved the prediction performance log, crew bids documentation, backlog, billing and Redis plans, API plan and specification, duty extraction example, and pilot flight lifecycle directory into `docs/`. Updated links in this file and the relocated documents.
 
 Commit message: `docs: move planning documents and examples into docs`
+
+## Completed: Share crew-bid line ID parsing
+
+The bid importer, page-data factory, snapshot mapper, and submitted-order resolver now use CrewBidLineId to extract the portal line number.
+
+Commit message: `refactor: centralize crew-bid line ID parsing`
