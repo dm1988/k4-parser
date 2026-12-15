@@ -1,12 +1,12 @@
 # K4 Bids: remaining work
 
-This document tracks remaining features, operational verification and unresolved source/rule decisions as of 2026-11-17. Completed implementation tasks, validation history and commit messages belong in [TODO.md](TODO.md). Existing application behavior is documented by its code and focused tests; completed plans are removed from this backlog.
+This document tracks remaining features, operational verification and unresolved source/rule decisions as of 2026-11-17. Completed implementation tasks, validation history and commit messages belong in [TODO.md](../TODO.md). Existing application behavior is documented by its code and focused tests; completed plans are removed from this backlog.
 
 K4 bid workflows use direct portal documents and authenticated portal reports for ingestion, validation, submission read-back, shared bids, predictions and future award retrieval. Do not introduce Outlook/company-mailbox access, forwarding, Microsoft Graph, inbound email providers or bid-email receipt validation. Existing account verification and password-reset emails remain supported, as confirmed by the user.
 
 ## Bid awards: remaining source verification
 
-**Status: Uploaded-PDF awards implemented 2026-11-17.** Personal awards, same-line CA/FO crew, the full-month calendar and next-month transition days, supported combined/per-flight ICS exports, and admin upload/removal under Filament → K4 Bids → Awards are implemented. Outcomes, validation and the commit message are recorded in [TODO.md](TODO.md). The existing schedule DTOs, mappers, airport/tracker services and calendar exporter are reused.
+**Status: Uploaded-PDF awards implemented 2026-11-17.** Personal awards, same-line CA/FO crew, the full-month calendar and next-month transition days, supported combined/per-flight ICS exports, and admin upload/removal under Filament → K4 Bids → Awards are implemented. Outcomes, validation and the commit message are recorded in [TODO.md](../TODO.md). The existing schedule DTOs, mappers, airport/tracker services and calendar exporter are reused.
 
 Direct authenticated retrieval from `https://crewbids.kalittaair.com/Pages/AllBidAwards.aspx` remains pending. The user confirmed on 2026-11-17 that the Kalitta page appeared down and no successful awards-page capture was available. Obtain a successful response/report and validate its actual controls, source identity, unavailable states and account scope before implementing automatic retrieval. The existing captures cover only unavailable/placeholder states:
 
@@ -19,7 +19,7 @@ Browser acceptance remains for narrow/desktop layouts, both themes, keyboard nav
 
 ## Current focus: Zero-trust crewbids.kalittaair.com credential storage
 
-**Status: Implemented 2026-11-17; saved reuse remains disabled by default pending deployment verification.** Implementation outcomes and validation belong in [TODO.md](TODO.md); configuration, threat boundary, lifecycle and worker operations are in [README.md](README.md#k4-credential-vault-and-memory-service).
+**Status: Implemented 2026-11-17; saved reuse remains disabled by default pending deployment verification.** Implementation outcomes and validation belong in [TODO.md](../TODO.md); configuration, threat boundary, lifecycle and worker operations are in [README.md](../README.md#k4-credential-vault-and-memory-service).
 
 The encrypted server vault requires an explicit app-password unlock each session. Private owner-bound Sodium envelopes, volatile unlock leases and one-use queue grants replace APP_KEY-recoverable credential caching. Existing direct-portal reads, shared refresh/export, employee verification, local sync and deliberate submission/reconciliation can use an unlocked connection. Final bid confirmation remains mandatory. Account emails remain supported. Read-only submitted-bid comparison remains a separate proposed feature.
 
@@ -238,7 +238,7 @@ Keep award retrieval read-only and separate from submission. An award must come 
 
 ## Remaining compensation and scheduling review
 
-Reviewed against the supplied [2021 CKS CBA](storage/app/private/CBA/2021_CKS%20CBA_Final.pdf), primarily **Part I, Section 5, Compensation**, and **Part I, Section 17, Scheduling**, with related definitions and cross-references. References below give printed pages first and one-based PDF pages in parentheses; printed page 25 is PDF page 37. This is a document comparison, not validation of application code, package totals, live portal behavior, or actual payroll.
+Reviewed against the supplied [2021 CKS CBA](../storage/app/private/CBA/2021_CKS%20CBA_Final.pdf), primarily **Part I, Section 5, Compensation**, and **Part I, Section 17, Scheduling**, with related definitions and cross-references. References below give printed pages first and one-based PDF pages in parentheses; printed page 25 is PDF page 37. This is a document comparison, not validation of application code, package totals, live portal behavior, or actual payroll.
 
 The remaining findings qualify future compensation and scheduling work. The legacy adjusted-Credit comparison formula remains distinct from the separate scheduled-pay engine. Implemented terminology, rate maintenance, pay estimates and UI work are not repeated as tasks here. Product choices such as private ranking, filters, colors and portal security are not themselves contractual requirements.
 
@@ -355,4 +355,4 @@ Resolve access to assigned crew, vacations, and training records within shared p
 
 ## Verification for future changes
 
-Follow [AGENTS.md](AGENTS.md) for execution and integration rules. Keep live portal writes out of automated tests. Match focused coverage to delivered behavior, including source failures, UTC/compensation boundaries, missing versus zero values, exact arithmetic, private-state isolation and revision handling. Manual browser/touch/keyboard review remains outstanding where stated above. Record completion outcomes and commit messages in [TODO.md](TODO.md), then remove completed tasks from this backlog.
+Follow [AGENTS.md](../AGENTS.md) for execution and integration rules. Keep live portal writes out of automated tests. Match focused coverage to delivered behavior, including source failures, UTC/compensation boundaries, missing versus zero values, exact arithmetic, private-state isolation and revision handling. Manual browser/touch/keyboard review remains outstanding where stated above. Record completion outcomes and commit messages in [TODO.md](../TODO.md), then remove completed tasks from this backlog.

@@ -117,7 +117,7 @@ Route::middleware(['api.mtls', 'capability:schedule:extract', 'signed'])
 
 
 # OpenAPI 3.0 Specification
-See PLAN_API.yml
+See [the OpenAPI specification](PLAN_API.yml).
 
 # Developer Integration Guide
 ## Overview & Architecture Rules
