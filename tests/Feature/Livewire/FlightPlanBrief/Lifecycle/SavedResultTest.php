@@ -13,6 +13,7 @@ use App\Models\FlightPlanResult;
 use App\Models\User;
 use App\Services\FlightPlan\Extractor\ExtractFlightPlanData;
 use App\Services\Infrastructure\FlightPlanResultStore;
+use App\View\Models\FlightReleasePageViewModelFactory;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
@@ -26,6 +27,50 @@ use Tests\Feature\Livewire\FlightPlanBrief\FlightPlanBriefTestCase;
 
 class SavedResultTest extends FlightPlanBriefTestCase
 {
+    #[DataProvider('workspaceModes')]
+    public function test_task_validation_and_render_share_one_read_and_one_view_model(bool $usesTaskRoutes): void
+    {
+        $user = User::factory()->admin()->create();
+        app(FlightPlanResultStore::class)->save($user, $this->savedFlightPlan());
+        $component = Livewire::actingAs($user)->test(FlightPlanBrief::class, [
+            'task' => 'overview',
+            'usesTaskRoutes' => $usesTaskRoutes,
+        ]);
+
+        $this->partialMock(FlightPlanResultStore::class, function (MockInterface $mock): void {
+            $this->expectOnce($mock, 'get')->passthru();
+        });
+        $this->partialMock(FlightReleasePageViewModelFactory::class, function (MockInterface $mock): void {
+            $this->expectOnce($mock, 'make')->passthru();
+        });
+
+        if ($usesTaskRoutes) {
+            $component->call('$refresh')->assertViewHas('isResultsView', true);
+
+            return;
+        }
+
+        $component->call('selectTask', FlightPlanTask::Fms->value)
+            ->assertSet('activeTask', FlightPlanTask::Fms->value)
+            ->assertViewHas('isResultsView', true);
+    }
+
+    public function test_task_route_rechecks_the_key_after_another_tab_replaces_the_brief(): void
+    {
+        $user = User::factory()->admin()->create();
+        $store = app(FlightPlanResultStore::class);
+        $key = $store->save($user, $this->savedFlightPlan());
+        $component = Livewire::actingAs($user)
+            ->test(FlightPlanBrief::class, ['task' => 'fms', 'usesTaskRoutes' => true])
+            ->assertSet('flightPlanKey', $key);
+
+        $store->save($user, $this->savedFlightPlan());
+
+        $component->call('$refresh')
+            ->assertSet('flightPlanKey', null)
+            ->assertRedirect(route('flight-release.index'));
+    }
+
     public function test_result_actions_are_inside_the_header_above_the_route_summary(): void
     {
         $user = User::factory()->admin()->create();

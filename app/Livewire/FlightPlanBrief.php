@@ -17,6 +17,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
@@ -64,6 +65,15 @@ class FlightPlanBrief extends Component
     protected BuildFlightPlanPageData $buildFlightPlanPageData;
 
     protected FlightReleasePageViewModelFactory $flightReleasePageViewModelFactory;
+
+    private ?string $loadedKey = null;
+
+    private ?User $loadedOwner = null;
+
+    /** @var array<string, mixed>|null */
+    private ?array $loadedResult = null;
+
+    private ?FlightReleasePageViewModel $viewModel = null;
 
     /** @param array<int, array{name: string, size: int, type: string}> $fileInfo */
     #[Renderless]
@@ -145,7 +155,14 @@ class FlightPlanBrief extends Component
             return;
         }
 
-        $this->flightPlanKey = $this->flightPlanResultStore->latest($user)?->result_key;
+        $latest = $this->flightPlanResultStore->latest($user);
+        if ($latest !== null && Str::isUlid($latest->result_key)) {
+            $this->flightPlanKey = $latest->result_key;
+            $this->loadedKey = $latest->result_key;
+            $this->loadedOwner = $user;
+            $payload = $latest->getAttribute('payload');
+            $this->loadedResult = is_array($payload) ? $payload : null;
+        }
 
         if ($this->flightPlanKey === null) {
             if ($this->usesTaskRoutes && $task !== null) {
@@ -182,10 +199,11 @@ class FlightPlanBrief extends Component
 
         $user = auth()->user();
 
-        if (! $user instanceof User || $this->flightPlanResultStore->get($user, $this->flightPlanKey) !== null) {
+        if (! $user instanceof User || ! $this->canAccessFlightRelease($user) || $this->loadResult($user, $this->flightPlanKey) !== null) {
             return;
         }
 
+        $this->forgetBrief();
         $this->reset(['flightRelease', 'flightPlanKey', 'activeTask', 'extractionJustCompleted', 'showReplacementUpload']);
         $this->redirect(route('flight-release.index'), navigate: true);
     }
@@ -205,6 +223,7 @@ class FlightPlanBrief extends Component
             $this->stream(to: 'flight-plan-upload-status', content: 'Upload successful', replace: true);
             $this->streamProgress('Preparing your flight plan…');
             $this->flightPlanKey = $this->handleFlightPlanExtraction->handle($user, $uploadedFile, $this->streamProgress(...));
+            $this->forgetBrief();
             $this->dispatch('offline-fuel-release-changed', ownerId: (string) $user->getKey(), flightPlanKey: $this->flightPlanKey);
             $this->activeTask = FlightPlanTask::Overview->value;
             $this->extractionJustCompleted = true;
@@ -311,25 +330,38 @@ class FlightPlanBrief extends Component
 
     private function currentViewModel(): FlightReleasePageViewModel
     {
-        return $this->flightReleasePageViewModelFactory->make(
-            $this->buildFlightPlanPageData->handle($this->currentFlightPlan()),
+        $user = auth()->user();
+
+        if (! $user instanceof User || $this->flightPlanKey === null || ! $this->canAccessFlightRelease($user)) {
+            return $this->flightReleasePageViewModelFactory->make(null);
+        }
+
+        $result = $this->loadResult($user, $this->flightPlanKey);
+
+        return $this->viewModel ??= $this->flightReleasePageViewModelFactory->make(
+            $this->buildFlightPlanPageData->handle($result),
         );
     }
 
     /** @return array<string, mixed>|null */
-    private function currentFlightPlan(): ?array
+    private function loadResult(User $user, string $key): ?array
     {
-        $user = auth()->user();
-
-        if (
-            ! $user instanceof User
-            || $this->flightPlanKey === null
-            || ! $this->canAccessFlightRelease($user)
-        ) {
-            return null;
+        if ($this->loadedKey !== $key || $this->loadedOwner !== $user) {
+            $this->forgetBrief();
+            $this->loadedResult = $this->flightPlanResultStore->get($user, $key);
+            $this->loadedKey = $key;
+            $this->loadedOwner = $user;
         }
 
-        return $this->flightPlanResultStore->get($user, $this->flightPlanKey);
+        return $this->loadedResult;
+    }
+
+    private function forgetBrief(): void
+    {
+        $this->loadedKey = null;
+        $this->loadedOwner = null;
+        $this->loadedResult = null;
+        $this->viewModel = null;
     }
 
     private function resetToUpload(User $user): void
@@ -338,6 +370,7 @@ class FlightPlanBrief extends Component
             $this->flightPlanResultStore->delete($user, $this->flightPlanKey);
         }
 
+        $this->forgetBrief();
         $this->reset(['flightRelease', 'flightPlanKey', 'activeTask', 'extractionJustCompleted', 'showReplacementUpload']);
         $this->resetValidation();
         $this->dispatch('offline-fuel-release-changed', ownerId: (string) $user->getKey(), flightPlanKey: null);

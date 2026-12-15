@@ -155,7 +155,11 @@ Findings below are ordered by impact. They are static source observations; opera
 
    Commit message `refactor: version and hydrate saved flight plans in the serializer`
 
-7. **Low — Reuse the current brief and view model within one Livewire request.** [FlightPlanBrief.php](app/Livewire/FlightPlanBrief.php), `hydrate()`, task validation, and `render()` can independently load the same encrypted payload; `currentViewModel()` rebuilds the DTO and presenters on each call. Reuse one result/model per request, with explicit invalidation after upload, clear, or result-key changes. Preserve cross-request stale-tab checks and authorization. Use existing navigation/lifecycle tests to verify the rendered model changes immediately after replacement/clear and stale keys still redirect; add a focused dependency call-count assertion where repeated reconstruction is actually exercised. Keep the existing presenter boundaries rather than introducing a second presentation system.
+7. [x] Completed **Low — Reuse the current brief and view model within one Livewire request.** (2026-12-14) FlightPlanBrief reuses the authorized owner’s result and presenter model until replacement, clear, or a key change. Each routed request checks the saved key again. Tests verify one read and one model build during task selection and routed refresh, plus redirects after replacement in another tab.
+
+   Combined Sail checks for items 6 and 7 passed 144 focused tests with 1,427 assertions using admin-only access for the test process. One private PDF fixture was unavailable. Pint passed. The single Larastan run flagged the encrypted attribute type and an unrelated check in User.php at line 180. FlightPlanBrief now reads the cast payload with getAttribute(), and the focused tests passed after that edit.
+
+   Commit message `perf: reuse the authorized flight brief and view model per Livewire request`
 
 ### Review outcome (2026-10-26)
 
