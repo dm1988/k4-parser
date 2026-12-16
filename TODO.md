@@ -132,6 +132,12 @@ Confirm the production fleet records, apply the reserve fuel migration, run `Air
 
 # Completed Tasks
 
+## Completed: Document January 2027 bid prediction movement
+
+Outcome (2026-12-16). Recorded the F37 to F19 projection change, receipt comparison and proposed forecasting improvements in `docs/BID_PREDICTION_PERFORMANCE.md`. The January award remains unconfirmed.
+
+Commit message `docs: record January 777 FO prediction movement and forecasting plan`
+
 ## Completed: General subscription model
 
 - [x] Documented the proposed paid service and interactive free preview in [Subscription model](docs/SUBSCRIPTION_MODEL.md).
