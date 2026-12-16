@@ -133,6 +133,34 @@ class MonthlyBidList
      */
     public function coverage(BidPackage $package, string $seat, PilotSeniorityList $list, string $employee, array $bidders): ?array
     {
+        $seniors = $this->seniors($package, $seat, $list, $employee, $bidders);
+        if ($seniors === null) {
+            return null;
+        }
+        unset($seniors['outstanding_ids']);
+
+        return $seniors;
+    }
+
+    /**
+     * Matched, eligible pilots ahead of the employee on the monthly list who have not submitted a bid, and the count of senior ranks that could not be resolved.
+     *
+     * @param  array<string, array{numbers:list<int>}>  $bidders
+     * @return array{outstanding: list<string>, unresolved: int}|null
+     */
+    public function forecastSeniors(BidPackage $package, string $seat, PilotSeniorityList $list, string $employee, array $bidders): ?array
+    {
+        $seniors = $this->seniors($package, $seat, $list, $employee, $bidders);
+
+        return $seniors === null ? null : ['outstanding' => $seniors['outstanding_ids'], 'unresolved' => $seniors['unresolved']];
+    }
+
+    /**
+     * @param  array<string, array{numbers:list<int>}>  $bidders
+     * @return array{rank:int,total:int,submitted:int,outstanding:int,unresolved:int,special:int,conflicts:int,outstanding_ids:list<string>}|null
+     */
+    private function seniors(BidPackage $package, string $seat, PilotSeniorityList $list, string $employee, array $bidders): ?array
+    {
         $value = DB::table('monthly_bid_lists')->where(['period' => $package->period, 'fleet' => $package->fleet])->value('roster');
         if ($value === null) {
             return null;
@@ -157,7 +185,8 @@ class MonthlyBidList
                 $special = array_merge($special, $members);
             }
         }
-        $submitted = $outstanding = $unresolved = $conflicts = 0;
+        $submitted = $unresolved = $conflicts = 0;
+        $outstanding = [];
         $previous = 0;
         foreach (array_slice($names, 0, $position) as $name) {
             if ($counts[$name] !== 1 || count($index[$name] ?? []) !== 1 || in_array($name, $special, true)) {
@@ -175,13 +204,13 @@ class MonthlyBidList
             }
             $previous = $rank;
             if (empty($bidders[$id]['numbers'])) {
-                $outstanding++;
+                $outstanding[] = $id;
             } else {
                 $submitted++;
             }
         }
 
-        return ['rank' => $position + 1, 'total' => count($names), 'submitted' => $submitted, 'outstanding' => $outstanding, 'unresolved' => $unresolved, 'special' => count(array_unique($special)), 'conflicts' => $conflicts];
+        return ['rank' => $position + 1, 'total' => count($names), 'submitted' => $submitted, 'outstanding' => count($outstanding), 'unresolved' => $unresolved, 'special' => count(array_unique($special)), 'conflicts' => $conflicts, 'outstanding_ids' => $outstanding];
     }
 
     private function key(string $name): string

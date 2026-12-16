@@ -132,6 +132,12 @@ Confirm the production fleet records, apply the reserve fuel migration, run `Air
 
 # Completed Tasks
 
+## Completed: Crew bid prediction priority 6 — Monte Carlo forecasting
+
+Outcome (2026-12-16). Added an uncalibrated closing forecast beside the current hold. Known bids stay fixed. Each matched, eligible senior without a bid samples a submitted order from the 10 bidders nearest in seniority. A queued job runs 500 seeded scenarios. Results are cached by a hash of capacities, senior bids, outstanding seniors, the viewer's order and the model version. The forecast shows qualitative bands instead of percentages until it has been calibrated against awards. Scenarios count as unknown when a choice outside the package decides the result. Unresolved senior ranks are reported but not modeled. Late revisions and historical behavior (priority 7) are not modeled yet. Requires the monthly bid list import.
+
+Commit message `feat: forecast the closing bid hold with Monte Carlo scenarios`
+
 ## Completed: Resolve Larastan warning in the remember-token setter
 
 Documented that `User::setRememberToken()` accepts mixed input because the device token provider can pass non-string values to Laravel’s fallback. The setter still clears the token for empty or invalid values.

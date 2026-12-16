@@ -9,11 +9,12 @@ use App\Models\User;
 
 /**
  * @phpstan-import-type Coverage from MonthlyBidList
+ * @phpstan-import-type Forecast from ForecastClosingBidHold
  *
  * @phpstan-type Bidder array{id: string, name: string, seniority: int, rank: int}
  * @phpstan-type LinePrediction array{status: string, label: string, capacity: ?int, remaining: ?int, bidders: list<Bidder>, occupants: list<Bidder>}
  * @phpstan-type Prediction array{exhausted:bool,order:list<string>,warnings:list<string>,available: bool, reason: string, stale: bool, checked_at: ?string, bidder: ?string, likely: ?string, basis: string, employees: array<string, array{name: string, seniority: int}>, lines: array<string, LinePrediction>}
- * @phpstan-type WorkspacePrediction array{exhausted:bool,order:list<string>,warnings:list<string>,available: bool, reason: string, stale: bool, checked_at: ?string, bidder: ?string, likely: ?string, basis: string, employees: array<string, array{name: string, seniority: int}>, lines: array<string, LinePrediction>, seniority_date: ?string, employee_name: ?string, employee_seniority: ?int, coverage:?Coverage, changes:list<string>}
+ * @phpstan-type WorkspacePrediction array{exhausted:bool,order:list<string>,warnings:list<string>,available: bool, reason: string, stale: bool, checked_at: ?string, bidder: ?string, likely: ?string, basis: string, employees: array<string, array{name: string, seniority: int}>, lines: array<string, LinePrediction>, seniority_date: ?string, employee_name: ?string, employee_seniority: ?int, coverage:?Coverage, changes:list<string>, forecast:?Forecast}
  */
 class PredictCrewBidLines
 {
@@ -115,16 +116,17 @@ class PredictCrewBidLines
             $result['stale'] = $snapshot->stale();
         }
 
-        $coverage = null;
+        $coverage = $forecast = null;
         $changes = [];
         if ($result['available'] && $package && $working && $list && $pilot) {
             $coverage = app(MonthlyBidList::class)->coverage($package, $seat, $list, $employee, $working->bidders);
+            $forecast = app(ForecastClosingBidHold::class)->forUser($package, $working, $list, $seat, $employee, $result);
             if ($user->exists && $package->exists && $working->exists && $result['order'] !== [] && ($result['likely'] !== null || $result['exhausted'])) {
                 $changes = app(BidPredictionHistory::class)->record($user, $package, $working, $employee, $list->effective_date->format('Y-m-d').' '.$list->fingerprint, $result);
             }
         }
 
-        return $result + ['coverage' => $coverage, 'changes' => $changes, 'seniority_date' => $list?->effective_date->format('Y-m-d'), 'employee_name' => $pilot['name'] ?? null, 'employee_seniority' => $pilot['seniority'] ?? null];
+        return $result + ['coverage' => $coverage, 'changes' => $changes, 'forecast' => $forecast, 'seniority_date' => $list?->effective_date->format('Y-m-d'), 'employee_name' => $pilot['name'] ?? null, 'employee_seniority' => $pilot['seniority'] ?? null];
     }
 
     /**

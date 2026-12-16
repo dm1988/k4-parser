@@ -19,6 +19,33 @@
         @foreach ($prediction['warnings'] as $warning)
             <p class="font-semibold text-amber-800 dark:text-amber-200">{{ $warning }}</p>
         @endforeach
+        @if ($forecast = $prediction['forecast'] ?? null)
+            <div class="space-y-1 border-t border-slate-200 pt-2 dark:border-slate-700">
+                <p class="font-semibold">Closing forecast <span class="text-xs font-normal text-slate-600 dark:text-slate-300">· Uncalibrated scenarios, not probabilities</span></p>
+                @if ($forecast['state'] === 'ready')
+                    <ul class="space-y-1" aria-label="Closing forecast outcomes">
+                        @foreach ($forecast['outcomes'] as $outcome)
+                            <li class="flex flex-wrap gap-x-2 {{ $outcome['kind'] === 'none' ? 'font-semibold text-amber-800 dark:text-amber-200' : '' }}">
+                                <span class="w-24 shrink-0 font-semibold">{{ $outcome['band'] }}</span>
+                                <span>
+                                    @if ($outcome['line'] !== null)
+                                        <span class="font-mono">{{ $outcome['line'] }}</span> · choice {{ $outcome['choice'] }}{{ $outcome['kind'] === 'reserve' ? ' · reserve' : '' }}
+                                    @elseif ($outcome['kind'] === 'none')
+                                        No selected line available
+                                    @else
+                                        Unknown · a choice outside this package decides it
+                                    @endif
+                                </span>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+                <p class="text-xs" @if ($forecast['state'] === 'pending') role="status" @endif>{{ $forecast['reason'] }}</p>
+                @foreach ($forecast['notes'] as $note)
+                    <p class="text-xs">{{ $note }}</p>
+                @endforeach
+            </div>
+        @endif
         @if ($prediction['changes'])
             <div class="border-t border-slate-200 pt-2 dark:border-slate-700">
                 <p class="font-semibold">Last projection change</p>

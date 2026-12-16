@@ -5,6 +5,7 @@
         <span class="truncate">@if (! $prediction['available'])Unavailable @elseif ($prediction['likely'])<span class="font-mono font-semibold">{{ $prediction['likely'] }}</span> · Current hold @elseif ($prediction['exhausted']) All full @else Unknown @endif</span>
         @if ($prediction['stale'])<span class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500 dark:bg-amber-400" aria-hidden="true"></span><span class="sr-only"> · Stale shared bids; refresh recommended.</span>@endif
     </button>
+    @if (($prediction['forecast']['state'] ?? null) === 'pending')<span wire:poll.5s hidden></span>@endif
     <dialog id="bid-predictions" x-ref="predictions" wire:ignore.self aria-labelledby="bid-predictions-title" aria-describedby="bid-predictions-reason" @keydown.escape.stop @click="if ($event.target === $el) $el.close()" @close="$refs.predictionsTrigger.focus()" class="fixed inset-0 m-auto max-h-[80dvh] w-[calc(100%_-_2rem)] max-w-2xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
         <section class="space-y-4 p-5">
             <div class="flex items-center justify-between gap-3">
