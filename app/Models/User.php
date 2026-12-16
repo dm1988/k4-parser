@@ -175,6 +175,9 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
         return $this->deviceRememberToken;
     }
 
+    /**
+     * @phpstan-param mixed $value The token provider may pass a non-string value to clear the token.
+     */
     public function setRememberToken(mixed $value): void
     {
         $this->deviceRememberToken = is_string($value) && $value !== '' ? $value : null;
