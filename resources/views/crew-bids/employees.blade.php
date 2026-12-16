@@ -58,11 +58,11 @@
             @if ($snapshot)
                 <div class="grid gap-5 sm:grid-cols-[minmax(10rem,auto)_1fr] sm:items-center">
                     <div class="rounded-lg border-l-4 py-2 pl-4 {{ $prediction['likely'] ? 'border-[#C5A059]' : 'border-slate-300 dark:border-slate-600' }}">
-                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Likely hold</p>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Current hold</p>
                         @if ($prediction['likely'])
-                            <p class="font-mono text-4xl font-semibold text-[#C5A059]"><span class="sr-only">Likely hold: </span>{{ $prediction['likely'] }}</p>
+                            <p class="font-mono text-4xl font-semibold text-[#C5A059]"><span class="sr-only">Current hold: </span>{{ $prediction['likely'] }}</p>
                         @else
-                            <p class="text-xl font-semibold text-slate-500 dark:text-slate-400"><span class="sr-only">Likely hold: </span>Not established</p>
+                            <p class="text-xl font-semibold text-slate-500 dark:text-slate-400"><span class="sr-only">Current hold: </span>Not established</p>
                         @endif
                     </div>
                     <div class="space-y-2 text-sm">
@@ -72,6 +72,7 @@
                     </div>
                 </div>
 
+                @include('crew-bids.prediction-summary')
                 @if ($prediction['stale'])
                     <p role="status" class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-400/10 dark:text-amber-200">
                         <x-heroicon-o-clock class="h-5 w-5 shrink-0" aria-hidden="true" />

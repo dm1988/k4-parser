@@ -65,6 +65,10 @@ class CrewBidSnapshotTest extends TestCase
 
         $this->assertSame('CA', $ca->seat);
         $this->assertSame($fo->id, $refreshed->id);
+        $archive = DB::table('crew_bid_history')->sole();
+        $this->assertSame($fo->id, $archive->snapshot_id);
+        $this->assertStringNotContainsString('Example, Avery', $archive->payload);
+        $this->assertSame($fo->bidders, decrypt($archive->payload)['bidders']);
         $this->assertSame($other->bidders, $other->fresh()->bidders);
         $this->assertDatabaseCount('crew_bid_snapshots', 3);
         $http->assertSent(fn (Request $request): bool => ($request['ctl00$ContentPlaceHolder1$ddl_crewMembers'] ?? '') === 'View All' && ($request['__VIEWSTATE'] ?? '') === 'ca-state');

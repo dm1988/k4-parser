@@ -8,10 +8,12 @@ use App\Models\PilotSeniorityList;
 use App\Models\User;
 
 /**
+ * @phpstan-import-type Coverage from MonthlyBidList
+ *
  * @phpstan-type Bidder array{id: string, name: string, seniority: int, rank: int}
  * @phpstan-type LinePrediction array{status: string, label: string, capacity: ?int, remaining: ?int, bidders: list<Bidder>, occupants: list<Bidder>}
- * @phpstan-type Prediction array{available: bool, reason: string, stale: bool, checked_at: ?string, bidder: ?string, likely: ?string, basis: string, employees: array<string, array{name: string, seniority: int}>, lines: array<string, LinePrediction>}
- * @phpstan-type WorkspacePrediction array{available: bool, reason: string, stale: bool, checked_at: ?string, bidder: ?string, likely: ?string, basis: string, employees: array<string, array{name: string, seniority: int}>, lines: array<string, LinePrediction>, seniority_date: ?string, employee_name: ?string, employee_seniority: ?int}
+ * @phpstan-type Prediction array{exhausted:bool,order:list<string>,warnings:list<string>,available: bool, reason: string, stale: bool, checked_at: ?string, bidder: ?string, likely: ?string, basis: string, employees: array<string, array{name: string, seniority: int}>, lines: array<string, LinePrediction>}
+ * @phpstan-type WorkspacePrediction array{exhausted:bool,order:list<string>,warnings:list<string>,available: bool, reason: string, stale: bool, checked_at: ?string, bidder: ?string, likely: ?string, basis: string, employees: array<string, array{name: string, seniority: int}>, lines: array<string, LinePrediction>, seniority_date: ?string, employee_name: ?string, employee_seniority: ?int, coverage:?Coverage, changes:list<string>}
  */
 class PredictCrewBidLines
 {
@@ -83,9 +85,10 @@ class PredictCrewBidLines
         $unlisted = 0;
         if ($reason === null && $working !== null) {
             $bidders = $working->bidders;
-            $juniorSeniority = max(array_column($list->pilots, 'seniority'));
+            $pilots = $list->pilots;
+            $juniorSeniority = max(array_column($pilots, 'seniority'));
             foreach ($bidders as $id => &$bidder) {
-                $entry = $list->pilots[$id] ?? null;
+                $entry = $pilots[$id] ?? null;
                 if ($entry === null) {
                     $unlisted++;
                     $bidder['seniority'] = $juniorSeniority + $unlisted;
@@ -112,7 +115,16 @@ class PredictCrewBidLines
             $result['stale'] = $snapshot->stale();
         }
 
-        return $result + ['seniority_date' => $list?->effective_date->format('Y-m-d'), 'employee_name' => $pilot['name'] ?? null, 'employee_seniority' => $pilot['seniority'] ?? null];
+        $coverage = null;
+        $changes = [];
+        if ($result['available'] && $package && $working && $list && $pilot) {
+            $coverage = app(MonthlyBidList::class)->coverage($package, $seat, $list, $employee, $working->bidders);
+            if ($user->exists && $package->exists && $working->exists && $result['order'] !== [] && ($result['likely'] !== null || $result['exhausted'])) {
+                $changes = app(BidPredictionHistory::class)->record($user, $package, $working, $employee, $list->effective_date->format('Y-m-d').' '.$list->fingerprint, $result);
+            }
+        }
+
+        return $result + ['coverage' => $coverage, 'changes' => $changes, 'seniority_date' => $list?->effective_date->format('Y-m-d'), 'employee_name' => $pilot['name'] ?? null, 'employee_seniority' => $pilot['seniority'] ?? null];
     }
 
     /**
@@ -121,7 +133,7 @@ class PredictCrewBidLines
      */
     public function predict(?BidPackage $package, ?CrewBidSnapshot $snapshot, string $seat, string $employee, array $selections): array
     {
-        $result = ['available' => false, 'reason' => 'Refresh shared bids to enable predictions.', 'stale' => false, 'checked_at' => null,
+        $result = ['exhausted' => false, 'order' => [], 'warnings' => [], 'available' => false, 'reason' => 'Refresh shared bids to enable predictions.', 'stale' => false, 'checked_at' => null,
             'bidder' => null, 'likely' => null, 'basis' => 'Your current bid list', 'employees' => [], 'lines' => []];
         if ($package === null || $snapshot === null || $snapshot->period !== $package->period || $snapshot->fleet !== $package->fleet || $snapshot->seat !== $seat) {
             return $result;
@@ -226,20 +238,66 @@ class PredictCrewBidLines
                 $ordered[] = $numbers[$number] ?? '';
             }
         }
-        foreach ($ordered as $id) {
+        $result['order'] = $ordered;
+        foreach ($ordered as $index => $id) {
             $line = $result['lines'][$id] ?? null;
             if ($line === null || $line['status'] === 'unknown' || $line['status'] === 'ineligible') {
-                $result['reason'] = 'Likely hold unavailable: an earlier choice has an unknown line/capacity.';
+                $result['warnings'][] = 'Check your earlier choices before relying on this projection.';
+                $result['reason'] = 'Current hold unavailable: an earlier choice has an unknown line/capacity.';
                 break;
             }
             if ($line['status'] === 'available') {
                 $result['likely'] = $id;
                 $result['lines'][$id]['status'] = 'likely';
-                $result['lines'][$id]['label'] = 'Likely hold';
+                $result['lines'][$id]['label'] = 'Current hold';
+                $result['warnings'] = $this->warnings($line['remaining'], $id, array_slice($ordered, $index + 1), $result['lines']);
                 break;
             }
         }
 
+        if ($result['likely'] === null && ! $result['warnings']) {
+            $result['exhausted'] = $ordered !== [];
+            $result['warnings'][] = $ordered === [] ? 'No choices to project.' : 'All selected lines are full.';
+        }
+
         return $result;
+    }
+
+    /**
+     * @param  list<string>  $later
+     * @param  array<string,LinePrediction>  $lines
+     * @return list<string>
+     */
+    private function warnings(int $remaining, string $hold, array $later, array $lines): array
+    {
+        $warnings = [];
+        if ($remaining === 1) {
+            $warnings[] = 'Only one position remains after senior bids.';
+        }
+        if (! str_starts_with($hold, 'F')) {
+            $warnings[] = 'Current hold is a reserve line.';
+        }
+        if (str_starts_with($hold, 'F') && ! array_filter($later, static fn (string $id): bool => str_starts_with($id, 'F') || $id === '')) {
+            $warnings[] = 'This is your last selected flying line.';
+        }
+        $open = [];
+        foreach ($later as $id) {
+            $status = $lines[$id]['status'] ?? 'unknown';
+            if ($status === 'unknown' || $status === 'ineligible') {
+                $warnings[] = 'Fallback availability is uncertain.';
+
+                return $warnings;
+            }
+            if ($status === 'available') {
+                $open[] = $id;
+            }
+        }
+        if (! $open) {
+            $warnings[] = 'No available fallback remains.';
+        } elseif (! array_filter($open, static fn (string $id): bool => str_starts_with($id, 'F'))) {
+            $warnings[] = 'Only reserve fallbacks remain: '.implode(', ', $open).'.';
+        }
+
+        return $warnings;
     }
 }

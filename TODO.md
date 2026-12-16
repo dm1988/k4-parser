@@ -132,6 +132,12 @@ Confirm the production fleet records, apply the reserve fuel migration, run `Air
 
 # Completed Tasks
 
+## Completed: Crew bid prediction priorities 1–5
+
+Outcome (2026-12-16). Added monthly roster import, senior coverage, current hold and fallback warnings, and encrypted 90-day history with change explanations. The dated pilot list still governs allocation. Unmatched and conflicting monthly ranks remain unresolved. Import each fleet with `vendor/bin/sail artisan crew-bids:import-monthly-list "storage/app/private/Bid_Packages/January 2027 Bid List.xlsx" 2027-01 777 --no-interaction`. Add `--dry-run` to preview counts.
+
+Commit message `feat: show monthly bid coverage, current holds, fallback risk and projection changes`
+
 ## Completed: Document January 2027 bid prediction movement
 
 Outcome (2026-12-16). Recorded the F37 to F19 projection change, receipt comparison and proposed forecasting improvements in `docs/BID_PREDICTION_PERFORMANCE.md`. The January award remains unconfirmed.

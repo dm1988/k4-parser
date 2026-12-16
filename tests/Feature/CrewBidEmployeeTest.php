@@ -129,8 +129,8 @@ class CrewBidEmployeeTest extends TestCase
         $rows = $xpath->query('//table[caption[contains(., "Original submitted choice order")]]/tbody/tr');
         $cells = array_map(fn ($row): array => array_map(fn ($cell): string => trim($cell->textContent), iterator_to_array($row->childNodes)), iterator_to_array($rows));
         $cells = array_map(fn (array $row): array => array_values(array_filter($row, fn (string $text): bool => $text !== '')), $cells);
-        $this->assertSame([['1', 'R2', 'Likely hold', '2 / 2'], ['3', 'F1', 'Projected available', '2 / 2']], $cells);
-        $this->assertStringContainsString('Likely hold: R2', preg_replace('/\s+/', ' ', $xpath->query('//section[@aria-labelledby="shared-bids-title"]')->item(0)->textContent));
+        $this->assertSame([['1', 'R2', 'Current hold', '2 / 2'], ['3', 'F1', 'Projected available', '2 / 2']], $cells);
+        $this->assertStringContainsString('Current hold: R2', preg_replace('/\s+/', ' ', $xpath->query('//section[@aria-labelledby="shared-bids-title"]')->item(0)->textContent));
     }
 
     public function test_invalid_credentials_and_position_show_safe_feedback_without_flashing_input(): void

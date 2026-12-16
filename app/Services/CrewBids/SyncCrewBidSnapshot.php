@@ -6,6 +6,7 @@ use App\Exceptions\BidPortalException;
 use App\Models\BidPackage;
 use App\Models\CrewBidSnapshot;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use SensitiveParameter;
 
 class SyncCrewBidSnapshot
@@ -21,10 +22,17 @@ class SyncCrewBidSnapshot
         }
         try {
             $result = $this->portal->all($package, $employee, $password, $seat, $format);
-            $snapshot = CrewBidSnapshot::query()->updateOrCreate(['period' => $package->period, 'fleet' => $package->fleet, 'seat' => $seat], [
-                'portal_package_id' => $result['context']['package_id'], 'portal_revision' => $result['context']['package_revision'],
-                'retrieved_at' => $result['retrieved_at'], 'bidders' => $result['bidders'],
-            ]);
+            $snapshot = DB::transaction(function () use ($package, $seat, $result): CrewBidSnapshot {
+                $snapshot = CrewBidSnapshot::query()->firstOrNew(['period' => $package->period, 'fleet' => $package->fleet, 'seat' => $seat]);
+                $values = [
+                    'portal_package_id' => $result['context']['package_id'], 'portal_revision' => $result['context']['package_revision'],
+                    'retrieved_at' => $result['retrieved_at'], 'bidders' => $result['bidders'],
+                ];
+                app(BidPredictionHistory::class)->archive($snapshot, $values);
+                $snapshot->fill($values)->save();
+
+                return $snapshot;
+            });
 
             return ['snapshot' => $snapshot, 'download' => $result['download']];
         } finally {

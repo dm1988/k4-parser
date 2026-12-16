@@ -4,64 +4,15 @@ namespace App\Services\CrewBids;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
-use SimpleXMLElement;
-use ZipArchive;
 
 class ReadBidOverview
 {
     /** @return array{period: string, fleet: string, lines: array<string, array<string, mixed>>} */
     public function read(string $path): array
     {
-        $zip = new ZipArchive;
-        if ($zip->open($path) !== true) {
-            $this->invalid('The Overview must be a readable .xlsx workbook.');
-        }
-        try {
-            $workbook = $this->xml($zip, 'xl/workbook.xml');
-            if ((string) ($workbook->xpath('//*[local-name()="workbookPr"]')[0]['date1904'] ?? '') === '1') {
-                $this->invalid('The Overview uses an unsupported date system.');
-            }
-            $sheet = $workbook->xpath('//*[local-name()="sheet"]')[0] ?? null;
-            if ($sheet === null || ! preg_match('/\b(747|777)\s+(?:[a-z]+\s+\d{4}\s+)?Overview\b/i', (string) $sheet['name'], $fleetMatch)) {
-                $this->invalid('Select a 747 or 777 Overview workbook.');
-            }
-            $strings = [];
-            if ($zip->locateName('xl/sharedStrings.xml') !== false) {
-                foreach ($this->xml($zip, 'xl/sharedStrings.xml')->xpath('//*[local-name()="si"]') ?: [] as $item) {
-                    $strings[] = implode('', array_map(strval(...), $item->xpath('.//*[local-name()="t"]') ?: []));
-                }
-            }
-            $relationships = $this->xml($zip, 'xl/_rels/workbook.xml.rels');
-            $relationshipId = (string) $sheet->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships')['id'];
-            $target = null;
-            foreach ($relationships->children() as $relationship) {
-                if ((string) $relationship['Id'] === $relationshipId && (string) $relationship['TargetMode'] !== 'External') {
-                    $target = (string) $relationship['Target'];
-                }
-            }
-            if ($target === null || str_contains($target, '..')) {
-                $this->invalid('The Overview worksheet relationship is invalid.');
-            }
-            $sheetPath = str_starts_with($target, '/') ? ltrim($target, '/') : 'xl/'.$target;
-            $rows = [];
-            foreach ($this->xml($zip, $sheetPath)->xpath('//*[local-name()="sheetData"]/*[local-name()="row"]') ?: [] as $row) {
-                $cells = [];
-                foreach ($row->children() as $cell) {
-                    $column = preg_replace('/\d/', '', (string) $cell['r']);
-                    $value = (string) $cell->v;
-                    $cells[$column] = trim(match ((string) $cell['t']) {
-                        's' => $strings[(int) $value] ?? '',
-                        'inlineStr' => implode('', array_map(strval(...), $cell->xpath('.//*[local-name()="t"]') ?: [])),
-                        default => $value,
-                    });
-                }
-                $rows[] = $cells;
-            }
+        [$fleet, $rows] = (new ReadBidWorkbook)->read($path);
 
-            return $this->normalize($rows, $fleetMatch[1]);
-        } finally {
-            $zip->close();
-        }
+        return $this->normalize($rows, $fleet);
     }
 
     /** @param list<array<string, string>> $rows
@@ -156,24 +107,6 @@ class ReadBidOverview
         }
 
         return $name;
-    }
-
-    private function xml(ZipArchive $zip, string $name): SimpleXMLElement
-    {
-        $stat = $zip->statName($name);
-        if ($stat === false || $stat['size'] > 8_000_000) {
-            $this->invalid('The Overview has missing or oversized worksheet data.');
-        }
-        $data = $zip->getFromName($name);
-        if ($data === false || stripos($data, '<!DOCTYPE') !== false || stripos($data, '<!ENTITY') !== false) {
-            $this->invalid('The Overview XML is invalid.');
-        }
-        $xml = @simplexml_load_string($data, SimpleXMLElement::class, LIBXML_NONET);
-        if ($xml === false) {
-            $this->invalid('The Overview XML could not be read.');
-        }
-
-        return $xml;
     }
 
     private function invalid(string $message): never

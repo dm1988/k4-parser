@@ -1,10 +1,12 @@
 <?php
 
 use App\Models\RememberToken;
+use App\Services\CrewBids\BidPredictionHistory;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
+Schedule::call(fn () => app(BidPredictionHistory::class)->prune())->name('prune-bid-history')->daily()->onOneServer();
 Schedule::command('app:cleanup-user-uploads')->daily();
 Schedule::command('model:prune', ['--model' => [RememberToken::class]])->daily()->onOneServer();
 Schedule::command('system:check-alerts')->hourly()->onOneServer()->withoutOverlapping();

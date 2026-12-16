@@ -178,7 +178,7 @@ class CrewBidPredictionTest extends TestCase
         $snapshot = CrewBidSnapshot::factory()->create();
 
         $component = Livewire::actingAs($user)->test(CrewBids::class)
-            ->assertSeeText('Likely hold R2')->assertSee('Projected unavailable')->assertDontSee('Example, Avery')
+            ->assertSeeText('Current hold R2')->assertSee('Projected unavailable')->assertDontSee('Example, Avery')
             ->assertDontSee('Predict for bidder')->assertDontSee('Submitted bids for this line:');
 
         $document = new DOMDocument;
@@ -257,7 +257,7 @@ class CrewBidPredictionTest extends TestCase
         $snapshot->update(['retrieved_at' => now()]);
         $predictions->call('$refresh')
             ->assertDontSee('Update submitted bids')
-            ->assertSeeText('Likely hold R2')
+            ->assertSeeText('Current hold R2')
             ->assertDispatched('bid-projections-updated')
             ->assertDontSee('Inspect UTC dates');
 
@@ -283,10 +283,10 @@ class CrewBidPredictionTest extends TestCase
         $document = new DOMDocument;
         @$document->loadHTML('<?xml encoding="UTF-8">'.$component->html());
         $xpath = new DOMXPath($document);
-        $this->assertStringNotContainsString('Likely hold', $xpath->query('//header//button[@aria-controls="bid-predictions"]')->item(0)->textContent);
+        $this->assertStringNotContainsString('Current hold', $xpath->query('//header//button[@aria-controls="bid-predictions"]')->item(0)->textContent);
         $this->assertSame(1, $xpath->query('//dialog[@id="bid-predictions"]//p[@id="bid-predictions-reason" and contains(., "Link your employee number once")]')->length);
         $this->assertSame(0, $xpath->query('//dialog[@id="bid-predictions"]//table')->length);
-        $this->assertSame(0, $xpath->query('//article//span[@role="img" and (contains(@aria-label, "Projected available") or contains(@aria-label, "Likely hold"))]')->length);
+        $this->assertSame(0, $xpath->query('//article//span[@role="img" and (contains(@aria-label, "Projected available") or contains(@aria-label, "Current hold"))]')->length);
     }
 
     public function test_fresh_shared_bids_hide_the_stale_refresh_action_without_changing_the_private_list(): void
