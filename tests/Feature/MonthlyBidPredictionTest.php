@@ -97,6 +97,6 @@ class MonthlyBidPredictionTest extends TestCase
         $bidders = $snapshot->bidders;
         $bidders[910003]['numbers'] = [];
         $snapshot->bidders = $bidders;
-        $this->assertFalse($service->predict($package,$snapshot,'FO','910003',[])['exhausted']);
+        $this->assertFalse($service->predict($package, $snapshot, 'FO', '910003', [])['exhausted']);
     }
 }

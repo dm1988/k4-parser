@@ -69,13 +69,14 @@ Replay each period using only information available 72, 48, 24, 12 and 1 hour be
 Track exact-line accuracy, signed and absolute preference gaps, probability calibration and how often a reassuring forecast preceded exhaustion of all selected lines. Report awards outside the submitted list separately because they have no preference rank. Use earlier months for model development and later months for evaluation.
 
 ### Recommended implementation order
-| Priority | Improvement | Effort | Value |
-|---|---|---|---|
-| 1 | Monthly bidding list import | Medium | Very high |
-| 2 | Outstanding senior bidder coverage | Low | Very high |
-| 3 | Current hold and vulnerability indicators | Low | Very high |
-| 4 | Historical snapshots and movement explanations | Medium | High |
-| 5 | Bid exhaustion warnings | Low | High |
-| 6 | Monte Carlo forecasting | High | Very high |
-| 7 | Historical behavior modeling | High | High |
-| 8 | Alternative line recommendations | Medium | High |
+
+| Priority | Improvement | Effort | Value | Status |
+| --- | --- | --- | --- | --- |
+| 1 | Monthly bidding list import | Medium | Very high | Implemented |
+| 2 | Outstanding senior bidder coverage | Low | Very high | Implemented |
+| 3 | Current hold and vulnerability indicators | Low | Very high | Implemented |
+| 4 | Historical snapshots and movement explanations | Medium | High | Implemented |
+| 5 | Bid exhaustion warnings | Low | High | Implemented |
+| 6 | Monte Carlo forecasting | High | Very high | Implemented |
+| 7 | Historical behavior modeling | High | High | Planned |
+| 8 | Alternative line recommendations | Medium | High | Planned |

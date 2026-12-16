@@ -138,6 +138,12 @@ Outcome (2026-12-16). Added an uncalibrated closing forecast beside the current 
 
 Commit message `feat: forecast the closing bid hold with Monte Carlo scenarios`
 
+## Completed: Resolve monthly bid Pint failures
+
+Pint corrected argument spacing in the monthly bid prediction test. The monthly bid list service already matched Pint’s formatting rules.
+
+Commit message `style: fix spacing in monthly bid prediction test`
+
 ## Completed: Resolve Larastan warning in the remember-token setter
 
 Documented that `User::setRememberToken()` accepts mixed input because the device token provider can pass non-string values to Laravel’s fallback. The setter still clears the token for empty or invalid values.
