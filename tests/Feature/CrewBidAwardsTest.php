@@ -46,9 +46,9 @@ class CrewBidAwardsTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $package = BidPackage::factory()->create();
 
-        Livewire::test(ListBidAwardReports::class)->callAction('importAwards', data: ['package_id' => $package->id, 'awardFile' => $this->pdf()])
+        Livewire::test(ListBidAwardReports::class)->callAction('importAwards', data: ['awardFiles' => [$this->pdf()]])
             ->assertHasNoActionErrors()->assertNotified('Awards imported');
-        Livewire::test(ListBidAwardReports::class)->callAction('importAwards', data: ['package_id' => $package->id, 'awardFile' => $this->pdf()])
+        Livewire::test(ListBidAwardReports::class)->callAction('importAwards', data: ['awardFiles' => [$this->pdf()]])
             ->assertHasNoActionErrors()->assertNotified('Awards imported');
 
         $report = BidAwardReport::query()->sole();
@@ -66,11 +66,58 @@ class CrewBidAwardsTest extends TestCase
         $existing = BidAwardReport::factory()->create();
         $otherMonth = BidPackage::factory()->create(['period' => '2026-12']);
 
-        Livewire::test(ListBidAwardReports::class)->callAction('importAwards', data: ['package_id' => $otherMonth->id, 'awardFile' => $this->pdf()])
-            ->assertHasActionErrors(['awardFile']);
+        Livewire::test(ListBidAwardReports::class)->callAction('importAwards', data: ['package_ids' => [$otherMonth->id], 'awardFiles' => [$this->pdf()]])
+            ->assertHasActionErrors(['package_ids']);
 
         $this->assertDatabaseCount('bid_award_reports', 1);
         $this->assertModelExists($existing);
+    }
+
+    public function test_both_fleets_upload_together_and_match_packages_from_the_pdf(): void
+    {
+        Storage::fake('local');
+        $this->actingAs(User::factory()->admin()->create());
+        $b777 = BidPackage::factory()->create();
+        $b747 = BidPackage::factory()->create(['fleet' => '747']);
+
+        Livewire::test(ListBidAwardReports::class)->callAction('importAwards', data: ['awardFiles' => [$this->pdf('747'), $this->pdf()]])
+            ->assertHasNoActionErrors()->assertNotified('Awards imported');
+
+        $this->assertDatabaseCount('bid_award_reports', 2);
+        $this->assertDatabaseHas('bid_award_reports', ['bid_package_id' => $b747->id, 'fleet' => '747', 'period' => '2026-11']);
+        $this->assertDatabaseHas('bid_award_reports', ['bid_package_id' => $b777->id, 'fleet' => '777', 'period' => '2026-11']);
+    }
+
+    public function test_one_unmatched_pdf_names_the_file_and_imports_nothing(): void
+    {
+        Storage::fake('local');
+        $this->actingAs(User::factory()->admin()->create());
+        BidPackage::factory()->create();
+        BidPackage::factory()->create(['fleet' => '747', 'published_at' => null]);
+        BidPackage::factory()->create(['fleet' => '747', 'archived_at' => now()]);
+
+        Livewire::test(ListBidAwardReports::class)->callAction('importAwards', data: ['awardFiles' => [$this->pdf(), $this->pdf('747')]])
+            ->assertHasActionErrors(['awardFiles' => '747 awards.pdf — No published 2026-11 B747 schedule package is available. Publish it first, then retry.']);
+
+        $this->assertDatabaseEmpty('bid_award_reports');
+    }
+
+    public function test_multiple_published_revisions_require_one_explicit_selection(): void
+    {
+        Storage::fake('local');
+        $this->actingAs(User::factory()->admin()->create());
+        $older = BidPackage::factory()->create();
+        $newer = BidPackage::factory()->create();
+
+        Livewire::test(ListBidAwardReports::class)->callAction('importAwards', data: ['awardFiles' => [$this->pdf()]])
+            ->assertHasActionErrors(['awardFiles' => '777 awards.pdf — 2026-11 B777 has more than one published schedule revision. Select the one matching these awards.']);
+        Livewire::test(ListBidAwardReports::class)->callAction('importAwards', data: ['package_ids' => [$older->id, $newer->id], 'awardFiles' => [$this->pdf()]])
+            ->assertHasActionErrors(['awardFiles' => '777 awards.pdf — Select only one 2026-11 B777 schedule revision.']);
+        $this->assertDatabaseEmpty('bid_award_reports');
+
+        Livewire::test(ListBidAwardReports::class)->callAction('importAwards', data: ['package_ids' => [$older->id], 'awardFiles' => [$this->pdf()]])
+            ->assertHasNoActionErrors();
+        $this->assertSame($older->id, BidAwardReport::query()->sole()->bid_package_id);
     }
 
     public function test_ambiguous_or_missing_crew_ids_are_rejected(): void
@@ -293,21 +340,21 @@ class CrewBidAwardsTest extends TestCase
         return BidAwardReport::factory()->create(['bid_package_id' => $package->id]);
     }
 
-    private function layout(): string
+    private function layout(string $fleet = '777'): string
     {
         $row = static fn (array $values): string => vsprintf('%-10s%-12s%-20s%-8s%-12s%-12s%-32s%s', $values);
 
-        return implode("\n", ['Awarded Bids 777 Fleet', $row(['Type', 'Month', 'Bid Line Awarded', ' Class', 'Astro ID', 'Crew ID', 'Name', 'Bid Choice Awarded']),
-            $row(['777', '11/2026', '', '', '', '', '', '']),
+        return implode("\n", ['Awarded Bids '.($fleet === '747' ? '- 400' : '777').' Fleet', $row(['Type', 'Month', 'Bid Line Awarded', ' Class', 'Astro ID', 'Crew ID', 'Name', 'Bid Choice Awarded']),
+            $row([$fleet, '11/2026', '', '', '', '', '', '']),
             $row(['', '', '1', 'FO', '1001', '910001', 'Example, Avery', '2']),
             $row(['', '', '1', 'CA', '', '910002', 'Sample, Morgan', '1']),
             $row(['', '', '2', 'FO', '1003', '910003', 'Unrelated, Taylor', '0'])]);
     }
 
-    private function pdf(): UploadedFile
+    private function pdf(string $fleet = '777'): UploadedFile
     {
         $stream = "BT /F1 8 Tf 12 TL 20 760 Td\n";
-        foreach (explode("\n", $this->layout()) as $line) {
+        foreach (explode("\n", $this->layout($fleet)) as $line) {
             $stream .= '('.str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $line).") Tj T*\n";
         }
         $stream .= 'ET';
@@ -327,6 +374,6 @@ class CrewBidAwardsTest extends TestCase
         }
         $pdf .= "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n".$xref."\n%%EOF";
 
-        return UploadedFile::fake()->createWithContent('awards.pdf', $pdf);
+        return UploadedFile::fake()->createWithContent($fleet.' awards.pdf', $pdf);
     }
 }

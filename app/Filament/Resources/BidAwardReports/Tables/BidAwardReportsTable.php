@@ -32,6 +32,6 @@ class BidAwardReportsTable
                 DeleteAction::make()->label('Remove report')->modalDescription('Remove this awards report from the workspace selector and disable its downloads. Bid packages and personal bid lists remain available.'),
             ])
             ->emptyStateHeading('No awards uploaded')
-            ->emptyStateDescription('Upload a text-based awards PDF and choose its published schedule revision.');
+            ->emptyStateDescription('Upload the B747 and B777 awards PDFs. Each one is matched to its published schedule package.');
     }
 }

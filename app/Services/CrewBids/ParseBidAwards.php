@@ -61,7 +61,7 @@ class ParseBidAwards
 
     private function invalid(string $message): never
     {
-        throw ValidationException::withMessages(['awardFile' => $message]);
+        throw ValidationException::withMessages(['awardFiles' => $message]);
     }
 
     /** @return list<int> */

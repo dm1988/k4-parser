@@ -13,7 +13,7 @@ Direct authenticated retrieval from `https://crewbids.kalittaair.com/Pages/AllBi
 - `storage/app/private/saved_html_pages/Awarded Bid Lines - Not present.htm`
 - `storage/app/private/saved_html_pages/Awarded Bid Lines - Not present2.htm`
 
-Existing bid packages that predate exact per-duty UTC clock retention can display known flights and occupied/transition dates, but require a reviewed source reimport for complete timed duty exports. Missing times remain explicitly unavailable; known reserve dates export as all-day assignments without inferred duty hours. Retain explicit package-revision selection when importing awards; an ambiguous numeric line mapping does not establish a schedule.
+Existing bid packages that predate exact per-duty UTC clock retention can display known flights and occupied/transition dates, but require a reviewed source reimport for complete timed duty exports. Missing times remain explicitly unavailable; known reserve dates export as all-day assignments without inferred duty hours. Awards uploads accept several PDFs at once and match each to its package by the month and fleet in the PDF. Retain explicit package-revision selection when a month and fleet has more than one published revision; an ambiguous numeric line mapping does not establish a schedule.
 
 Browser acceptance remains for narrow/desktop layouts, both themes, keyboard navigation, dropdown switching, gear-only admin access and real calendar-client imports. The supplied December 2026 PDFs parsed completely during implementation (747: 404 awards; 777: 335 awards), including missing Astro IDs and the shifted Class header.
 
