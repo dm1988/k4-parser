@@ -50,7 +50,7 @@ class BidPackageResource extends Resource
         return Action::make($replace ? 'replaceSources' : 'import')
             ->label($replace ? 'Replace draft sources' : 'Import package')
             ->authorize(fn (?BidPackage $record): bool => $replace ? Gate::allows('update', $record) : Gate::allows('create', BidPackage::class))
-            ->modalDescription('Upload up to three files: one Lines PDF, one Trips PDF, and one Overview XLSX, up to 12 MB each. Sources must match. Partial coverage is allowed and shown in the preview. Uploaded files are deleted after parsing. Replacing sources requires the complete desired file set.')
+            ->modalDescription('Upload a Lines PDF, Trips PDF or Overview XLSX, up to 12 MB each. You can include the optional Monthly Bid List XLSX for both fleets. All sources must match the bid month. Replacing draft sources requires the full set of package files you want to keep.')
             ->modalSubmitActionLabel('Prepare preview')
             ->schema(fn (Schema $schema): Schema => $schema->model(BidPackage::class)->components([
                 FileUpload::make('files')
@@ -67,20 +67,21 @@ class BidPackageResource extends Resource
                     ->visibility('private')
                     ->storeFiles(false)
                     ->previewable(false),
+                static::monthlyListUpload(),
             ]))
             ->action(function (array $data, ?BidPackage $record, Page $livewire, Action $action) use ($replace): void {
                 $form = $livewire->getSchema((string) $livewire->getMountedActionSchemaName());
                 try {
-                    $package = app(ImportBidPackage::class)->handle(array_values($data['files']), $replace ? $record?->id : null);
+                    $package = app(ImportBidPackage::class)->handle(array_values($data['files']), $replace ? $record?->id : null, $data['monthlyList'] ?? null);
                 } catch (ValidationException $exception) {
                     $path = $form->getStatePath();
-                    $form->fill(['files' => []]);
+                    $form->fill(['files' => [], 'monthlyList' => null]);
                     throw ValidationException::withMessages(collect($exception->errors())->mapWithKeys(fn (array $messages, string $key): array => [$path.'.'.$key => $messages])->all());
                 } catch (AuthorizationException $exception) {
                     throw $exception;
                 } catch (Throwable $exception) {
                     report($exception);
-                    $form->fill(['files' => []]);
+                    $form->fill(['files' => [], 'monthlyList' => null]);
                     Notification::make()->danger()->title('Import failed')->body('The current package is unchanged. Check the source files and try again.')->send();
                     $action->halt();
 
@@ -91,12 +92,26 @@ class BidPackageResource extends Resource
             });
     }
 
+    public static function monthlyListUpload(): FileUpload
+    {
+        return FileUpload::make('monthlyList')
+            ->label('Monthly Bid List XLSX')
+            ->maxSize(12288)
+            ->acceptedFileTypes(['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+            ->rules(['extensions:xlsx'])
+            ->preventFilePathTampering()
+            ->disk('local')
+            ->visibility('private')
+            ->storeFiles(false)
+            ->previewable(false);
+    }
+
     public static function fetchPortalAction(): Action
     {
         return Action::make('fetchPortal')
             ->label('Fetch from CrewBids')
             ->authorize(fn (): bool => Gate::allows('create', BidPackage::class))
-            ->modalDescription('Fetch the public Lines PDF, Trips PDF, and Overview workbook for one fleet and bid month. A complete first release publishes automatically. Changed content becomes a draft for review; missing or invalid files leave current packages unchanged.')
+            ->modalDescription('Fetch the public Lines PDF, Trips PDF and Overview workbook for one fleet and bid month. If the Monthly Bid List XLSX is available, fill any missing roster for either fleet. A complete first release publishes automatically. Changed package files create a draft for review.')
             ->modalSubmitActionLabel('Fetch package')
             ->schema([
                 TextInput::make('period')

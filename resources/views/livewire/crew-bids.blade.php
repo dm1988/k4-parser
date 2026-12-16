@@ -170,12 +170,15 @@
                 <button type="submit" wire:loading.attr="disabled" wire:target="importSeniority" class="min-h-11 rounded-lg bg-[#1B365D] px-4 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50"><span wire:loading.remove wire:target="importSeniority">Import seniority PDF</span><span wire:loading wire:target="importSeniority" role="status">Importing seniority…</span></button>
                 @error('seniorityUrl')<p role="alert" class="text-sm text-amber-800 dark:text-amber-200">{{ $message }}</p>@enderror
             </form>
-            <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Lines PDF, Trips PDF, Overview .xlsx. Up to 3 files, 12 MB each. Partial packages identify unavailable details.</p>
+            <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Lines PDF, Trips PDF and Overview XLSX, up to 12 MB each. Partial packages identify unavailable details.</p>
             <form wire:submit="previewImport" class="mt-4 flex flex-col items-start gap-4">
                 <label class="text-sm">Package files<input type="file" wire:model="files" wire:loading.attr="disabled" wire:target="previewImport,publishImport" multiple accept=".pdf,.xlsx" class="mt-1 block max-w-full text-sm"></label>
-                <p wire:loading wire:target="files" role="status" class="text-xs text-slate-500 dark:text-slate-400">Uploading package files…</p>
+                <label class="text-sm">Monthly Bid List XLSX (optional)<input type="file" wire:model="monthlyList" wire:loading.attr="disabled" wire:target="previewImport,publishImport" accept=".xlsx" class="mt-1 block max-w-full text-sm"></label>
+                <p class="text-xs text-slate-500 dark:text-slate-400">The monthly workbook imports seniority for both fleets.</p>
+                @error('monthlyList')<p role="alert" class="text-sm text-amber-800 dark:text-amber-200">{{ $message }}</p>@enderror
+                <p wire:loading wire:target="files,monthlyList" role="status" class="text-xs text-slate-500 dark:text-slate-400">Uploading package files…</p>
                 <p class="text-xs text-slate-500 dark:text-slate-400">Package dates/times are UTC. Blank Overview date cells represent days off.</p>
-                <button type="submit" wire:loading.attr="disabled" wire:target="files,previewImport,publishImport" class="min-h-11 rounded-lg bg-[#1B365D] px-4 font-semibold text-white disabled:opacity-50"><span wire:loading.remove wire:target="previewImport">Preview import</span><span wire:loading wire:target="previewImport" role="status">Preparing preview…</span></button>
+                <button type="submit" wire:loading.attr="disabled" wire:target="files,monthlyList,previewImport,publishImport" class="min-h-11 rounded-lg bg-[#1B365D] px-4 font-semibold text-white disabled:opacity-50"><span wire:loading.remove wire:target="previewImport">Preview import</span><span wire:loading wire:target="previewImport" role="status">Preparing preview…</span></button>
             </form>
             @if ($draft)
                 <div class="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700">

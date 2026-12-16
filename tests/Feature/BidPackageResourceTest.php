@@ -16,6 +16,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
@@ -23,6 +24,7 @@ use Livewire\Livewire;
 use RuntimeException;
 use Smalot\PdfParser\Document;
 use Smalot\PdfParser\Parser;
+use Tests\Fixtures\MonthlyBidWorkbook;
 use Tests\TestCase;
 
 class BidPackageResourceTest extends TestCase
@@ -153,8 +155,10 @@ class BidPackageResourceTest extends TestCase
     public function test_duplicate_import_reuses_draft_and_published_package(): void
     {
         $this->actingAs(User::factory()->admin()->create());
+        Storage::fake('local');
         $this->mockPdf(calls: 3);
-        Livewire::test(ListBidPackages::class)->callAction('import', data: ['files' => [$this->pdf()]]);
+        Livewire::test(ListBidPackages::class)->callAction('import', data: ['files' => [$this->pdf()]])
+            ->assertHasNoActionErrors();
         $package = BidPackage::query()->sole();
         Livewire::test(ListBidPackages::class)->callAction('import', data: ['files' => [$this->pdf()]])
             ->assertRedirect(BidPackageResource::getUrl('view', ['record' => $package]));
@@ -162,6 +166,47 @@ class BidPackageResourceTest extends TestCase
         Livewire::test(ListBidPackages::class)->callAction('import', data: ['files' => [$this->pdf()]])
             ->assertRedirect(BidPackageResource::getUrl('view', ['record' => $package]));
         $this->assertDatabaseCount('bid_packages', 1);
+    }
+
+    public function test_admin_can_include_a_monthly_workbook_in_the_package_dialog(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        Storage::fake('local');
+        $this->mockPdf();
+
+        Livewire::test(ListBidPackages::class)->callAction('import', data: [
+            'files' => [$this->pdf()],
+            'monthlyList' => MonthlyBidWorkbook::upload(),
+        ])->assertHasNoActionErrors();
+
+        $this->assertDatabaseCount('bid_packages', 1);
+        $this->assertDatabaseCount('monthly_bid_lists', 2);
+        $this->assertDatabaseHas('monthly_bid_lists', ['period' => '2026-11', 'fleet' => '747']);
+        $this->assertDatabaseHas('monthly_bid_lists', ['period' => '2026-11', 'fleet' => '777']);
+        $this->assertSame([], Storage::disk('local')->allFiles('livewire-tmp'));
+    }
+
+    public function test_admin_can_add_both_rosters_to_a_published_package_without_changing_it(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        Storage::fake('local');
+        $package = BidPackage::factory()->create()->fresh();
+
+        Livewire::test(ViewBidPackage::class, ['record' => $package->id])
+            ->assertSee('Monthly bid list')->assertSee('Not imported')
+            ->callAction('importMonthlyList', data: ['monthlyList' => MonthlyBidWorkbook::upload(otherMonth: 'December 2026')])
+            ->assertHasActionErrors(['monthlyList']);
+        $this->assertDatabaseCount('monthly_bid_lists', 0);
+
+        Livewire::test(ViewBidPackage::class, ['record' => $package->id])
+            ->callAction('importMonthlyList', data: ['monthlyList' => MonthlyBidWorkbook::upload()])
+            ->assertHasNoActionErrors()->assertNotified('Monthly bid list imported for both fleets');
+
+        Livewire::test(ViewBidPackage::class, ['record' => $package->id])
+            ->assertSeeHtmlInOrder(['Monthly bid list', 'Imported', 'Source coverage']);
+        $this->assertTrue($package->getRawOriginal() === $package->fresh()->getRawOriginal(), 'The monthly list import changed the package.');
+        $this->assertSame(['747', '777'], DB::table('monthly_bid_lists')->orderBy('fleet')->pluck('fleet')->all());
+        $this->assertSame([], Storage::disk('local')->allFiles('livewire-tmp'));
     }
 
     public function test_owner_replaces_sources_of_unused_draft_without_publishing(): void

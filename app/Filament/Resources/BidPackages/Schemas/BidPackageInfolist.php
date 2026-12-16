@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\BidPackages\Schemas;
 
 use App\Models\BidPackage;
+use App\Services\CrewBids\MonthlyBidList;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -25,6 +26,8 @@ class BidPackageInfolist
                     TextEntry::make('line_count')->label('Lines')->state(fn (BidPackage $record): int => count($record->payload['lines'] ?? [])),
                     TextEntry::make('trip_count')->label('Trips')->state(fn (BidPackage $record): int => count($record->payload['trips'] ?? [])),
                     TextEntry::make('workspace_count')->label('Saved workspaces')->state(fn (BidPackage $record): int => $record->workspaces()->count()),
+                    TextEntry::make('monthly_bid_list')->label('Monthly bid list')
+                        ->state(fn (BidPackage $record): string => app(MonthlyBidList::class)->imported($record) ? 'Imported' : 'Not imported')->badge(),
                 ])->columns(3)->columnSpanFull(),
             Section::make('Source coverage')->description('Missing sources can leave details unavailable. Review coverage before publishing. Sources are not retained after parsing.')
                 ->schema(array_map(fn (string $source): TextEntry => TextEntry::make('coverage_'.$source)

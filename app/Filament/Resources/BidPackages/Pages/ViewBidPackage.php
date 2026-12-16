@@ -4,6 +4,7 @@ namespace App\Filament\Resources\BidPackages\Pages;
 
 use App\Actions\CrewBids\ArchiveBidPackage;
 use App\Actions\CrewBids\DeleteBidPackage;
+use App\Actions\CrewBids\ImportBidPackage;
 use App\Actions\CrewBids\PublishBidPackage;
 use App\Filament\Resources\BidPackages\BidPackageResource;
 use App\Models\BidPackage;
@@ -11,7 +12,9 @@ use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 class ViewBidPackage extends ViewRecord
 {
@@ -21,6 +24,27 @@ class ViewBidPackage extends ViewRecord
     {
         return [
             BidPackageResource::importAction(true),
+            Action::make('importMonthlyList')
+                ->label('Upload monthly bid list')
+                ->authorize('view')
+                ->modalDescription('Upload the workbook for this package’s bid month. Both fleet sheets will replace any existing monthly lists for that month.')
+                ->schema(fn (Schema $schema): Schema => $schema->model(BidPackage::class)->components([
+                    BidPackageResource::monthlyListUpload()->required(),
+                ]))
+                ->action(function (array $data, BidPackage $record): void {
+                    try {
+                        app(ImportBidPackage::class)->attachMonthlyList($record, $data['monthlyList']);
+                    } catch (ValidationException $exception) {
+                        $form = $this->getSchema((string) $this->getMountedActionSchemaName());
+                        $path = $form->getStatePath();
+                        $form->fill(['monthlyList' => null]);
+
+                        throw ValidationException::withMessages([$path.'.monthlyList' => $exception->getMessage()]);
+                    }
+
+                    Notification::make()->success()->title('Monthly bid list imported for both fleets')->send();
+                    $this->redirect(BidPackageResource::getUrl('view', ['record' => $record]));
+                }),
             Action::make('publish')
                 ->label('Publish shared package')
                 ->authorize('publish')

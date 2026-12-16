@@ -132,6 +132,12 @@ Confirm the production fleet records, apply the reserve fuel migration, run `Air
 
 # Completed Tasks
 
+## Completed: Monthly bid list uploads and portal import
+
+Outcome (2026-12-16). The package upload dialog accepts the monthly workbook alongside the package documents. Admins can also upload it from an existing package. Both worksheet headings must match the package month, and the two rosters save together. Filament shows import status by month and fleet. The portal imports any missing rosters when the workbook is available, including for packages already imported.
+
+Commit message `feat: import monthly bid lists from package uploads and CrewBids`
+
 ## Completed: Crew bid prediction priorities 1–5
 
 Outcome (2026-12-16). Added monthly roster import, senior coverage, current hold and fallback warnings, and encrypted 90-day history with change explanations. The dated pilot list still governs allocation. Unmatched and conflicting monthly ranks remain unresolved. Import each fleet with `vendor/bin/sail artisan crew-bids:import-monthly-list "storage/app/private/Bid_Packages/January 2027 Bid List.xlsx" 2027-01 777 --no-interaction`. Add `--dry-run` to preview counts.

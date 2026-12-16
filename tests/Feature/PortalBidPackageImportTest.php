@@ -6,14 +6,17 @@ use App\Actions\CrewBids\ImportPortalBidPackage;
 use App\Models\BidPackage;
 use App\Models\User;
 use App\Services\CrewBids\DownloadPortalBidPackage;
+use App\Services\CrewBids\MonthlyBidList;
 use App\Services\CrewBids\ParseBidDocuments;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use RuntimeException;
+use Tests\Fixtures\MonthlyBidWorkbook;
 use Tests\TestCase;
 
 class PortalBidPackageImportTest extends TestCase
@@ -27,15 +30,40 @@ class PortalBidPackageImportTest extends TestCase
             'https://crewbids.kalittaair.com/hyperlinks/777%20December%202026%20Lines.pdf' => Http::response('%PDF-lines', 200, ['Content-Type' => 'application/pdf']),
             'https://crewbids.kalittaair.com/hyperlinks/777%20December%202026%20Trips.pdf' => Http::response('%PDF-trips', 200, ['Content-Type' => 'application/pdf']),
             'https://crewbids.kalittaair.com/hyperlinks/777%20December%202026%20Overview.xlsx' => Http::response("PK\x03\x04overview", 200, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']),
+            'https://crewbids.kalittaair.com/hyperlinks/December%202026%20Bid%20List.xlsx' => Http::response('', 404),
         ]);
 
         $files = app(DownloadPortalBidPackage::class)->download('2026-12', '777');
 
         $this->assertSame(['777 December 2026 Lines.pdf', '777 December 2026 Trips.pdf', '777 December 2026 Overview.xlsx'], array_map(fn (UploadedFile $file): string => $file->getClientOriginalName(), $files));
         $this->assertSame('%PDF-lines', file_get_contents($files[0]->getPathname()));
-        Http::assertSentCount(3);
+        Http::assertSentCount(4);
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://crewbids.kalittaair.com/hyperlinks/777%20December%202026%20Overview.xlsx');
         app(DownloadPortalBidPackage::class)->cleanup($files);
+    }
+
+    public function test_portal_import_fills_missing_rosters_even_when_the_package_already_exists(): void
+    {
+        $owner = User::factory()->admin()->create();
+        $data = $this->parsed('existing-package');
+        BidPackage::factory()->create(['period' => '2026-12', 'fingerprint' => $data['fingerprint']]);
+        app(MonthlyBidList::class)->store('2026-12', '777', ['CA' => ['manual'], 'FO' => ['manual'], 'special' => []]);
+        $existing = DB::table('monthly_bid_lists')->value('roster');
+        $workbook = MonthlyBidWorkbook::upload('December 2026');
+        Http::preventStrayRequests();
+        Http::fake([
+            '*/777%20December%202026%20Lines.pdf' => Http::response('%PDF-lines', 200, ['Content-Type' => 'application/pdf']),
+            '*/777%20December%202026%20Trips.pdf' => Http::response('%PDF-trips', 200, ['Content-Type' => 'application/pdf']),
+            '*/777%20December%202026%20Overview.xlsx' => Http::response("PK\x03\x04overview", 200, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']),
+            '*/December%202026%20Bid%20List.xlsx' => Http::response($workbook->getContent(), 200, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']),
+        ]);
+        $this->mock(ParseBidDocuments::class)->shouldReceive('parse')->once()
+            ->withArgs(fn (array $files): bool => count($files) === 3)->andReturn($data);
+
+        $this->assertSame('unchanged', app(ImportPortalBidPackage::class)->handle('2026-12', '777', $owner));
+        $this->assertDatabaseHas('monthly_bid_lists', ['period' => '2026-12', 'fleet' => '747']);
+        $this->assertSame($existing, DB::table('monthly_bid_lists')->where('fleet', '777')->value('roster'));
+        $this->assertDatabaseCount('bid_packages', 1);
     }
 
     public function test_missing_portal_file_is_not_imported(): void

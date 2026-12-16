@@ -4,12 +4,14 @@ namespace App\Services\CrewBids;
 
 use App\Models\BidPackage;
 use App\Models\PilotSeniorityList;
+use DateTimeImmutable;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
  * @phpstan-type Roster array{CA:list<string>, FO:list<string>, special:array<string,list<string>>}
+ * @phpstan-type Workbook array{period:string, fleets:array{747:Roster, 777:Roster}}
  * @phpstan-type Coverage array{rank:int,total:int,submitted:int,outstanding:int,unresolved:int,special:int,conflicts:int}
  */
 class MonthlyBidList
@@ -23,11 +25,49 @@ class MonthlyBidList
             throw ValidationException::withMessages(['files' => 'Provide a readable workbook, YYYY-MM period and 747 or 777 fleet.']);
         }
         [, $rows] = $this->reader->read($path, $fleet);
-        $heading = array_shift($rows);
-        $month = date('F Y', strtotime($period.'-01'));
-        if (($heading['A'] ?? '') !== "$fleet Bidding Seniority - $month") {
+        if ($this->period($rows[0]['A'] ?? '', $fleet) !== $period) {
             throw ValidationException::withMessages(['files' => 'The monthly bid list heading must match the requested period and fleet.']);
         }
+
+        return $this->roster($rows);
+    }
+
+    /** @return Workbook */
+    public function readWorkbook(string $path, string $expectedPeriod): array
+    {
+        try {
+            $fleets = [];
+            foreach (['747', '777'] as $fleet) {
+                [, $rows] = $this->reader->read($path, $fleet);
+                if ($this->period($rows[0]['A'] ?? '', $fleet) !== $expectedPeriod) {
+                    throw ValidationException::withMessages(['files' => "The B$fleet bid list heading must match the package month ($expectedPeriod)."]);
+                }
+                $fleets[$fleet] = $this->roster($rows);
+            }
+
+            return ['period' => $expectedPeriod, 'fleets' => $fleets];
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages(['monthlyList' => $exception->getMessage()]);
+        }
+    }
+
+    private function period(string $heading, string $fleet): ?string
+    {
+        $prefix = "$fleet Bidding Seniority - ";
+        if (! str_starts_with($heading, $prefix) || ! preg_match('/\A[A-Za-z]+ \d{4}\z/', $month = substr($heading, strlen($prefix)))) {
+            return null;
+        }
+        $date = DateTimeImmutable::createFromFormat('!F Y', $month);
+
+        return $date !== false && $date->format('F Y') === $month ? $date->format('Y-m') : null;
+    }
+
+    /** @param list<array<string,string>> $rows
+     * @return Roster
+     */
+    private function roster(array $rows): array
+    {
+        array_shift($rows);
         $roster = ['CA' => [], 'FO' => [], 'special' => []];
         $groups = [];
         foreach ($rows as $row) {
@@ -65,6 +105,26 @@ class MonthlyBidList
     public function store(string $period, string $fleet, array $roster): void
     {
         DB::table('monthly_bid_lists')->upsert([['period' => $period, 'fleet' => $fleet, 'roster' => Crypt::encrypt($roster)]], ['period', 'fleet'], ['roster']);
+    }
+
+    /** @param Workbook $workbook */
+    public function storeWorkbook(array $workbook, bool $replace = true): void
+    {
+        $rows = [];
+        foreach ($workbook['fleets'] as $fleet => $roster) {
+            $rows[] = ['period' => $workbook['period'], 'fleet' => (string) $fleet, 'roster' => Crypt::encrypt($roster)];
+        }
+
+        if ($replace) {
+            DB::table('monthly_bid_lists')->upsert($rows, ['period', 'fleet'], ['roster']);
+        } else {
+            DB::table('monthly_bid_lists')->insertOrIgnore($rows);
+        }
+    }
+
+    public function imported(BidPackage $package): bool
+    {
+        return DB::table('monthly_bid_lists')->where(['period' => $package->period, 'fleet' => $package->fleet])->exists();
     }
 
     /**
@@ -131,6 +191,6 @@ class MonthlyBidList
             $name = $parts[0].' '.explode(' ', trim($parts[1]))[0];
         }
 
-        return mb_strtolower(trim((string) preg_replace('/\s+/u',' ',$name)));
+        return mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $name)));
     }
 }

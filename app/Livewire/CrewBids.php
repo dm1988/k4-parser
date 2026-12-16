@@ -158,6 +158,8 @@ class CrewBids extends Component
     /** @var list<TemporaryUploadedFile> */
     public array $files = [];
 
+    public ?TemporaryUploadedFile $monthlyList = null;
+
     public function boot(): void
     {
         abort_unless(config('features.crew_bids.enabled', true), 404);
@@ -628,7 +630,7 @@ class CrewBids extends Component
         Gate::authorize('manage-crew-bids');
         $this->draftId = null;
         try {
-            $draft = app(ImportBidPackage::class)->handle($this->files);
+            $draft = app(ImportBidPackage::class)->handle($this->files, monthlyList: $this->monthlyList);
             if ($draft->published_at !== null) {
                 $this->notice = 'These files are already published.';
                 $this->draftId = null;
@@ -643,6 +645,7 @@ class CrewBids extends Component
             $this->addError('files', 'Import failed. The current package is unchanged. Check the source files and try again.');
         } finally {
             $this->files = [];
+            $this->monthlyList = null;
         }
     }
 

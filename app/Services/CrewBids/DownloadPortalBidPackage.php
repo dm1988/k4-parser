@@ -8,6 +8,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
 
@@ -33,39 +34,22 @@ class DownloadPortalBidPackage
         try {
             foreach (['Lines.pdf' => 'application/pdf', 'Trips.pdf' => 'application/pdf', 'Overview.xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'] as $suffix => $type) {
                 $name = $fleet.' '.$month->format('F Y').' '.$suffix;
-                $response = Http::connectTimeout(5)->timeout(30)->withoutRedirecting()
-                    ->withOptions(['progress' => function (int $downloadTotal, int $downloadedBytes): void {
-                        if ($downloadedBytes > self::MAX_BYTES) {
-                            throw new RuntimeException('The portal returned an oversized bid document.');
-                        }
-                    }])
-                    ->retry([200, 500], 0, fn (?Throwable $exception, PendingRequest $request): bool => $exception instanceof ConnectionException
-                        || ($exception instanceof RequestException && ($exception->response->status() === 429 || $exception->response->serverError())), throw: false)
-                    ->get(self::ORIGIN.rawurlencode($name));
-
-                if ($response->notFound()) {
+                $file = $this->fetch($name, $type);
+                if ($file === null) {
                     $this->cleanup($files);
 
                     return null;
                 }
+                $files[] = $file;
+            }
 
-                $body = $response->body();
-                $contentLength = $response->header('Content-Length');
-                $expectedMagic = str_ends_with($suffix, '.pdf') ? '%PDF-' : "PK\x03\x04";
-                if ($response->status() !== 200 || ! str_starts_with(strtolower((string) $response->header('Content-Type')), $type)
-                    || ! str_starts_with($body, $expectedMagic) || strlen($body) > self::MAX_BYTES
-                    || ($contentLength !== '' && (! ctype_digit($contentLength) || (int) $contentLength !== strlen($body)))) {
-                    throw new RuntimeException('The portal returned an invalid or oversized bid document.');
+            try {
+                $monthly = $this->fetch($month->format('F Y').' Bid List.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+                if ($monthly !== null) {
+                    $files[] = $monthly;
                 }
-
-                $path = tempnam(sys_get_temp_dir(), 'crew-bid-');
-                if ($path === false || file_put_contents($path, $body) !== strlen($body)) {
-                    if ($path !== false) {
-                        @unlink($path);
-                    }
-                    throw new RuntimeException('The bid document could not be staged.');
-                }
-                $files[] = new UploadedFile($path, $name, $type, null, true);
+            } catch (ConnectionException|RuntimeException) {
+                Log::warning('CrewBids monthly workbook download failed.', ['period' => $period]);
             }
 
             return $files;
@@ -74,6 +58,42 @@ class DownloadPortalBidPackage
 
             throw $exception;
         }
+    }
+
+    private function fetch(string $name, string $type): ?UploadedFile
+    {
+        $response = Http::connectTimeout(5)->timeout(30)->withoutRedirecting()
+            ->withOptions(['progress' => function (int $downloadTotal, int $downloadedBytes): void {
+                if ($downloadedBytes > self::MAX_BYTES) {
+                    throw new RuntimeException('The portal returned an oversized bid document.');
+                }
+            }])
+            ->retry([200, 500], 0, fn (?Throwable $exception, PendingRequest $request): bool => $exception instanceof ConnectionException
+                || ($exception instanceof RequestException && ($exception->response->status() === 429 || $exception->response->serverError())), throw: false)
+            ->get(self::ORIGIN.rawurlencode($name));
+
+        if ($response->notFound()) {
+            return null;
+        }
+
+        $body = $response->body();
+        $contentLength = $response->header('Content-Length');
+        $expectedMagic = str_ends_with($name, '.pdf') ? '%PDF-' : "PK\x03\x04";
+        if ($response->status() !== 200 || ! str_starts_with(strtolower((string) $response->header('Content-Type')), $type)
+            || ! str_starts_with($body, $expectedMagic) || strlen($body) > self::MAX_BYTES
+            || ($contentLength !== '' && (! ctype_digit($contentLength) || (int) $contentLength !== strlen($body)))) {
+            throw new RuntimeException('The portal returned an invalid or oversized bid document.');
+        }
+
+        $path = tempnam(sys_get_temp_dir(), 'crew-bid-');
+        if ($path === false || file_put_contents($path, $body) !== strlen($body)) {
+            if ($path !== false) {
+                @unlink($path);
+            }
+            throw new RuntimeException('The bid document could not be staged.');
+        }
+
+        return new UploadedFile($path, $name, $type, null, true);
     }
 
     /** @param list<UploadedFile> $files */
