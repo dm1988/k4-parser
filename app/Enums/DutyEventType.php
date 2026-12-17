@@ -9,6 +9,7 @@ enum DutyEventType: string
     case Training = 'training';
     case ReserveR1 = 'R1';
     case ReserveR2 = 'R2';
+    case ReserveR3 = 'R3';
     case ReserveR4 = 'R4';
     case GeneralDuty = 'duty';
 
@@ -41,6 +42,11 @@ enum DutyEventType: string
         return self::fromValue(data_get($metadata, 'activity_code', $event['activityCode'] ?? $event['activity_code'] ?? null)) ?? self::GeneralDuty;
     }
 
+    public function isReserve(): bool
+    {
+        return in_array($this, [self::ReserveR1, self::ReserveR2, self::ReserveR3, self::ReserveR4], true);
+    }
+
     public function label(): string
     {
         return match ($this) {
@@ -49,6 +55,7 @@ enum DutyEventType: string
             self::Training => 'Training',
             self::ReserveR1 => 'R1',
             self::ReserveR2 => 'R2',
+            self::ReserveR3 => 'R3',
             self::ReserveR4 => 'R4',
             self::GeneralDuty => 'Duty',
         };
@@ -59,6 +66,7 @@ enum DutyEventType: string
         return match ($this) {
             self::ReserveR1 => 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200',
             self::ReserveR2 => 'bg-indigo-100 text-indigo-900 dark:bg-indigo-900/40 dark:text-indigo-200',
+            self::ReserveR3 => 'bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-200',
             self::ReserveR4 => 'bg-purple-100 text-purple-900 dark:bg-purple-900/40 dark:text-purple-200',
             self::Training => 'bg-blue-100 text-blue-900 dark:bg-blue-900/40 dark:text-blue-200',
             self::Deadhead, self::GeneralDuty => 'bg-slate-100 text-slate-900 dark:bg-slate-700 dark:text-slate-200',
@@ -81,7 +89,7 @@ enum DutyEventType: string
             self::FlightDuty => 'Duty period associated with an operating flight.',
             self::Deadhead => 'Time spent traveling as a passenger for work purposes.',
             self::Training => 'Scheduled training or recurrent sessions.',
-            self::ReserveR1, self::ReserveR2, self::ReserveR4 => $this->label().' reserve assignment.',
+            self::ReserveR1, self::ReserveR2, self::ReserveR3, self::ReserveR4 => $this->label().' reserve assignment.',
             self::GeneralDuty => 'On-duty time without a flight or layover segment.',
         };
     }

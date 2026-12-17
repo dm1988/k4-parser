@@ -3,17 +3,21 @@
 namespace App\View\Models\Extract;
 
 use App\DTOs\DutyEvent;
+use App\DTOs\ExtractedEventDTO;
 use App\DTOs\ExtractedResultData;
 use App\DTOs\Flight;
+use App\DTOs\ScheduleValidity\ScheduleValidityData;
 use App\Enums\MetadataKey;
 use App\Mappers\DutyEventMapper;
 use App\Mappers\FlightMapper;
+use App\Services\Schedule\Validity\ScheduleEventKey;
 
 readonly class ExtractResultViewModel
 {
     /**
      * @param  list<ExtractEventViewModel|Flight|DutyEvent>  $events
      * @param  list<string>  $mergeWarnings
+     * @param  list<?string>  $eventKeys  Source key of each event, or null when an earlier event already has it
      */
     public function __construct(
         public ?string $errorMessage,
@@ -25,6 +29,8 @@ readonly class ExtractResultViewModel
         public ?string $exportUrl,
         public string $rawJson,
         public array $mergeWarnings = [],
+        public ?ScheduleValidityViewModel $validity = null,
+        private array $eventKeys = [],
     ) {}
 
     public static function fromData(ExtractedResultData $result): self
@@ -35,10 +41,16 @@ readonly class ExtractResultViewModel
         ));
         $parseKey = $result->parseKey;
         $eventViewModels = [];
+        $eventKeys = [];
 
         foreach (($result->parsed['calendar_events'] ?? []) as $event) {
             if ($parseKey === null) {
                 continue;
+            }
+
+            if (is_array($event) || $event instanceof ExtractedEventDTO) {
+                $eventKey = ScheduleEventKey::for(is_array($event) ? $event : $event->toArray());
+                $eventKeys[] = in_array($eventKey, $eventKeys, true) ? null : $eventKey;
             }
 
             if ($event instanceof Flight) {
@@ -100,7 +112,26 @@ readonly class ExtractResultViewModel
                 : route('parse.export', ['event_types' => $filters, 'parse_key' => $result->parseKey]),
             rawJson: json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: '{}',
             mergeWarnings: self::mergeWarnings($result),
+            validity: self::validity($result, array_values(array_filter($eventKeys))),
+            eventKeys: $eventKeys,
         );
+    }
+
+    /** @param list<string> $visibleEventKeys */
+    private static function validity(ExtractedResultData $result, array $visibleEventKeys): ?ScheduleValidityViewModel
+    {
+        $validity = ScheduleValidityData::fromStored($result->meta['validity'] ?? null);
+
+        if ($validity !== null) {
+            return ScheduleValidityViewModel::fromData($validity, $visibleEventKeys);
+        }
+
+        return $result->type === 'roster' && $result->error === null ? ScheduleValidityViewModel::unevaluated() : null;
+    }
+
+    public function eventKey(int $index): ?string
+    {
+        return $this->eventKeys[$index] ?? null;
     }
 
     /** @return list<string> */

@@ -20,6 +20,7 @@ class DutyTypeResolverTest extends TestCase
     {
         return [
             ['R1 LAX', DutyEventType::ReserveR1],
+            ['R3 CVG', DutyEventType::ReserveR3],
             ['5 6 7 ® ° 10 #311 © R2 Stn Vv"', DutyEventType::ReserveR2],
             ['r4 lax', DutyEventType::ReserveR4],
             ['SIM LAX', DutyEventType::Training],

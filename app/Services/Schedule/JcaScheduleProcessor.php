@@ -5,12 +5,14 @@ namespace App\Services\Schedule;
 use App\Actions\Schedule\BuildScheduleResult;
 use App\DTOs\ExtractedEventDTO;
 use App\DTOs\ExtractedResultData;
+use App\DTOs\ScheduleValidity\ScheduleValidityData;
 use App\Enums\ScheduleDocumentType;
 use App\Enums\ScheduleEventType;
 use App\Exceptions\ExtractSourceResolutionException;
 use App\Services\Infrastructure\EngineResultCache;
 use App\Services\Schedule\Extractor\ScheduleFormatParser;
 use App\Services\Schedule\Extractor\TripInformationParser;
+use App\Services\Schedule\Validity\ScheduleValidityEvaluator;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Context;
 use Throwable;
@@ -25,6 +27,7 @@ class JcaScheduleProcessor
         private readonly ScheduleInputResolver $scheduleInputResolver,
         private readonly AirportEnrichmentService $airportEnrichmentService,
         private readonly ScheduleResultMerger $scheduleResultMerger,
+        private readonly ScheduleValidityEvaluator $scheduleValidityEvaluator,
     ) {}
 
     /**
@@ -99,6 +102,7 @@ class JcaScheduleProcessor
         $processedSources = $this->processSources($files, $text);
         $sources = $processedSources['sources'];
         $parsed = $this->scheduleResultMerger->merge($processedSources['parsed_results'], $sources);
+        $validity = $this->evaluateValidity($parsed, count($processedSources['failed_files']));
         $filteredParsed = $parsed;
 
         if ($eventTypes !== []) {
@@ -118,7 +122,7 @@ class JcaScheduleProcessor
             filters: $eventTypes,
             file: $sources[0]['file'],
             mime: $sources[0]['mime'],
-            meta: $this->sourceMeta($sources),
+            meta: [...$this->sourceMeta($sources), ...($validity === null ? [] : ['validity' => $validity->toArray()])],
         );
 
         if (($result->parsed['calendar_events'] ?? []) !== []) {
@@ -132,6 +136,22 @@ class JcaScheduleProcessor
             'page_count' => $this->pageCount($sources),
             'failed_files' => $processedSources['failed_files'],
         ];
+    }
+
+    /**
+     * Validity is advisory, so a failed check must not block the extracted schedule or its downloads.
+     *
+     * @param  array<string, mixed>  $parsed
+     */
+    private function evaluateValidity(array $parsed, int $failedFileCount): ?ScheduleValidityData
+    {
+        try {
+            return $this->scheduleValidityEvaluator->evaluate($parsed, $failedFileCount);
+        } catch (Throwable $throwable) {
+            report($throwable);
+
+            return null;
+        }
     }
 
     /**

@@ -89,4 +89,28 @@ TEXT;
         $this->assertSame('2026-06-25T23:00:00+00:00', $hkgAnc['start']);
         $this->assertSame('2026-06-26T09:10:00+00:00', $hkgAnc['end']);
     }
+
+    public function test_it_keeps_report_and_release_evidence_and_lists_activities_it_could_not_read(): void
+    {
+        $text = <<<'TEXT'
+Published Roster
+Planning period:June 2026Fleet:All fleetsRank:All ranks
+12345, Example Pilot
+Rank: FO	Base:CVG	Seniority:1
+Passports:US (12Sep2028)
+DateReport (UTC)TagsPosActivityFromTo Start (UTC)End (UTC)A/CLayoverTrip ID
+17 Wed11:50	FO  265SINNGO15:25 22:0077X32:30
+19 Fri07:00	FO  252NGOHKG09:00 13:1577V151:15
+22 Mon	GROUND TRAINING 09:00
+TEXT;
+
+        $parsed = app(PublishedRosterParser::class)->parse($text);
+        $flights = collect($parsed['calendar_events'])->where('type', 'flight')->values();
+
+        $this->assertSame('2026-06-17T11:50:00+00:00', $flights[0]['metadata']['report_utc']);
+        $this->assertSame('2026-06-17T22:30:00+00:00', $flights[0]['metadata']['release_utc']);
+        $this->assertSame('2026-06-19T07:00:00+00:00', $flights[1]['metadata']['report_utc']);
+        $this->assertArrayNotHasKey('release_utc', $flights[1]['metadata']);
+        $this->assertSame(['22 Jun GROUND TRAINING 09:00'], $parsed['unparsed_activities']);
+    }
 }

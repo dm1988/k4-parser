@@ -8,7 +8,7 @@ class DutyTypeResolver
 {
     public function resolve(string $text): DutyEventType
     {
-        if (preg_match('/\b(R1|R2|R4)\b/i', $text, $matches) === 1) {
+        if (preg_match('/\b(R[1-4])\b/i', $text, $matches) === 1) {
             return DutyEventType::fromValue($matches[1]) ?? DutyEventType::GeneralDuty;
         }
 

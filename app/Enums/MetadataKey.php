@@ -41,6 +41,8 @@ enum MetadataKey: string
     case SlotTimesUtc = 'slot_times_utc';
     case SlotTimesLocal = 'slot_times_local';
     case Crew = 'crew';
+    case ReportUtc = 'report_utc';
+    case ReleaseUtc = 'release_utc';
 
     public static function values(): array
     {

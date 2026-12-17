@@ -75,10 +75,45 @@ class TripInformationSections
             if (preg_match('/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b/', $line, $matches)) {
                 $monthYears[substr($matches[1], 0, 3)] = (int) $matches[2];
                 $monthYears[strtolower(substr($matches[1], 0, 3))] = (int) $matches[2];
+            } elseif (preg_match('/\bDate:\s*\d{1,2}('.self::MONTH_ABBREVIATION_PATTERN.')(\d{4})\b/', $line, $matches)) {
+                $monthYears[$matches[1]] = (int) $matches[2];
+                $monthYears[strtolower($matches[1])] = (int) $matches[2];
             }
         }
 
         return $monthYears ?: ['Jan' => $defaultYear];
+    }
+
+    /**
+     * Choose the year that keeps an undated month closest to a month the document names,
+     * so a December schedule continues into January of the next year.
+     *
+     * @param  array<string, int>  $monthYears
+     */
+    public function yearForMonth(string $month, array $monthYears, int $defaultYear): int
+    {
+        if (isset($monthYears[$month])) {
+            return $monthYears[$month];
+        }
+
+        $namedMonth = array_find_key($monthYears, static fn (int $year, string $name): bool => ctype_lower($name));
+
+        if ($namedMonth === null) {
+            return $defaultYear;
+        }
+
+        $monthsAfterNamedMonth = $this->monthNumber($month) - $this->monthNumber($namedMonth);
+
+        return $monthYears[$namedMonth] + match (true) {
+            $monthsAfterNamedMonth <= -6 => 1,
+            $monthsAfterNamedMonth >= 6 => -1,
+            default => 0,
+        };
+    }
+
+    private function monthNumber(string $month): int
+    {
+        return (int) array_search(strtolower($month), ['', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], true);
     }
 
     /**

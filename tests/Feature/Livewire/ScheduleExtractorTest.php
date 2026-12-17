@@ -14,6 +14,7 @@ use App\Services\Infrastructure\EngineResultCache;
 use App\Services\Schedule\Extractor\ScheduleFormatParser;
 use App\Services\Schedule\JcaScheduleProcessor;
 use App\Services\Schedule\ScheduleInputResolver;
+use App\Services\Schedule\Validity\ScheduleValidityEvaluator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -150,6 +151,7 @@ class ScheduleExtractorTest extends TestCase
             ->assertSeeHtml('wire:key="schedule-extractor-results-'.$result->parseKey.'"')
             ->assertSee('Extracted Schedule')
             ->assertSee('Cached duty')
+            ->assertSee('Duty and rest were not checked for this result.')
             ->assertSee('Extract another roster')
             ->assertNotDispatched('open-modal');
 
@@ -1037,6 +1039,99 @@ class ScheduleExtractorTest extends TestCase
         $this->assertSame(2, ExtractRequest::query()->sole()->uploaded_file_count);
     }
 
+    public function test_schedule_checks_ignore_the_event_filter_and_survive_a_reload(): void
+    {
+        $user = User::factory()->create();
+        $findings = [];
+
+        foreach ([[], ['flight']] as $eventTypes) {
+            $this->mockResolvedSource(null, 'Roster text');
+            $this->mockParsedEvents($this->reserveBeforeFlight());
+
+            $component = Livewire::actingAs($user)
+                ->test(ScheduleExtractor::class)
+                ->call('extractAnotherRoster')
+                ->set('text', 'Roster text')
+                ->set('eventTypes', $eventTypes)
+                ->call('extractRoster')
+                ->assertHasNoErrors()
+                ->assertSee('Rest after reserve warning')
+                ->assertSee('5 h');
+
+            $findings[] = app(EngineResultCache::class)->latest()?->meta['validity']['findings'];
+        }
+
+        $component->assertSee('1 event behind these findings is hidden by your event filter.')->assertSee('(not in the list below)');
+        $this->assertNotEmpty($findings[0]);
+        $this->assertSame($findings[0], $findings[1]);
+
+        Livewire::actingAs($user)
+            ->test(ScheduleExtractor::class)
+            ->assertSee('Rest after reserve warning')
+            ->assertSee('1 event behind these findings is hidden by your event filter.');
+
+        $this->assertSame(['CKS 240 ICN-HKG'], array_column(app(EngineResultCache::class)->latest()?->parsed['calendar_events'] ?? [], 'title'));
+    }
+
+    public function test_the_same_schedule_in_two_images_reports_each_finding_once(): void
+    {
+        $this->mock(ScheduleInputResolver::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('resolve')->twice()->andReturn($this->resolvedImageSource('First page OCR'), $this->resolvedImageSource('Second page OCR'));
+        });
+        $this->mock(ScheduleFormatParser::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('parse')->twice()->andReturn(['trip' => [], 'calendar_events' => $this->reserveBeforeFlight()]);
+        });
+
+        Livewire::actingAs(User::factory()->create())
+            ->test(ScheduleExtractor::class)
+            ->set('files', [UploadedFile::fake()->image('first.png', 300, 200), UploadedFile::fake()->image('second.png', 300, 200)])
+            ->call('extractRoster')
+            ->assertHasNoErrors();
+
+        $rules = array_column(app(EngineResultCache::class)->latest()?->meta['validity']['findings'] ?? [], 'rule');
+
+        $this->assertSame(['reserve_rest'], $rules);
+    }
+
+    public function test_calendar_downloads_do_not_contain_schedule_checks(): void
+    {
+        $this->mockResolvedSource(null, 'Roster text');
+        $this->mockParsedEvents($this->reserveBeforeFlight());
+
+        $component = Livewire::actingAs(User::factory()->create())
+            ->test(ScheduleExtractor::class)
+            ->set('text', 'Roster text')
+            ->call('extractRoster')
+            ->assertSee('Rest after reserve warning');
+
+        $calendar = $this->get(route('parse.export', ['parse_key' => $component->get('parseKey')]))->assertOk()->getContent();
+
+        $this->assertIsString($calendar);
+        $this->assertStringContainsString('BEGIN:VEVENT', $calendar);
+        $this->assertDoesNotMatchRegularExpression('/warning|caution|shortfall|report.?utc|release.?utc/i', $calendar);
+    }
+
+    public function test_a_failed_schedule_check_does_not_block_the_extraction(): void
+    {
+        Exceptions::fake();
+        $this->mockResolvedSource(null, 'Roster text');
+        $this->mockParsedEvents($this->reserveBeforeFlight());
+        $this->mock(ScheduleValidityEvaluator::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('evaluate')->once()->andThrow(new RuntimeException('Check failed'));
+        });
+
+        Livewire::actingAs(User::factory()->create())
+            ->test(ScheduleExtractor::class)
+            ->set('text', 'Roster text')
+            ->call('extractRoster')
+            ->assertSet('view', 'results')
+            ->assertSee('Download all (.ics)')
+            ->assertSee('Duty and rest were not checked for this result.')
+            ->assertDontSee('No conflicts found');
+
+        Exceptions::assertReported(RuntimeException::class);
+    }
+
     private function mockResolvedSource(?string $mime, string $rawText): void
     {
         $this->mock(ScheduleInputResolver::class, function (MockInterface $mock) use ($mime, $rawText): void {
@@ -1085,6 +1180,33 @@ class ScheduleExtractorTest extends TestCase
             'start' => $start,
             'end' => '2026-06-13T16:00:00+00:00',
             'metadata' => [],
+        ];
+    }
+
+    /** @return list<array<string, mixed>> R2 reserve released five hours before the next report */
+    private function reserveBeforeFlight(): array
+    {
+        return [
+            [
+                'title' => 'R2 ICN',
+                'type' => 'duty',
+                'start' => '2026-06-13T00:00:00+00:00',
+                'end' => '2026-06-13T10:00:00+00:00',
+                'metadata' => ['activity_code' => 'R2', 'station' => 'ICN', 'duty_type' => 'reserve_r2'],
+            ],
+            [
+                'title' => 'CKS 240 ICN-HKG',
+                'type' => 'flight',
+                'start' => '2026-06-13T17:00:00+00:00',
+                'end' => '2026-06-13T21:00:00+00:00',
+                'metadata' => [
+                    'flight_number' => 'CKS 240',
+                    'origin' => 'ICN',
+                    'destination' => 'HKG',
+                    'report_utc' => '2026-06-13T15:00:00+00:00',
+                    'release_utc' => '2026-06-13T21:30:00+00:00',
+                ],
+            ],
         ];
     }
 

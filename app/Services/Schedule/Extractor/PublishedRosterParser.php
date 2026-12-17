@@ -25,8 +25,11 @@ class PublishedRosterParser
         $tripIds = [];
         $events = [];
         $pendingFlight = null;
+        $pendingReport = null;
+        $unparsedActivities = [];
 
         foreach ($entries as $entry) {
+            $pendingReport = $this->reportTime($entry) ?? $pendingReport;
             $body = $entry['body'];
             $compactBody = $this->compact($body);
 
@@ -39,6 +42,11 @@ class PublishedRosterParser
             if ($flightFragment !== null) {
                 [$parsedEvents, $pendingFlight, $fragmentTripIds] = $this->consumeFlightFragment($flightFragment, $pendingFlight);
 
+                if ($parsedEvents !== []) {
+                    $parsedEvents[0] = $this->withReportTime($parsedEvents[0], $pendingReport);
+                    $pendingReport = null;
+                }
+
                 $events = [...$events, ...$parsedEvents];
                 $tripIds = [...$tripIds, ...$fragmentTripIds];
 
@@ -50,9 +58,15 @@ class PublishedRosterParser
             $dutyEvent = $this->parseDutyEvent($entry);
 
             if ($dutyEvent === null) {
+                if ($this->describesActivity($body)) {
+                    $unparsedActivities[] = $entry['date']->format('j M').' '.preg_replace('/\s+/', ' ', $body);
+                }
+
                 continue;
             }
 
+            $dutyEvent = $this->withReportTime($dutyEvent, $pendingReport);
+            $pendingReport = null;
             $events[] = $dutyEvent;
 
             if (! empty($dutyEvent['metadata'][MetadataKey::LayoverDuration->value])) {
@@ -71,8 +85,68 @@ class PublishedRosterParser
 
         return [
             'trip' => $this->extractTripSummary($lines, $events, $tripIds),
-            'calendar_events' => $events,
+            'calendar_events' => $this->withReleaseTimes($events),
+            ...($unparsedActivities === [] ? [] : ['unparsed_activities' => $unparsedActivities]),
         ];
+    }
+
+    /** @param array{date: Carbon, report_time: ?string, body: string} $entry */
+    private function reportTime(array $entry): ?Carbon
+    {
+        $time = $entry['report_time'];
+
+        if ($time === null && preg_match('/^(\d{2}:\d{2})(?:\s|$)/', $entry['body'], $matches) === 1) {
+            $time = $matches[1];
+        }
+
+        return $time === null ? null : $this->applyTime($entry['date'], $time);
+    }
+
+    /**
+     * @param  array<string, mixed>  $event
+     * @return array<string, mixed>
+     */
+    private function withReportTime(array $event, ?Carbon $report): array
+    {
+        $start = Carbon::parse($event['start']);
+
+        if ($report !== null && $report->lessThanOrEqualTo($start) && $report->diffInHours($start) < 24) {
+            $event['metadata'][MetadataKey::ReportUtc->value] = $report->toIso8601String();
+        }
+
+        return $event;
+    }
+
+    /**
+     * The roster prints each layover as release to next report, so a known report dates the earlier release.
+     *
+     * @param  list<array<string, mixed>>  $events
+     * @return list<array<string, mixed>>
+     */
+    private function withReleaseTimes(array $events): array
+    {
+        foreach ($events as $index => $event) {
+            $next = $events[$index + 1] ?? null;
+
+            if ($index === 0 || $event['type'] !== 'layover' || ! isset($next['metadata'][MetadataKey::ReportUtc->value])) {
+                continue;
+            }
+
+            [$hours, $minutes] = array_map('intval', explode(':', $event['metadata'][MetadataKey::LayoverDuration->value]));
+            $release = Carbon::parse($next['metadata'][MetadataKey::ReportUtc->value])->subHours($hours)->subMinutes($minutes);
+            $arrival = Carbon::parse($events[$index - 1]['end']);
+
+            if ($release->greaterThanOrEqualTo($arrival) && $arrival->diffInHours($release) < 4) {
+                $events[$index - 1]['metadata'][MetadataKey::ReleaseUtc->value] = $release->toIso8601String();
+            }
+        }
+
+        return $events;
+    }
+
+    private function describesActivity(string $body): bool
+    {
+        return preg_match('/[A-Z]{2,}.*\d{1,2}:\d{2}|\b(?:1IN7|SIM|TRNG|TRAINING|GROUND|VAC|SICK)/i', $body) === 1;
     }
 
     private function normaliseLines(string $text): array

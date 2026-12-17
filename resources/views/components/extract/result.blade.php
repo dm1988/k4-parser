@@ -43,14 +43,25 @@
                 </div>
             </div>
 
+            @if ($model->validity)
+            <x-extract.validity-summary :validity="$model->validity" />
+            @endif
+
             @if ($model->exportUrl)
             <div class="space-y-3">
-                @foreach ($model->events as $event)
-                @if ($event instanceof \App\DTOs\Flight)
-                <x-extract.flight-card :model="\App\View\Models\Extract\FlightCardViewModel::fromFlight($event)" />
-                @else
-                <x-extract.event-card :event="$event" />
-                @endif
+                @foreach ($model->events as $index => $event)
+                @php($eventKey = $model->eventKey($index))
+                @php($eventFindings = $model->validity?->findingsFor($eventKey) ?? [])
+                <div @if ($eventKey) id="schedule-event-{{ $eventKey }}" tabindex="-1" @endif class="scroll-mt-24 rounded-lg focus:outline-2 focus:outline-offset-4 focus:outline-[#C5A059]">
+                    @if ($eventFindings !== [])
+                    <x-extract.event-findings :findings="$eventFindings" />
+                    @endif
+                    @if ($event instanceof \App\DTOs\Flight)
+                    <x-extract.flight-card :model="\App\View\Models\Extract\FlightCardViewModel::fromFlight($event)" />
+                    @else
+                    <x-extract.event-card :event="$event" />
+                    @endif
+                </div>
                 @endforeach
             </div>
             @elseif (! $model->hasError())

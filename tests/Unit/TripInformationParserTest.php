@@ -183,8 +183,8 @@ TEXT;
         $this->assertSame('AUS', $event['metadata']['origin']);
         $this->assertSame('CVG', $event['metadata']['destination']);
         $this->assertTrue($event['metadata']['deadhead']);
-        $this->assertSame('2026-06-12T17:44:00+00:00', $event['start']);
-        $this->assertSame('2026-06-12T21:17:00+00:00', $event['end']);
+        $this->assertSame('2026-06-12T22:44:00+00:00', $event['start']);
+        $this->assertSame('2026-06-13T01:17:00+00:00', $event['end']);
     }
 
     public function test_it_parses_a_non_deadhead_duty_block_into_a_flight_event(): void
@@ -242,8 +242,55 @@ TEXT;
         $this->assertCount(3, $events);
         $this->assertSame('duty', $lastEvent['type']);
         $this->assertSame('ANC - CVG (CKS 253)', $lastEvent['title']);
-        $this->assertSame('2026-08-03T03:10:00+00:00', $lastEvent['start']);
-        $this->assertSame('2026-08-03T13:25:00+00:00', $lastEvent['end']);
+        $this->assertSame('2026-08-03T11:10:00+00:00', $lastEvent['start']);
+        $this->assertSame('2026-08-03T17:25:00+00:00', $lastEvent['end']);
+    }
+
+    public function test_it_keeps_every_leg_and_the_printed_report_and_release_of_a_duty_block(): void
+    {
+        $text = <<<'TEXT'
+Trip Information
+Date:12Jul2026 Trip ID:15463
+DayFlightDeparture-ArrivalStart(LT)End(LT)StartEndBlockA/C Cnx
+Duty start 17:30
+Fri 253 YHM-ATL15:3017:3019:3021:3002:0077V
+Fri 254 ATL-ANC19:3022:5023:3006:5007:2077V
+17Jul Duty end 07:20
+Duty Summary
+TEXT;
+
+        $events = app(TripInformationParser::class)->parse($text)['calendar_events'];
+
+        $this->assertSame(
+            [['YHM - ATL (253)', '2026-07-17T19:30:00+00:00', '2026-07-17T21:30:00+00:00'], ['ATL - ANC (254)', '2026-07-17T23:30:00+00:00', '2026-07-18T06:50:00+00:00']],
+            array_map(static fn (array $event): array => [$event['title'], $event['start'], $event['end']], $events),
+        );
+
+        foreach ($events as $event) {
+            $this->assertSame('2026-07-17T17:30:00+00:00', $event['metadata']['report_utc']);
+            $this->assertSame('2026-07-18T07:20:00+00:00', $event['metadata']['release_utc']);
+        }
+    }
+
+    public function test_it_moves_january_duties_of_a_december_trip_into_the_next_year(): void
+    {
+        $text = <<<'TEXT'
+Trip Information
+Date:30Dec2026 Trip ID:15463
+DayFlightDeparture-ArrivalStart(LT)End(LT)StartEndBlockA/C Cnx
+Duty start 20:30
+Thu 253 HKG-YHM06:3009:3022:3013:3015:0077X
+31Dec Duty end 14:00
+Duty start 09:10
+Sat 253 ANC-CVG02:1012:2511:1017:2506:1577X
+02Jan Duty end 17:55
+Duty Summary
+TEXT;
+
+        $events = app(TripInformationParser::class)->parse($text)['calendar_events'];
+
+        $this->assertSame(['2026-12-31T22:30:00+00:00', '2027-01-02T11:10:00+00:00'], array_column($events, 'start'));
+        $this->assertSame(['2027-01-01T13:30:00+00:00', '2027-01-02T17:25:00+00:00'], array_column($events, 'end'));
     }
 
     public function test_it_classifies_trip_information_rest_and_one_in_seven_activities(): void
@@ -282,6 +329,7 @@ TEXT;
         $this->assertSame(ScheduleEventType::OneInSeven->value, $eventsByDate['2026-07-26']['type']);
         $this->assertSame('R2', $eventsByDate['2026-07-25']['metadata']['activity_code']);
         $this->assertSame('1IN7', $eventsByDate['2026-07-26']['metadata']['activity_code']);
+        $this->assertSame('2026-07-21T09:00:00+00:00', $eventsByDate['2026-07-20']['end']);
     }
 
     public function test_it_falls_back_to_the_bundled_airline_data_when_the_database_has_no_matching_airline(): void

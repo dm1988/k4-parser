@@ -29,51 +29,6 @@ Optionally add references and constraints.
 - Every interactive control needs keyboard access, visible focus, an accessible name, and a useful loading/empty/error state.
 
 # Tasks
-## feat: schedule validity
-
-### Goal
-
-Show advisory warnings and cautions beside affected Schedule Extractor results. Help a crewmember identify the duty or rest interval to review, the applicable limit, and any missing evidence. Keep extraction and calendar downloads available. Planning is complete. Implementation remains open.
-
-### Current implementation
-
-`TripInformationParser` recognizes `1IN7` as a separate event. `DutyEventType` distinguishes flight duty, deadhead, training, R1, R2, R4 and general duty, but lacks R3. `JcaScheduleProcessor` merges parsed sources, filters calendar events, then enriches airports. `BuildScheduleResult` assigns download IDs. `ScheduleExtractor` restores cached results through `ExtractPageViewModel` and renders `x-extract.result`.
-
-### Problem
-
-A filtered flight list can hide intervening duty. A trip PDF can omit adjacent days, and hotel bookings do not establish when a room was assigned. Neither a blank interval nor a `1IN7` label proves the crewmember received uninterrupted rest. A complete legality determination also depends on applicable regulations, actual events and exceptions outside the upload.
-
-### Source and scope
-
-Use Part I of `storage/app/private/CBA/2021_CKS CBA_Final.pdf` for this pilot schedule review. Its SHA-256 matches the companion `Kalitta_CBA_Agent_Guide.md`. Page numbers below are PDF pages. The guide is a locator. Verify the agreement and amendments applicable to the schedule date before release. Under §18.A (143), the stricter contractual or FAR maximum governs. Keep FAR checks explicitly unevaluated until the operating rules and effective versions are verified. Never certify a schedule as legal.
-
-### Proposed checks
-
-| Check | Decision and evidence |
-| --- | --- |
-| Duty boundaries · §§2, 18.B, 19.D/G (24, 143–144, 151–152, 154–155) | Keep scheduled and actual times separate. Actual duty starts at report or earlier required nonlocal hotel travel. For operating flights use the later of final block-in plus 30 minutes and company release. Normal domestic/international report offsets of 1/2 hours are estimates only. Distinguish assigned deadhead from commuting and apply travel exceptions. |
-| One-in-seven · §§2, 18.E.1, 18.G.3 (24, 147, 149) | Slide by one UTC calendar Day across every seven consecutive Days, including month boundaries. In each midnight-to-midnight window find a continuous 24 hours free of **all** duty, including across midnight. Merge overlapping duty before measuring gaps. Check explicit 1IN7 spans for interruption or short duration. An unmarked gap can show opportunity only. Never assign rest retroactively or infer notice of a move. Flag incomplete edge coverage once. |
-| Minimum rest · §§17.L.1.a, 18.D (137–138, 146–147) | Start at the earlier of company check-in plus 45 minutes or receipt of the next assignment after check-in, never before room assignment. Measure to required report. For international duty of ≤18, >18 through 20, >20 through 24, or >24 hours require 11, 13, 14 or 18 consecutive hours respectively, subject to the augmented-crew issue below. Check the entire pairing including deadheads. Domestic-only pairings use applicable FARs. Domestic means the contiguous 48 states and DC. |
-| Pre-duty rest and changes · §18.E–F (147–149) | Check the 10 hours immediately before scheduled or rescheduled report for conflicting duty. Minimum, pre-duty and one-in-seven rest may overlap. For changed reports or interruptions, require evidence of positive contact, timing, release versus hotel duty, permitted contact and any waiver before resetting a clock. |
-| Duty limits · §18.C (144–146) | For operating duty alone or after deadhead, scheduled maxima are 14/17 hours for basic/standard crews. Extensions to 16/19 require concurrence. Account for requested extra rest rounded up per extension hour. For operating then deadhead, check total limits of 18/20 separately from operating-duty limits of 14/17 and conditional 16/19. For 4+ augmented crews check 24 scheduled, conditional 26, and two captains when operating duty exceeds 20 hours or assignments exceed two legs. Require verified complement at departure. |
-| Reserve · §§17.Q, 25.A–D (141–142, 195–200) | Standalone R1–R3 require 8 hours domestic or 11 international afterward. Standalone R4 requires 8. R3/R4 to flight require 12 hours before report. Route other follow-on assignments through the relevant §25 branch. Check protected rest conflicts even for short R1–R3 assignments. Avoid a blanket four-hour minimum. Preserve unknown reserve codes for review. |
-
-**Interpretations requiring review.** §18.D.1 points to a missing §17.E.2.a.(i) on PDF 131. Retain the parallel §17.L.1.a citation. §18.C.3.b states 18 hours of rest for augmented crews while §18.D.2.d ties that tier to duty over 24 hours. §18.C.4 allows a 22-hour deadhead-only case for release into days off away from base while §19.D.2 states 20 hours with extension language. Report a caution where the outcome depends on these differences, missing approvals or a case-specific agreement. Treat training-specific rest (§16.F, 107), fatigue and equipment suitability (§18.G.4–5, 150) as outside the initial automated checks.
-
-### Implementation plan
-
-1. Audit roster and trip fixtures for coverage, duty IDs, report/release, assignment, hotel, pairing and crew evidence. Preserve original source, time basis and confidence. Group legs into duty periods for the same crewmember, reconcile duplicates and retain conflicting evidence. Keep unknown spans distinct from verified time off.
-2. Evaluate the merged, unfiltered timeline in a schedule service before event selection. Resolve required geography independently of display enrichment. Keep findings in versioned result metadata keyed to source events and UTC intervals, independent of download IDs. Preserve findings through cache reloads and treat older results as unevaluated.
-3. Show **Warning** for a supported rule conflict and **Caution** for a possible conflict or missing facts. Include the rule, UTC range, observed and required durations, shortfall and what to verify. For example, “One-in-seven warning · longest break 23 h 59 min · 1 min short · §18.G.3”. Group overlapping findings, link to affected rows and summarize hidden or unassessable periods above the list. Use text and icons with accessible details. Keep calculations out of Blade and findings out of ICS.
-
-### Acceptance and focused verification
-
-- Exercise 23:59 versus 24:00 free, split gaps, interrupted 1IN7, a failing second sliding window, UTC year rollover, partial uploads and hidden reserve duty.
-- Test exact duty thresholds and one minute above each, delayed room assignment, early reassignment, overlapping rest, domestic-only versus mixed pairings, crew and deadhead order, reserve transitions and missing exceptions. Unknown evidence must never produce a pass.
-- Verify merged roster/trip duplicates, failed files, filters and cached results preserve the same assessment without duplicated alerts or changed downloads. At implementation run focused rule and extractor tests, Pint for PHP edits and Larastan once.
-
-**Suggested commit message** `docs: plan CBA schedule validity checks and extractor warnings`
-
 ## Unified upload
 
 Currently: 2 tabs have 2 different upload points, user has to choose
@@ -175,6 +130,16 @@ Confirm the production fleet records, apply the reserve fuel migration, run `Air
 - In a fresh browser session, verify valid uploads, invalid-file feedback, retry, and repeated uploads. Empty requests should return 422 and completion errors should clear the loading state.
 
 # Completed Tasks
+
+## Completed: Schedule validity checks
+
+Outcome (2026-12-17). Extracted schedules show advisory warnings and cautions above the event list and beside each affected event. Checks cover one-in-seven, minimum rest, pre-duty rest, reserve rest, duty limits and reserve length under the 2021 pilot agreement. They run on the merged schedule before the event filter. Findings are stored as versioned result metadata, so cached reloads keep them and older results read as not checked. Missing evidence gives a caution or is listed as unconfirmed. Calendar files contain no findings.
+
+Trip PDFs now use the printed UTC times instead of reading local times as UTC. They also keep every leg of a duty, give 1IN7 its full 24 hours and roll over into January. R3 reserve is recognized.
+
+Still open: amendments after 2021 have not been verified. FAR limits, training rest and fatigue are not evaluated. The multi-leg trip PDF layout was tested with a constructed sample, so confirm it with a real file. Most trip sources omit the crew complement, so long duties usually show one grouped caution.
+
+Commit message `feat: flag duty and rest conflicts in extracted schedules`
 
 ## Completed: Crew bid prediction priority 6 — Monte Carlo forecasting
 

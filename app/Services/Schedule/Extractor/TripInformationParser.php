@@ -5,12 +5,15 @@ namespace App\Services\Schedule\Extractor;
 use App\DTOs\Flight;
 use App\Enums\CrewPosition;
 use App\Enums\DutyEventType;
+use App\Enums\MetadataKey;
 use App\Enums\ScheduleEventType;
 use App\Mappers\FlightMapper;
 use App\Services\Clients\AirlineCodeLookupClient;
 use App\Services\Schedule\DutyTypeResolver;
 use App\Services\Schedule\FlightTrackerUrlGenerator;
 use App\Services\Schedule\ScheduleAirlineCodes;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Support\Carbon;
 
@@ -37,13 +40,16 @@ class TripInformationParser
         $detailLines = $this->sections->detailSectionLines($lines);
 
         $events = [];
+        $unparsedActivities = [];
 
         foreach ($this->sections->detailBlocks($detailLines) as $block) {
-            $event = $this->parseDetailBlock($block, $monthYears, $defaultYear);
+            $blockEvents = $this->parseDetailBlock($block, $monthYears, $defaultYear);
 
-            if ($event !== null) {
-                $events[] = $event;
+            if ($blockEvents === []) {
+                $unparsedActivities[] = implode(' ', array_slice($block, 0, 3));
             }
+
+            $events = [...$events, ...$blockEvents];
         }
 
         $events = $this->dutyFlightContext->attachDutyFlightContext($events);
@@ -51,6 +57,7 @@ class TripInformationParser
         return [
             'trip' => $this->sections->extractTripSummary($lines),
             'calendar_events' => $events,
+            ...($unparsedActivities === [] ? [] : ['unparsed_activities' => $unparsedActivities]),
         ];
     }
 
@@ -89,61 +96,158 @@ class TripInformationParser
         ));
     }
 
-    private function parseDetailBlock(array $block, array $monthYears, int $defaultYear): ?array
+    /** @return list<array<string, mixed>> */
+    private function parseDetailBlock(array $block, array $monthYears, int $defaultYear): array
     {
         if ($this->sections->isDateRange($block[0] ?? '')) {
-            return $this->parseDateRangeDetailBlock($block, $monthYears, $defaultYear);
+            $event = $this->parseDateRangeDetailBlock($block, $monthYears, $defaultYear);
+
+            return $event === null ? [] : [$event];
         }
 
-        if (count($block) < 3) {
-            return null;
+        $legs = $this->dutyBlockLegs($block, $monthYears, $defaultYear);
+
+        if ($legs === []) {
+            return [];
         }
 
-        $lineData = $block[1];
-        $lineEnd = $block[2];
+        $dutyTimes = $this->dutyBlockTimes($block, $legs[0]['start'], $legs[array_key_last($legs)]['end']);
 
-        if (! preg_match('/(\d{1,2})([A-Za-z]{3})\s*Duty\s+end/i', $lineEnd, $dateMatches)) {
-            return null;
+        return array_map(fn (array $leg): array => $this->dutyBlockEvent($leg, $dutyTimes), $legs);
+    }
+
+    /**
+     * Read every activity between "Duty start" and "Duty end" using the printed UTC columns.
+     * The printed date is the UTC departure date, so it can be a day later than the report time.
+     *
+     * @param  list<string>  $block
+     * @param  array<string, int>  $monthYears
+     * @return list<array{line: string, activity: string, origin: string, destination: string, start: CarbonImmutable, end: CarbonImmutable}>
+     */
+    private function dutyBlockLegs(array $block, array $monthYears, int $defaultYear): array
+    {
+        $legs = [];
+
+        foreach (array_slice($block, 1) as $line) {
+            $date = preg_match('/^(\d{1,2})('.self::MONTH_ABBREVIATION_PATTERN.')\b/', $line, $dateMatches) === 1
+                ? sprintf('%d-%s-%d', $this->sections->yearForMonth($dateMatches[2], $monthYears, $defaultYear), $dateMatches[2], $dateMatches[1])
+                : null;
+            $previous = array_key_last($legs);
+
+            if ($date !== null && $previous !== null && $legs[$previous]['date'] === null) {
+                $legs[$previous]['date'] = $date;
+                $date = null;
+            }
+
+            preg_match_all('/\d{2}:\d{2}/', $line, $timeMatches);
+            $times = $timeMatches[0];
+
+            if (count($times) < 2 || preg_match('/(?:[A-Z]{2}\s+)?([A-Z0-9]+)\s*([A-Z]{3})-([A-Z]{3})/', $line, $matches) !== 1) {
+                continue;
+            }
+
+            $utcColumn = count($times) >= 4 ? 2 : 0;
+            $legs[] = [
+                'line' => $line,
+                'date' => $date,
+                'activity' => $matches[1],
+                'origin' => $matches[2],
+                'destination' => $matches[3],
+                'departure' => $times[$utcColumn],
+                'arrival' => $times[$utcColumn + 1],
+            ];
         }
 
-        $day = $dateMatches[1];
-        $monthStr = $dateMatches[2];
-        $year = $monthYears[strtolower($monthStr)] ?? $defaultYear;
+        return $this->dateDutyBlockLegs($legs);
+    }
 
-        preg_match_all('/\d{2}:\d{2}/', $lineData, $timeMatchesAll);
-        $timeMatches = $timeMatchesAll[0];
+    /**
+     * @param  list<array{line: string, date: ?string, activity: string, origin: string, destination: string, departure: string, arrival: string}>  $legs
+     * @return list<array{line: string, activity: string, origin: string, destination: string, start: CarbonImmutable, end: CarbonImmutable}>
+     */
+    private function dateDutyBlockLegs(array $legs): array
+    {
+        $anchor = array_find_key($legs, static fn (array $leg): bool => $leg['date'] !== null);
 
-        if (count($timeMatches) < 2) {
-            return null;
+        if ($anchor === null) {
+            return [];
         }
 
-        $depTime = $timeMatches[0];
-        $arrTime = $timeMatches[1];
-
-        if (! preg_match('/(?:[A-Z]{2}\s+)?([A-Z0-9]+)\s*([A-Z]{3})-([A-Z]{3})/', $lineData, $flightMatches)) {
-            return null;
-        }
-
-        $flightNumber = $flightMatches[1];
-        $origin = $flightMatches[2];
-        $destination = $flightMatches[3];
+        $dated = [];
 
         try {
-            $start = now()->createFromFormat('Y-M-d H:i', "{$year}-{$monthStr}-{$day} {$depTime}");
-            $end = now()->createFromFormat('Y-M-d H:i', "{$year}-{$monthStr}-{$day} {$arrTime}");
+            foreach (array_slice($legs, $anchor, preserve_keys: true) as $index => $leg) {
+                $start = $leg['date'] !== null
+                    ? CarbonImmutable::createFromFormat('Y-M-j H:i', $leg['date'].' '.$leg['departure'], 'UTC')
+                    : $dated[$index - 1]['end']->setTimeFromTimeString($leg['departure']);
 
-            if ($end->lessThan($start)) {
-                $end->addDay();
+                if ($leg['date'] === null && $start->lessThan($dated[$index - 1]['end'])) {
+                    $start = $start->addDay();
+                }
+
+                $dated[$index] = [...$leg, 'start' => $start, 'end' => $this->timeAfter($start, $leg['arrival'])];
+            }
+
+            for ($index = $anchor - 1; $index >= 0; $index--) {
+                $leg = $legs[$index];
+                $start = $dated[$index + 1]['start']->setTimeFromTimeString($leg['departure']);
+
+                while ($this->timeAfter($start, $leg['arrival'])->greaterThan($dated[$index + 1]['start'])) {
+                    $start = $start->subDay();
+                }
+
+                $dated[$index] = [...$leg, 'start' => $start, 'end' => $this->timeAfter($start, $leg['arrival'])];
             }
         } catch (InvalidFormatException) {
-            return null;
+            return [];
         }
 
-        $activityCode = $flightNumber;
-        $aircraft = $this->detectAircraft([$lineData]);
-        $dutyType = $this->dutyTypeResolver->resolve($activityCode.' '.$lineData);
+        ksort($dated);
+
+        return array_values($dated);
+    }
+
+    private function timeAfter(CarbonImmutable $start, string $time): CarbonImmutable
+    {
+        $end = $start->setTimeFromTimeString($time);
+
+        return $end->lessThanOrEqualTo($start) ? $end->addDay() : $end;
+    }
+
+    /**
+     * @param  list<string>  $block
+     * @return array{report_utc?: string, release_utc?: string}
+     */
+    private function dutyBlockTimes(array $block, CarbonImmutable $firstDeparture, CarbonImmutable $lastArrival): array
+    {
+        $text = implode(' ', $block);
+        $times = [];
+
+        if (preg_match('/Duty start\s*(\d{2}:\d{2})/i', $text, $matches) === 1) {
+            $report = $firstDeparture->setTimeFromTimeString($matches[1]);
+            $times[MetadataKey::ReportUtc->value] = ($report->greaterThan($firstDeparture) ? $report->subDay() : $report)->toIso8601String();
+        }
+
+        if (preg_match('/Duty\s+end\s*(\d{2}:\d{2})/i', $text, $matches) === 1) {
+            $release = $lastArrival->setTimeFromTimeString($matches[1]);
+            $times[MetadataKey::ReleaseUtc->value] = ($release->lessThan($lastArrival) ? $release->addDay() : $release)->toIso8601String();
+        }
+
+        return $times;
+    }
+
+    /**
+     * @param  array{line: string, activity: string, origin: string, destination: string, start: CarbonImmutable, end: CarbonImmutable}  $leg
+     * @param  array{report_utc?: string, release_utc?: string}  $dutyTimes
+     * @return array<string, mixed>
+     */
+    private function dutyBlockEvent(array $leg, array $dutyTimes): array
+    {
+        ['activity' => $activityCode, 'origin' => $origin, 'destination' => $destination] = $leg;
+        $aircraft = $this->detectAircraft([$leg['line']]);
+        $dutyType = $this->dutyTypeResolver->resolve($activityCode.' '.$leg['line']);
         $isDeadhead = $dutyType === DutyEventType::Deadhead;
-        $commercialDeadhead = $this->resolveCommercialDeadhead($flightNumber, $isDeadhead, $aircraft);
+        $commercialDeadhead = $this->resolveCommercialDeadhead($activityCode, $isDeadhead, $aircraft);
         $flightNumber = $commercialDeadhead['flight_number'];
         $type = $this->activityEventType($activityCode, $dutyType)->value;
         $isFlight = $type === ScheduleEventType::Flight->value || $isDeadhead;
@@ -151,7 +255,7 @@ class TripInformationParser
             ? "{$origin} - {$destination} ({$flightNumber})"
             : ($type === ScheduleEventType::Duty->value ? $dutyType->label() : ScheduleEventType::fromValue($type)->label())." {$origin}";
 
-        return $this->calendarEvent($type, $title, $start, $end, [
+        return $this->calendarEvent($type, $title, $leg['start'], $leg['end'], [
             ...($isFlight ? ['flight_number' => $flightNumber] : []),
             'activity_code' => $activityCode,
             ...($type === ScheduleEventType::Duty->value ? ['duty_type' => $dutyType->value] : []),
@@ -161,7 +265,13 @@ class TripInformationParser
             'aircraft' => $aircraft,
             'deadhead' => $isDeadhead,
             'airline_name' => $commercialDeadhead['airline_name'],
+            ...$dutyTimes,
         ]);
+    }
+
+    private function isReserveOrTraining(DutyEventType $dutyType): bool
+    {
+        return $dutyType->isReserve() || $dutyType === DutyEventType::Training;
     }
 
     private function activityEventType(string $activityCode, DutyEventType $dutyType): ScheduleEventType
@@ -192,7 +302,7 @@ class TripInformationParser
         $assignmentType = $this->dutyTypeResolver->resolve($assignmentText);
 
         if ($route = $this->extractFlightRoute($body)) {
-            if (! in_array($assignmentType, [DutyEventType::ReserveR1, DutyEventType::ReserveR2, DutyEventType::ReserveR4, DutyEventType::Training], true)) {
+            if (! $this->isReserveOrTraining($assignmentType)) {
                 return $this->parseFlightDetailBlock($body, $route, $start, $end);
             }
         }
@@ -212,7 +322,7 @@ class TripInformationParser
         }
 
         $assignmentText = preg_split('/\bCrew list\b/i', $joinedBody, 2)[0] ?? '';
-        $dutyType = in_array($assignmentType, [DutyEventType::ReserveR1, DutyEventType::ReserveR2, DutyEventType::ReserveR4, DutyEventType::Training], true)
+        $dutyType = $this->isReserveOrTraining($assignmentType)
             ? $assignmentType
             : $this->dutyTypeResolver->resolve($assignmentText);
         $station = $route['origin'] ?? $this->extractDutyStation($body);
@@ -277,7 +387,7 @@ class TripInformationParser
         }
 
         foreach ($body as $line) {
-            if (preg_match('/\b(?:R1|R2|R4|SIM|TRNG|TRAINING|DH|DEADHEAD)\s+([A-Z]{3})\b/i', $line, $matches) === 1) {
+            if (preg_match('/\b(?:R[1-4]|SIM|TRNG|TRAINING|DH|DEADHEAD)\s+([A-Z]{3})\b/i', $line, $matches) === 1) {
                 return strtoupper($matches[1]);
             }
 
@@ -339,7 +449,7 @@ class TripInformationParser
     {
         preg_match('/^('.self::MONTH_ABBREVIATION_PATTERN.')\s+(\d{1,2})\s+(\d{2}:\d{2})$/', $value, $matches);
 
-        $year = $monthYears[$matches[1]] ?? $defaultYear;
+        $year = $this->sections->yearForMonth($matches[1], $monthYears, $defaultYear);
 
         return Carbon::createFromFormat('Y M j H:i', "{$year} {$matches[1]} {$matches[2]} {$matches[3]}");
     }
@@ -407,7 +517,7 @@ class TripInformationParser
         return [];
     }
 
-    private function calendarEvent(string $type, string $title, Carbon $start, Carbon $end, array $metadata = []): array
+    private function calendarEvent(string $type, string $title, CarbonInterface $start, CarbonInterface $end, array $metadata = []): array
     {
         return [
             'type' => $type,
