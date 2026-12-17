@@ -129,7 +129,7 @@ class TripInformationParser
         $legs = [];
 
         foreach (array_slice($block, 1) as $line) {
-            $date = preg_match('/^(\d{1,2})('.self::MONTH_ABBREVIATION_PATTERN.')\b/', $line, $dateMatches) === 1
+            $date = preg_match('/^(\d{1,2})('.self::MONTH_ABBREVIATION_PATTERN.')(?![a-z])/', $line, $dateMatches) === 1
                 ? sprintf('%d-%s-%d', $this->sections->yearForMonth($dateMatches[2], $monthYears, $defaultYear), $dateMatches[2], $dateMatches[1])
                 : null;
             $previous = array_key_last($legs);

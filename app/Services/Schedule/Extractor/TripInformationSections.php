@@ -75,7 +75,7 @@ class TripInformationSections
             if (preg_match('/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b/', $line, $matches)) {
                 $monthYears[substr($matches[1], 0, 3)] = (int) $matches[2];
                 $monthYears[strtolower(substr($matches[1], 0, 3))] = (int) $matches[2];
-            } elseif (preg_match('/\bDate:\s*\d{1,2}('.self::MONTH_ABBREVIATION_PATTERN.')(\d{4})\b/', $line, $matches)) {
+            } elseif (preg_match('/\bDate:\s*\d{1,2}('.self::MONTH_ABBREVIATION_PATTERN.')(\d{4})(?!\d)/', $line, $matches)) {
                 $monthYears[$matches[1]] = (int) $matches[2];
                 $monthYears[strtolower($matches[1])] = (int) $matches[2];
             }

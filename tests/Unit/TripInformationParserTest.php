@@ -246,6 +246,26 @@ TEXT;
         $this->assertSame('2026-08-03T17:25:00+00:00', $lastEvent['end']);
     }
 
+    public function test_it_reads_duty_blocks_when_the_pdf_text_has_no_space_after_dates(): void
+    {
+        $this->travelTo('2027-02-01');
+        $text = "Trip Information\nDate:13Jun2026Trip ID:13131\nTrip Id: 13131\nOperates:Only on Fri 12Jun2026\n"
+            ."DayFlightDeparture-ArrivalStart(LT)End(LT)StartEndBlockA/CCnx\n"
+            ."Duty start\t22:44\nFri DH G4368AUS-CVG 17:4421:1722:4401:17 - \n12JunDuty end\t01:17\n"
+            ."Duty start\t20:30\nTue 270 NRT-HKG 07:3011:3022:3003:3005:0077X \n16JunDuty end\t04:00\n"
+            ."Duty start\t00:00\nThu PL-1IN7HKG-HKG 08:0008:0000:0000:00 - \n18JunDuty end\t00:00\n"
+            .'Duty Summary';
+
+        $parsed = app(TripInformationParser::class)->parse($text);
+
+        $this->assertSame(
+            [['duty', '2026-06-12T22:44:00+00:00', '2026-06-13T01:17:00+00:00'], ['flight', '2026-06-16T22:30:00+00:00', '2026-06-17T03:30:00+00:00'], ['1in7', '2026-06-18T00:00:00+00:00', '2026-06-19T00:00:00+00:00']],
+            array_map(static fn (array $event): array => [$event['type'], $event['start'], $event['end']], $parsed['calendar_events']),
+        );
+        $this->assertSame('2026-06-16T20:30:00+00:00', $parsed['calendar_events'][1]['metadata']['report_utc']);
+        $this->assertArrayNotHasKey('unparsed_activities', $parsed);
+    }
+
     public function test_it_keeps_every_leg_and_the_printed_report_and_release_of_a_duty_block(): void
     {
         $text = <<<'TEXT'
