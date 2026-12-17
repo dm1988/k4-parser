@@ -7,11 +7,7 @@
                 @if ($packages->isNotEmpty())
                     <div class="flex w-full min-w-0 max-w-full items-center gap-1 lg:w-auto">
                         <div class="flex w-full min-w-0 items-center rounded-full border border-slate-300 bg-white pe-2 dark:border-slate-700 dark:bg-slate-900 lg:w-auto">
-                            <label class="sr-only" for="bid-package">Bid package</label>
-                            <select id="bid-package" wire:model="contextPackage" wire:change="changeContext" wire:loading.attr="disabled" wire:target="changeContext" class="min-h-11 min-w-0 max-w-full flex-1 rounded-full border-0 bg-transparent font-mono text-xs focus-visible:ring-2 focus-visible:ring-amber-500 dark:bg-slate-900 sm:text-sm">
-                                @foreach ($packages as $option)<option value="{{ $option->id }}">{{ $option->period }} · B{{ $option->fleet }} · {{ $option->source_revision }}</option>@endforeach
-                                @foreach ($awardReports as $option)<option value="awards:{{ $option->id }}">{{ $option->period }} · B{{ $option->fleet }} · Awards #{{ $option->id }}</option>@endforeach
-                            </select>
+                            <x-crew-bids.context-select id="bid-package" :fleet="$fleet" :groups="$contextGroups" />
                             @if ($package)<span class="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ $package->archived_at ? 'Archived' : 'Published' }}</span>@endif
                             @can('manage-crew-bids')<a href="{{ route('filament.admin.resources.bid-packages.index') }}" aria-label="Manage package" title="Manage package" class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-slate-400 dark:hover:bg-slate-800"><x-heroicon-o-cog-6-tooth class="h-4 w-4" aria-hidden="true" /></a>@endcan
                             @if ($package)<button type="button" x-ref="packageDetailsTrigger" @click="$refs.packageDetails.showModal()" aria-label="Open package details" aria-haspopup="dialog" aria-controls="bid-package-details" title="Package details" class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-slate-400 dark:hover:bg-slate-800"><x-heroicon-o-information-circle class="h-5 w-5" aria-hidden="true" /></button>@endif
@@ -311,7 +307,7 @@
             </section>
         @endif
     @else
-        <section class="my-8 rounded-xl border border-slate-200 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900"><h2 class="text-lg font-semibold">No bid package available yet</h2><p class="mt-2 text-sm text-slate-500 dark:text-slate-400">@can('manage-crew-bids')Open Manage package to import and publish a bid package.@else An admin will publish packages here when available.@endcan</p></section>
+        <section class="my-8 rounded-xl border border-slate-200 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900"><h2 class="text-lg font-semibold">No bid package available yet</h2><p class="mt-2 text-sm text-slate-500 dark:text-slate-400">@can('manage-crew-bids')Open Manage package to import and publish a bid package.@else An admin will publish packages here when available.@endcan</p><p class="mt-2 text-sm text-slate-500 dark:text-slate-400">Showing B{{ $fleet }} only. <a href="{{ route('profile.edit') }}#k4-bids-preferences" class="inline-flex min-h-11 items-center font-semibold underline focus-visible:ring-2 focus-visible:ring-amber-500">Change fleet</a></p></section>
     @endif
 
         <div id="bid-list-drawer" wire:show="showList" x-cloak class="fixed inset-0 z-50 bg-black/40" x-trap.inert.noscroll="$wire.showList && !$wire.showComparison" x-effect="if ($wire.showList && !$wire.showComparison) $nextTick(() => $refs.closeList.focus({ preventScroll: true }))" @click.self="closeList()">

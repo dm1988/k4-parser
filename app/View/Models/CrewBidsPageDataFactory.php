@@ -43,7 +43,7 @@ class CrewBidsPageDataFactory
 
         return new CrewBidsPageData(
             package: $package,
-            packages: BidPackage::query()->whereNotNull('published_at')
+            packages: BidPackage::query()->where('fleet', $package->fleet ?? $user->crew_bid_fleet_preference)->whereNotNull('published_at')
                 ->where(fn ($query) => $query->whereNull('archived_at')->orWhereHas('workspaces', fn ($query) => $query->where('user_id', $user->id)->where('seat', $criteria->seat)))
                 ->orderByDesc('period')->orderByDesc('id')->get(['id', 'period', 'fleet', 'source_revision']),
             browse: $browse,

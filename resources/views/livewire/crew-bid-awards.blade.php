@@ -1,11 +1,9 @@
 <div wire:key="awards-workspace-{{ $report['id'] }}" class="mx-auto max-w-7xl px-3 py-6 text-slate-900 dark:text-slate-100 sm:px-6" data-bid-awards>
     <header class="sticky top-0 z-30 -mx-3 flex flex-wrap items-center gap-3 border-b border-slate-200 bg-gray-100 px-3 py-3 dark:border-slate-800 dark:bg-gray-950 sm:-mx-6 sm:px-6">
         <h1 class="text-2xl font-bold text-[#1B365D] dark:text-amber-200">K4 Bids</h1>
-        <label for="award-context" class="sr-only">Bid package or awards</label>
-        <select id="award-context" wire:model="contextPackage" wire:change="changeContext" wire:loading.attr="disabled" wire:target="changeContext" class="min-h-11 min-w-0 max-w-full rounded-full border-slate-300 bg-white font-mono text-xs focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-slate-700 dark:bg-slate-900 sm:text-sm">
-            @foreach ($packages as $option)<option value="{{ $option->id }}">{{ $option->period }} · B{{ $option->fleet }} · {{ $option->source_revision }}</option>@endforeach
-            @foreach ($awardReports as $option)<option value="awards:{{ $option->id }}">{{ $option->period }} · B{{ $option->fleet }} · Awards #{{ $option->id }}</option>@endforeach
-        </select>
+        <div class="flex min-w-0 items-center rounded-full border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900">
+            <x-crew-bids.context-select id="award-context" :fleet="$fleet" :groups="$contextGroups" />
+        </div>
         @can('manage-crew-bids')<a href="{{ route('filament.admin.resources.bid-award-reports.index') }}" aria-label="Manage awards" title="Manage awards" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-slate-400 dark:hover:bg-slate-800"><x-heroicon-o-cog-6-tooth class="h-4 w-4" aria-hidden="true" /></a>@endcan
     </header>
     @if ($notice)<p role="status" class="my-3 text-sm text-slate-600 dark:text-slate-300">{{ $notice }}</p>@endif

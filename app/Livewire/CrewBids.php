@@ -27,6 +27,7 @@ use App\Services\CrewBids\PredictCrewBidLines;
 use App\Services\CrewBids\QueuedSubmittedBidRefresh;
 use App\Services\CrewBids\ResolveSubmittedBidOrder;
 use App\Services\CrewBids\StoreSubmittedBidSnapshot;
+use App\View\Models\CrewBidContextOptions;
 use App\View\Models\CrewBidPayEditorViewModel;
 use App\View\Models\CrewBidPayViewModel;
 use App\View\Models\CrewBidsPageDataFactory;
@@ -54,6 +55,9 @@ class CrewBids extends Component
 
     #[Locked]
     public string $seat = 'FO';
+
+    #[Locked]
+    public string $fleet = '777';
 
     #[Locked]
     public int $revision = 0;
@@ -182,12 +186,14 @@ class CrewBids extends Component
             }
         }
         $this->seat = $this->user()->crew_bid_seat_preference;
-        $last = BidWorkspace::query()->where('user_id', Auth::id())->latest('updated_at')->first();
+        $this->fleet = $this->user()->crew_bid_fleet_preference;
+        $last = BidWorkspace::query()->where('user_id', Auth::id())
+            ->whereIn('bid_package_id', BidPackage::query()->where('fleet', $this->fleet)->select('id'))->latest('updated_at')->first();
         $package = $last === null ? null : BidPackage::query()->whereNotNull('published_at')->find($last->bid_package_id);
         if ($package?->archived_at !== null && ! $package->workspaces()->where('user_id', Auth::id())->where('seat', $this->seat)->exists()) {
             $package = null;
         }
-        $package ??= BidPackage::query()->whereNotNull('published_at')->whereNull('archived_at')->orderByDesc('period')->orderByDesc('id')->first();
+        $package ??= BidPackage::query()->where('fleet', $this->fleet)->whereNotNull('published_at')->whereNull('archived_at')->orderByDesc('period')->orderByDesc('id')->first();
         if ($package !== null) {
             $this->loadPackage($package, $this->seat);
         }
@@ -227,7 +233,7 @@ class CrewBids extends Component
     public function changeContext(): void
     {
         if (preg_match('/\Aawards:([1-9]\d*)\z/', $this->contextPackage, $match)) {
-            $report = BidAwardReport::availableTo($this->user())->findOrFail((int) $match[1]);
+            $report = BidAwardReport::availableTo($this->user())->where('fleet', $this->fleet)->findOrFail((int) $match[1]);
             if ($this->dirty && ! $this->persist()) {
                 $this->contextPackage = $this->awardReportId === null ? (string) $this->packageId : 'awards:'.$this->awardReportId;
 
@@ -242,7 +248,7 @@ class CrewBids extends Component
             return;
         }
         $this->validate(['contextPackage' => ['required', 'integer']]);
-        $target = BidPackage::query()->whereNotNull('published_at')->findOrFail((int) $this->contextPackage);
+        $target = BidPackage::query()->where('fleet', $this->fleet)->whereNotNull('published_at')->findOrFail((int) $this->contextPackage);
         $this->assertPackageAvailable($target);
         if ($this->dirty && ! $this->persist()) {
             $this->contextPackage = $this->awardReportId === null ? (string) $this->packageId : 'awards:'.$this->awardReportId;
@@ -698,6 +704,7 @@ class CrewBids extends Component
         $preferences = $workspace->preferences ?? [];
         $this->packageId = $package->id;
         $this->contextPackage = (string) $package->id;
+        $this->fleet = $package->fleet;
         $this->seat = $seat;
         $this->revision = $workspace->revision ?? 0;
         $this->lastSavedAt = $this->revision > 0 ? $workspace->updated_at?->toIso8601String() : null;
@@ -791,17 +798,16 @@ class CrewBids extends Component
 
     public function render(CrewBidsPageDataFactory $pageDataFactory, PredictCrewBidLines $predictions): View
     {
-        $awardReports = BidAwardReport::availableTo($this->user())->orderByDesc('period')->orderByDesc('id')
+        $awardReports = BidAwardReport::availableTo($this->user())->where('fleet', $this->fleet)->orderByDesc('period')->orderByDesc('id')
             ->get(['id', 'period', 'fleet', 'bid_package_id', 'created_at']);
         if ($this->awardReportId !== null) {
             $report = BidAwardReport::availableTo($this->user())->findOrFail($this->awardReportId);
 
             return view('livewire.crew-bid-awards', [
                 'report' => $report->only(['id', 'period', 'fleet', 'created_at']),
-                'awardReports' => $awardReports,
-                'packages' => BidPackage::query()->whereNotNull('published_at')->where(fn ($query) => $query->whereNull('archived_at')
-                    ->orWhereHas('workspaces', fn ($query) => $query->where('user_id', $this->user()->id)))
-                    ->orderByDesc('period')->orderByDesc('id')->get(['id', 'period', 'fleet', 'source_revision', 'archived_at']),
+                'contextGroups' => CrewBidContextOptions::groups(BidPackage::query()->where('fleet', $this->fleet)->whereNotNull('published_at')
+                    ->where(fn ($query) => $query->whereNull('archived_at')->orWhereHas('workspaces', fn ($query) => $query->where('user_id', $this->user()->id)))
+                    ->orderByDesc('period')->orderByDesc('id')->get(['id', 'period', 'source_revision']), $awardReports),
                 'awards' => app(AwardedBidSchedule::class)->forUser($report, $this->user(), true),
             ])->layout('layouts.app');
         }
@@ -817,7 +823,7 @@ class CrewBids extends Component
         );
 
         return view('livewire.crew-bids', $data->toViewData() + [
-            'awardReports' => $awardReports,
+            'contextGroups' => CrewBidContextOptions::groups($data->packages, $awardReports),
             'prediction' => $prediction,
             'cardProjections' => $predictions->cardProjections($prediction['lines'] ?? []),
             'timelineVersion' => md5(serialize([$this->layoverCity, $this->extendedLayoversOnly, $this->avoidShortLayovers])),
