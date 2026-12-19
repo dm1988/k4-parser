@@ -37,64 +37,6 @@ Goal: Have one unified upload path. Service will determine if a schedule or flig
 
 Cached results: Keep extract schedule and flight plan brief tabs for now. There's not really a better way to render cached results for now.
 
-## Plan: Pest architecture tests
-
-### Goal
-
-Add fast architecture tests for established naming conventions and dependency boundaries. Keep the existing PHPUnit unit and feature classes, and catch structural regressions without booting Laravel, accessing the database, or making network requests.
-
-### Current implementation
-
-- `composer.json` requires PHPUnit `^12.5.12`; the installed version is 12.5.34. Pest and its architecture plugin are not installed. The existing Composer allowance for `pestphp/pest-plugin` permits plugin execution but does not install Pest.
-- `phpunit.xml` discovers `tests/Unit` and `tests/Feature`. CI runs `php artisan test --compact --parallel`; the installed Collision test command switches to Pest when Pest is available. Sail already supports `vendor/bin/sail pest`.
-- The application has Actions, DTOs, Enums, Mappers, ValueObjects, domain services, infrastructure services, and View Models/Presenters. Existing model-convention and Eloquent-guardrail tests verify runtime behavior; they do not enforce namespace dependencies.
-- Naming has intentional variations: Actions expose `handle()`, DTOs include `Flight`, `DutyEvent`, `AirportResolution`, and the abstract `ExtractedEventDTO`; View Models include a factory and `FlightPlanPageData`. DTOs are not uniformly final/readonly, while current ValueObjects are final/readonly.
-
-### Problem
-
-Naming and layer boundaries can drift without a test failure. A blanket preset would impose conventions the project does not follow, and overly broad dependency bans would reject legitimate PDF/OCR, airport lookup, and presentation behavior.
-
-`AGENTS.md` currently says all tests must be PHPUnit classes and Pest tests must be converted. Its dependency rule also requires approval before adding packages. This planning task does not authorize installation or change those rules.
-
-### Planning outcome: installation and coexistence
-
-- **Does Pest need to be installed?** Yes, to use Pest's `arch()` API. For this PHPUnit 12 project, evaluate `pestphp/pest:^4`; its architecture plugin is included as a dependency, so a separate architecture-plugin requirement is unnecessary. Generic installation instructions now describe Pest 5; do not adopt that major without reviewing its PHPUnit and PHP requirements. [Pest installation](https://pestphp.com/docs/installation), [Pest 4 dependency metadata](https://github.com/pestphp/pest/blob/4.x/composer.json).
-- **Can it run alongside the existing suite?** Yes. Pest builds on PHPUnit and can run existing PHPUnit classes; conversion is unnecessary. Use Pest for architecture tests and retain current behavioral test classes. Verify discovery and the existing parallel runner after installation. Plain PHPUnit is not the runner for Pest `arch()` files. [PHPUnit migration guide](https://pestphp.com/docs/migrating-from-phpunit-guide).
-- **Version resolution needs review.** The inspected Pest 4 branch restricts its PHPUnit patch version to 12.5.33, below the installed 12.5.34. Released package constraints may differ. Inspect a Composer dry run and review any proposed downgrade or other package changes before installation; PHP/major-version compatibility alone is insufficient.
-- **Prerequisite for implementation:** explicitly authorize the development dependency and a narrow exception permitting Pest architecture tests, while retaining PHPUnit class tests elsewhere. If retaining the current rules is preferred, use PHPUnit classes for these rules instead; naming checks can use reflection, while dependency checks need reliable source analysis. Pest is optional for the architectural goal.
-
-### Proposed implementation
-
-1. Confirm Sail is available. After the prerequisite decisions, resolve a compatible Pest 4 release through Sail with a Composer dry run and review the dependency delta. Preserve the PHPUnit requirement where compatible. Initialize only the necessary Pest configuration; do not convert existing tests or install Drift, browser, or Livewire plugins for static architecture checks.
-2. Put `NamingTest.php` and `LayeringTest.php` under `tests/Unit/Architecture`, which the existing Unit suite already discovers. Keep architecture tests independent of `Tests\TestCase`, `RefreshDatabase`, and global Laravel hooks. Check any generated `tests/Pest.php` configuration so it does not rebind existing tests or boot Laravel for architecture files.
-3. Audit each proposed rule against the current source, then implement the naming and dependency rules below. Use recursive namespace discovery so new classes are covered automatically. Keep exceptions limited to exact classes with a stated reason; report unexpected violations before deciding on production refactors.
-4. Verify source analysis detects actual dependencies, including fully qualified references, type declarations, inheritance, and trait use; avoid import-only regex checks. Static class rules do not prove absence of dynamic container lookups, runtime I/O, or logic inside Blade. Keep behavioral tests and Larastan responsible for their existing concerns.
-5. Confirm architecture files are included by the normal runner and existing CI command. Use the focused architecture command locally; avoid a second CI invocation that runs the same architecture tests twice. Update this entry with implementation outcomes and validation counts.
-
-### Initial rules
-
-| Scope | Rule | Existing allowances |
-| --- | --- | --- |
-| Application declarations | Namespace and declaration names match PSR-4 paths and case. Enums are enums; Models extend Eloquent Model; Controllers extend the application Controller except the base Controller itself. | Reuse current Laravel/Filament structure. |
-| Names | Requests end in `Request`, Policies in `Policy`, Mappers in `Mapper`, and Flight Release Presenters in `Presenter`. Actions expose public `handle()`. ValueObjects remain final/readonly. | Policy concern traits are excluded from the class suffix rule. No universal DTO/View Model suffix, Action suffix, `__invoke()`, or application-wide final/readonly rule. |
-| DTOs, ValueObjects, Enums | No dependencies on Actions, application Models, Services, Http, Livewire, Filament, or View namespaces. | Allow other data types, enums, exceptions, PHP interfaces, Carbon, and Laravel support utilities already in use. |
-| Domain parsing/services, Mappers, Infrastructure | No dependency on Http Controllers/Requests, Livewire, Filament, or View classes. | Services may use Models, lookup clients, cache, logging, PDF/OCR, and framework contracts. Do not ban all framework dependencies. |
-| Flight Plan parsing | Preserve the direction toward data types and extraction helpers; prevent presentation dependencies. | `FlightCrewExtractor` legitimately uses `Schedule\Extractor\CrewListParser`. PDF/text and route extractors have legitimate I/O/cache/lookup dependencies. Do not assume every extractor is pure. |
-| View Models and Presenters | No dependency on Models, extraction Actions, Infrastructure, lookup clients, or document extractors. | Allow DTOs, ValueObjects, Enums, presentation helpers, and the existing `RoutePresenter` dependency on `FlightTypeClassifier`. Actions may build View Models, as `BuildFlightPlanPageData` already does. |
-
-Use targeted expectations rather than blanket presets, strict-types requirements, line-count limits, or an invented repository layer. [Architecture expectations](https://pestphp.com/docs/arch-testing).
-
-### Acceptance and validation for implementation
-
-- Naming and layering violations identify the offending class and rule. Newly added classes are discovered, and a rule fails if its intended scope unexpectedly matches no declarations.
-- Demonstrate failure for a deliberate naming violation and a forbidden dependency, then restore the valid source. Include a fully qualified dependency case to catch checks that only inspect imports. Keep any checker fixtures within the test suite and outside application discovery.
-- Run `vendor/bin/sail pest --compact tests/Unit/Architecture`, then focused existing PHPUnit files through `vendor/bin/sail artisan test --compact`, including a DTO test and an existing Livewire lifecycle test. Verify the normal runner discovers the architecture files and review the parallel runner without running the entire suite at this checkpoint.
-- Run Pint after PHP changes and Larastan once at final integration. Record results here. No packages, test files, configuration, or application code changed during planning; executable validation remains for implementation.
-
-Planning commit message: `docs: plan Pest architecture tests and adoption constraints`
-
-Implementation commit message: `test: enforce application naming and layer boundaries`
-
 ## Make OCR resolution configurable
 
 You're currently rendering at 200 DPI.
@@ -179,6 +121,19 @@ Commit message `docs: record January 777 FO prediction movement and forecasting 
 - [x] Documented the proposed paid service and interactive free preview in [Subscription model](docs/SUBSCRIPTION_MODEL.md).
 - Commit message: `docs: outline the K4 Parser subscription and free preview`
 Usage: append most recent completed items to the top, just below this line. Retain up to 5 completed H2 tasks.
+
+## Completed: Architecture tests for naming and layer boundaries
+
+(2026-12-19) Added PHPUnit architecture tests in `tests/Unit/Architecture` instead of Pest. Installing Pest 4 would have added 13 dev packages and downgraded PHPUnit from 12.5.37 to 12.5.33, so it was declined. A test-only reader uses `nikic/php-parser`, which PHPUnit's code coverage already requires, to parse `app/` without booting Laravel. It resolves imports, fully qualified names, types, inheritance, traits, attributes and `::class` references.
+
+- Naming: PSR-4 path and case, enums, Eloquent models, controllers, the Request, Policy, Mapper and Presenter suffixes, public `handle()` on Actions, and final readonly ValueObjects.
+- Layering: DTOs, ValueObjects and Enums; Services and Mappers; Flight Plan extractors; and View Models and Presenters.
+- Each rule fails if its scope matches nothing. Exceptions name an exact class and dependency with a reason, and a test fails when an exception is no longer needed.
+- The audit found existing violations, now listed as exceptions rather than refactored: `CrewBidsPageData` (a DTO that holds `BidPackage` and a View Model), `AwardedBidSchedule` (a Service that uses `FlightCardViewModel`), the Model use in `CrewBidContextOptions`, `CrewBidsPageDataFactory` and `SubmittedBidComparisonViewModel`, and `CrewBidLineId`, which is not readonly.
+
+Temporary probes for a misnamed Mapper, a fully qualified `\App\Models\User` in a DTO, a mutable ValueObject and a namespace case mismatch each failed with the class and rule named, and were then removed. Sail passed the 23 architecture tests in the normal and parallel runners, as well as `FlightDtoTest` and the Livewire `CrewBidPayTest`, for 51 tests in total. The default Unit suite discovers the new files, so the CI command needs no change. `ExtractLifecycleBaselineTest` errors on the root-owned `storage/framework/testing/disks/tmp-for-tests/livewire-tmp` left from 2026-12-14. That folder is unrelated to this change. Pint passed and Larastan reported no errors.
+
+Commit message: `test: enforce application naming and layer boundaries`
 
 ## Completed: Record K4 Bids usage
 
