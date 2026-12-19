@@ -132,6 +132,12 @@ Confirm the production fleet records, apply the reserve fuel migration, run `Air
 
 # Completed Tasks
 
+## Completed: Clean up merged branches
+
+Outcome (2026-12-19). Deleted nine merged local branches and 14 merged branches on GitHub. The pay-audit documentation branch had merged into `pilot-flight-lifecycle`. Pruned 14 additional tracking references for branches that were already absent from GitHub. Verified the remaining refs against GitHub and retained the branches involved in open pull requests.
+
+Commit message `docs: record merged branch cleanup`
+
 ## Completed: Crew bid prediction priority 6 — Monte Carlo forecasting
 
 Outcome (2026-12-16). Added an uncalibrated closing forecast beside the current hold. Known bids stay fixed. Each matched, eligible senior without a bid samples a submitted order from the 10 bidders nearest in seniority. A queued job runs 500 seeded scenarios. Results are cached by a hash of capacities, senior bids, outstanding seniors, the viewer's order and the model version. The forecast shows qualitative bands instead of percentages until it has been calibrated against awards. Scenarios count as unknown when a choice outside the package decides the result. Unresolved senior ranks are reported but not modeled. Late revisions and historical behavior (priority 7) are not modeled yet. Requires the monthly bid list import.
