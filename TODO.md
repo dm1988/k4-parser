@@ -124,16 +124,22 @@ Usage: append most recent completed items to the top, just below this line. Reta
 
 ## Completed: Architecture tests for naming and layer boundaries
 
-(2026-12-19) Added PHPUnit architecture tests in `tests/Unit/Architecture` instead of Pest. Installing Pest 4 would have added 13 dev packages and downgraded PHPUnit from 12.5.37 to 12.5.33, so it was declined. A test-only reader uses `nikic/php-parser`, which PHPUnit's code coverage already requires, to parse `app/` without booting Laravel. It resolves imports, fully qualified names, types, inheritance, traits, attributes and `::class` references.
+(2026-12-19) Added PHPUnit architecture tests in `tests/Unit/Architecture` instead of Pest. Installing Pest 4 would have added 13 dev packages and downgraded PHPUnit from 12.5.37 to 12.5.33, so it was declined. A test-only reader uses `nikic/php-parser`, which PHPUnit's code coverage already requires, to parse `app/` without booting Laravel. It resolves fully qualified names, types, inheritance, traits, attributes, `::class` references and class imports. Imports also cover types that appear only in docblocks.
 
 - Naming: PSR-4 path and case, enums, Eloquent models, controllers, the Request, Policy, Mapper and Presenter suffixes, public `handle()` on Actions, and final readonly ValueObjects.
-- Layering: DTOs, ValueObjects and Enums; Services and Mappers; Flight Plan extractors; and View Models and Presenters.
-- Each rule fails if its scope matches nothing. Exceptions name an exact class and dependency with a reason, and a test fails when an exception is no longer needed.
-- The audit found existing violations, now listed as exceptions rather than refactored: `CrewBidsPageData` (a DTO that holds `BidPackage` and a View Model), `AwardedBidSchedule` (a Service that uses `FlightCardViewModel`), the Model use in `CrewBidContextOptions`, `CrewBidsPageDataFactory` and `SubmittedBidComparisonViewModel`, and `CrewBidLineId`, which is not readonly.
+- Layering: DTOs, ValueObjects and Enums; Services and Mappers; Flight Plan extractors; and View Models and Presenters. Each rule fails if its scope matches nothing, and no exceptions remain.
+- Fixed the existing violations without changing behavior:
+  - `CrewBidsPageDataFactory` is now the `BuildCrewBidsPageData` Action.
+  - `CrewBidsPageData` moved to `App\View\Models` and carries `BidPackageSummary` and `BidPackageDraftPreview` DTOs from the new `BidPackageMapper` instead of `BidPackage` models.
+  - The Blade views read the DTO fields and link to packages by ID.
+  - `CrewBidContextOptions` takes package summaries and award report periods.
+  - The submitted bid comparison queries moved to the `BuildSubmittedBidComparison` Action. `SubmittedBidComparisonViewModel::fromSubmitted()` now only calculates the rows.
+  - `AwardedBidSchedule` and `BidAwardsPageData` return `Flight` DTOs, and the Livewire component builds the flight cards.
+  - `CrewBidLineId` is readonly.
 
-Temporary probes for a misnamed Mapper, a fully qualified `\App\Models\User` in a DTO, a mutable ValueObject and a namespace case mismatch each failed with the class and rule named, and were then removed. Sail passed the 23 architecture tests in the normal and parallel runners, as well as `FlightDtoTest` and the Livewire `CrewBidPayTest`, for 51 tests in total. The default Unit suite discovers the new files, so the CI command needs no change. `ExtractLifecycleBaselineTest` errors on the root-owned `storage/framework/testing/disks/tmp-for-tests/livewire-tmp` left from 2026-12-14. That folder is unrelated to this change. Pint passed and Larastan reported no errors.
+Temporary probes for a misnamed Mapper, a fully qualified `\App\Models\User` in a DTO, a mutable ValueObject and a namespace case mismatch each failed with the class and rule named, and were then removed. Sail ran the 18 architecture tests, normally and in parallel, together with the 38 crew-bid feature files. Of the 742 tests, 729 passed. The 7 failures and errors were the same before the change: five award upload tests, one award PDF test that needs `pdftotext`, and `CrewBidsTest::test_saved_fleet_opens_its_own_package_and_lists_only_that_fleet`, which also fails alone. A root-owned `livewire-tmp` folder left over from 2026-12-14 was deleted so the upload tests could run. The flight card and ValueObject tests passed. The pre-commit hook runs Larastan on whole staged files, which exposed older errors in the touched crew-bid tests. Those were fixed: missing `initialized` preference keys, Livewire assertion chains split where Larastan loses the type, and the submitted-bid queue fake. `ParseBidAwards` now documents its awards keys as `int|string`, because PHP stores numeric crew IDs as integer keys. Pint passed and Larastan reported no errors. The pages have not been checked in a browser.
 
-Commit message: `test: enforce application naming and layer boundaries`
+Commit messages: `test: enforce application naming and layer boundaries`, `refactor: keep crew-bid page assembly within layer boundaries`
 
 ## Completed: Record K4 Bids usage
 

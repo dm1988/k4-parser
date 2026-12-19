@@ -2,10 +2,8 @@
 
 namespace App\View\Models;
 
-use App\Models\BidAwardReport;
-use App\Models\BidPackage;
+use App\DTOs\BidPackageSummary;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Collection;
 
 final class CrewBidContextOptions
 {
@@ -13,22 +11,28 @@ final class CrewBidContextOptions
      * Options for the K4 Bids package and awards selector. The revision or report number is added only
      * where a month has more than one, because the month alone identifies the rest.
      *
-     * @param  Collection<int, BidPackage>  $packages
-     * @param  Collection<int, BidAwardReport>  $awardReports
+     * @param  list<BidPackageSummary>  $packages
+     * @param  array<int, string>  $awardReportPeriods  Each award report's period, keyed by report ID, in display order.
      * @return array<string, array<int|string, string>>
      */
-    public static function groups(Collection $packages, Collection $awardReports): array
+    public static function groups(array $packages, array $awardReportPeriods): array
     {
-        $packagesPerMonth = $packages->countBy('period');
-        $reportsPerMonth = $awardReports->countBy('period');
+        $packagesPerMonth = array_count_values(array_map(static fn (BidPackageSummary $package): string => $package->period, $packages));
+        $reportsPerMonth = array_count_values($awardReportPeriods);
+        $packageOptions = [];
+        $awardOptions = [];
+
+        foreach ($packages as $package) {
+            $packageOptions[$package->id] = self::month($package->period).' bids'.($packagesPerMonth[$package->period] > 1 ? ' · '.$package->sourceRevision : '');
+        }
+
+        foreach ($awardReportPeriods as $reportId => $period) {
+            $awardOptions['awards:'.$reportId] = self::month($period).' awards'.($reportsPerMonth[$period] > 1 ? ' #'.$reportId : '');
+        }
 
         return array_filter([
-            'Bid packages' => $packages->mapWithKeys(static fn (BidPackage $package): array => [
-                $package->id => self::month($package->period).' bids'.($packagesPerMonth[$package->period] > 1 ? ' · '.$package->source_revision : ''),
-            ])->all(),
-            'Awards' => $awardReports->mapWithKeys(static fn (BidAwardReport $report): array => [
-                'awards:'.$report->id => self::month($report->period).' awards'.($reportsPerMonth[$report->period] > 1 ? ' #'.$report->id : ''),
-            ])->all(),
+            'Bid packages' => $packageOptions,
+            'Awards' => $awardOptions,
         ]);
     }
 

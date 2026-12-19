@@ -9,8 +9,10 @@ use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\Enum_;
+use PhpParser\Node\Stmt\GroupUse;
 use PhpParser\Node\Stmt\Interface_;
 use PhpParser\Node\Stmt\Trait_;
+use PhpParser\Node\Stmt\Use_;
 use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\NameResolver;
@@ -23,9 +25,10 @@ use SplFileInfo;
 /**
  * Reads application declarations and their class dependencies from source without loading or booting the application.
  *
- * Dependencies come from resolved names in the syntax tree, so imports, fully qualified references, type declarations,
+ * Dependencies come from resolved names in the syntax tree, so fully qualified references, type declarations,
  * inheritance, interfaces, trait use, attributes, instantiation, static access and `::class` constants all count.
- * Unused imports, docblocks, strings and container lookups do not.
+ * Class imports count for every declaration in the file, which also covers types named only in docblocks.
+ * Strings and container lookups do not.
  */
 final class ApplicationSource
 {
@@ -104,6 +107,7 @@ final class ApplicationSource
         $traverser = new NodeTraverser(new NameResolver);
         $statements = $traverser->traverse($statements);
         $finder = new NodeFinder;
+        $importedClasses = self::importedClasses($statements, $finder);
         $declarations = [];
 
         /** @var list<ClassLike> $classLikes */
@@ -117,7 +121,7 @@ final class ApplicationSource
                 kind: self::kindOf($classLike),
                 path: $relativePath,
                 expectedName: self::expectedName($relativePath),
-                dependencies: self::dependenciesOf($classLike, $name, $finder),
+                dependencies: self::dependenciesOf($classLike, $name, $importedClasses, $finder),
             );
         }
 
@@ -148,9 +152,37 @@ final class ApplicationSource
     }
 
     /**
+     * @param  array<Node>  $statements
      * @return list<string>
      */
-    private static function dependenciesOf(ClassLike $classLike, string $declarationName, NodeFinder $finder): array
+    private static function importedClasses(array $statements, NodeFinder $finder): array
+    {
+        $importedClasses = [];
+
+        foreach ($finder->findInstanceOf($statements, Use_::class) as $use) {
+            foreach ($use->uses as $item) {
+                if ($use->type === Use_::TYPE_NORMAL) {
+                    $importedClasses[] = $item->name->toString();
+                }
+            }
+        }
+
+        foreach ($finder->findInstanceOf($statements, GroupUse::class) as $groupUse) {
+            foreach ($groupUse->uses as $item) {
+                if ($groupUse->type === Use_::TYPE_NORMAL || $item->type === Use_::TYPE_NORMAL) {
+                    $importedClasses[] = $groupUse->prefix->toString().'\\'.$item->name->toString();
+                }
+            }
+        }
+
+        return $importedClasses;
+    }
+
+    /**
+     * @param  list<string>  $importedClasses
+     * @return list<string>
+     */
+    private static function dependenciesOf(ClassLike $classLike, string $declarationName, array $importedClasses, NodeFinder $finder): array
     {
         $functionAndConstantNames = [];
 
@@ -164,7 +196,7 @@ final class ApplicationSource
             $functionAndConstantNames[spl_object_id($constantFetch->name)] = true;
         }
 
-        $dependencies = [];
+        $dependencies = array_fill_keys($importedClasses, true);
 
         foreach ($finder->findInstanceOf($classLike, Name\FullyQualified::class) as $name) {
             if (isset($functionAndConstantNames[spl_object_id($name)])) {

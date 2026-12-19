@@ -12,15 +12,6 @@ use Tests\Unit\Architecture\Support\SourceDeclaration;
 
 class NamingTest extends TestCase
 {
-    /**
-     * Value objects that need not be readonly, with the reason.
-     *
-     * @var array<class-string, string>
-     */
-    private const array VALUE_OBJECTS_NOT_READONLY = [
-        'App\ValueObjects\CrewBidLineId' => 'Stateless static parser with no instance properties to protect.',
-    ];
-
     public function test_every_application_declaration_matches_its_psr4_path_and_case(): void
     {
         $violations = [];
@@ -127,25 +118,12 @@ class NamingTest extends TestCase
                 $violations[] = "{$declaration->name} must be final.";
             }
 
-            if (! $reflection->isReadOnly() && ! array_key_exists($declaration->name, self::VALUE_OBJECTS_NOT_READONLY)) {
+            if (! $reflection->isReadOnly()) {
                 $violations[] = "{$declaration->name} must be readonly.";
             }
         }
 
         $this->assertSame([], $violations);
-    }
-
-    public function test_readonly_exceptions_name_existing_mutable_value_objects(): void
-    {
-        $staleExceptions = [];
-
-        foreach (array_keys(self::VALUE_OBJECTS_NOT_READONLY) as $className) {
-            if (! class_exists($className) || (new ReflectionClass($className))->isReadOnly()) {
-                $staleExceptions[] = "{$className} no longer needs a readonly exception.";
-            }
-        }
-
-        $this->assertSame([], $staleExceptions);
     }
 
     /**

@@ -4,11 +4,11 @@
         <div class="contents lg:flex lg:flex-wrap lg:items-center lg:gap-3 lg:py-3" data-bid-command-bar>
             <div class="order-1 col-span-3 flex min-w-0 basis-full flex-wrap items-center gap-2 lg:order-none lg:flex-1 lg:basis-0 lg:gap-3" data-bid-context>
                 <h1 class="shrink-0 text-xl font-bold text-[#1B365D] dark:text-amber-200 lg:text-2xl">K4 Bids</h1>
-                @if ($packages->isNotEmpty())
+                @if ($packages !== [])
                     <div class="flex w-full min-w-0 max-w-full items-center gap-1 lg:w-auto">
                         <div class="flex w-full min-w-0 items-center rounded-full border border-slate-300 bg-white pe-2 dark:border-slate-700 dark:bg-slate-900 lg:w-auto">
                             <x-crew-bids.context-select id="bid-package" :fleet="$fleet" :groups="$contextGroups" />
-                            @if ($package)<span class="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ $package->archived_at ? 'Archived' : 'Published' }}</span>@endif
+                            @if ($package)<span class="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ $package->isArchived ? 'Archived' : 'Published' }}</span>@endif
                             @can('manage-crew-bids')<a href="{{ route('filament.admin.resources.bid-packages.index') }}" aria-label="Manage package" title="Manage package" class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-slate-400 dark:hover:bg-slate-800"><x-heroicon-o-cog-6-tooth class="h-4 w-4" aria-hidden="true" /></a>@endcan
                             @if ($package)<button type="button" x-ref="packageDetailsTrigger" @click="$refs.packageDetails.showModal()" aria-label="Open package details" aria-haspopup="dialog" aria-controls="bid-package-details" title="Package details" class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-slate-400 dark:hover:bg-slate-800"><x-heroicon-o-information-circle class="h-5 w-5" aria-hidden="true" /></button>@endif
                         </div>
@@ -108,7 +108,7 @@
         <dialog id="bid-package-details" x-ref="packageDetails" wire:ignore.self aria-labelledby="bid-package-details-title" @keydown.escape.stop @click="if ($event.target === $el) $el.close()" @close="$refs.packageDetailsTrigger.focus()" class="fixed inset-0 m-auto max-h-[80dvh] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
             <section class="p-5">
                 <div class="flex items-center justify-between gap-3"><h2 id="bid-package-details-title" class="text-lg font-semibold">Package details</h2><button type="button" autofocus @click="$refs.packageDetails.close()" aria-label="Close package details" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 dark:hover:bg-slate-800"><x-heroicon-o-x-mark class="h-5 w-5" aria-hidden="true" /></button></div>
-                <div class="mt-2 space-y-2 text-sm text-slate-600 dark:text-slate-300"><p>{{ $monthLabel }} · B{{ $package->fleet }} · {{ $seat }} · {{ $package->source_revision }}</p><p>{{ count($allLines) }} eligible lines · {{ count($trips) }} imported trips</p>@foreach ($package->payload['coverage'] as $source => $present)<p>{{ ucfirst($source) }}: {{ $present ? 'Imported' : 'Not imported' }}</p>@endforeach</div>
+                <div class="mt-2 space-y-2 text-sm text-slate-600 dark:text-slate-300"><p>{{ $monthLabel }} · B{{ $package->fleet }} · {{ $seat }} · {{ $package->sourceRevision }}</p><p>{{ count($allLines) }} eligible lines · {{ count($trips) }} imported trips</p>@foreach ($packageCoverage as $source => $present)<p>{{ ucfirst($source) }}: {{ $present ? 'Imported' : 'Not imported' }}</p>@endforeach</div>
                 <section class="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700" aria-labelledby="bid-calendar-key-title">
                     <h3 id="bid-calendar-key-title" class="text-sm font-semibold">Calendar key</h3>
                     <ul class="mt-3 grid gap-2 text-xs text-slate-600 dark:text-slate-300 sm:grid-cols-2">
@@ -141,7 +141,7 @@
                     </ol>
                     <p class="mt-3 text-xs text-slate-600 dark:text-slate-300">Saving your list keeps your draft in the app. Submitting to Kalitta is a separate step.</p>
                 </section>
-                <a href="{{ route('crew-bids.employees.index', ['package' => $package, 'seat' => $seat]) }}" class="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-semibold hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-slate-700 dark:hover:bg-slate-800"><x-heroicon-o-users class="h-4 w-4" aria-hidden="true" />My predictions / shared data</a>
+                <a href="{{ route('crew-bids.employees.index', ['package' => $package->id, 'seat' => $seat]) }}" class="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-semibold hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-slate-700 dark:hover:bg-slate-800"><x-heroicon-o-users class="h-4 w-4" aria-hidden="true" />My predictions / shared data</a>
             </section>
         </dialog>
     @endif
@@ -178,9 +178,9 @@
             </form>
             @if ($draft)
                 <div class="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700">
-                    <h3 class="font-semibold">Preview: {{ $draft->period }} · B{{ $draft->fleet }}</h3>
-                    <p class="mt-1 text-sm">{{ count($draft->payload['lines']) }} lines · {{ count($draft->payload['trips']) }} trips · {{ $draft->source_revision }}</p>
-                    @foreach ($draft->payload['coverage'] as $source => $present)<p class="text-sm">{{ ucfirst($source) }}: {{ $present ? 'Imported' : 'Not imported' }}</p>@endforeach
+                    <h3 class="font-semibold">Preview: {{ $draft->package->period }} · B{{ $draft->package->fleet }}</h3>
+                    <p class="mt-1 text-sm">{{ $draft->lineCount }} lines · {{ $draft->tripCount }} trips · {{ $draft->package->sourceRevision }}</p>
+                    @foreach ($draft->coverage as $source => $present)<p class="text-sm">{{ ucfirst($source) }}: {{ $present ? 'Imported' : 'Not imported' }}</p>@endforeach
                     <button type="button" wire:click="publishImport" wire:loading.attr="disabled" class="mt-3 min-h-11 rounded-lg bg-[#1B365D] px-4 font-semibold text-white" wire:target="files,previewImport,publishImport"><span wire:loading.remove wire:target="publishImport">Publish shared package</span><span wire:loading wire:target="publishImport" role="status">Publishing…</span></button>
                 </div>
             @endif
@@ -189,7 +189,7 @@
 
     @if ($target)
         <section role="region" aria-label="Review package revision" class="my-4 rounded-xl border border-amber-500 p-4">
-            <h2 class="font-semibold">Review revision: {{ $target->source_revision }}</h2>
+            <h2 class="font-semibold">Review revision: {{ $target->sourceRevision }}</h2>
             <ul class="mt-2 space-y-3 text-sm">@forelse ($revisionChanges as $change)<li><p class="font-semibold">{{ $change['id'] }} — {{ $change['status'] }}</p>@foreach ($change['details'] as $detail)<p class="mt-1">{{ $detail }}</p>@endforeach</li>@empty<li>No selected lines to carry forward.</li>@endforelse</ul>
             <div class="mt-3 flex flex-wrap gap-3"><button type="button" wire:click="confirmRevision" class="min-h-11 rounded-lg bg-[#1B365D] px-4 font-semibold text-white" wire:loading.attr="disabled" wire:target="confirmRevision"><span wire:loading.remove wire:target="confirmRevision">Confirm and carry choices forward</span><span wire:loading wire:target="confirmRevision" role="status">Applying…</span></button><button type="button" wire:click="dismissRevision" class="min-h-11 px-3 underline" wire:loading.attr="disabled" wire:target="dismissRevision"><span wire:loading.remove wire:target="dismissRevision">Keep current revision</span><span wire:loading wire:target="dismissRevision" role="status">Keeping revision…</span></button></div>
         </section>
@@ -457,7 +457,7 @@
                                 <button type="button" wire:click="retrySave" class="min-h-11 px-3 underline" wire:loading.attr="disabled" wire:target="retrySave"><span wire:loading.remove wire:target="retrySave">Retry save</span><span wire:loading wire:target="retrySave" role="status">Saving…</span></button>
                             @elseif ($showReview)
                                 @if ($package && config('crew_bids.submission.enabled'))
-                                    <form class="w-full" method="GET" action="{{ route('crew-bids.submissions.create', ['package' => $package, 'seat' => $seat]) }}">
+                                    <form class="w-full" method="GET" action="{{ route('crew-bids.submissions.create', ['package' => $package->id, 'seat' => $seat]) }}">
                                         <button type="submit" wire:loading.attr="disabled" wire:target="move,remove,clearList,addMatching,undoAdd,retrySave,moveCheckedToTop,moveCheckedToBottom,removeChecked" :disabled="hasUnsavedChanges() || $wire.selections.length === 0" @disabled($dirty || $selections === []) class="w-full min-h-11 rounded-lg bg-[#C5A059] px-4 font-semibold text-[#0B0E14] focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50">Continue to submission</button>
                                     </form>
                                     <p class="w-full text-center text-xs text-slate-600 dark:text-slate-300">You’ll review and confirm before sending your bid to Kalitta.</p>
@@ -475,8 +475,8 @@
                                 @if ($package)
                                     <button type="button" wire:click="openComparison" @click="open = false" aria-haspopup="dialog" aria-controls="submitted-bid-comparison" class="inline-flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-start font-medium text-[#1B365D] hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-slate-200 dark:hover:bg-slate-900"><x-heroicon-o-arrows-right-left class="h-5 w-5 shrink-0" aria-hidden="true" /><span>Compare with K4</span></button>
                                 @endif
-                                @if ($package && $package->archived_at === null)
-                                    <form method="GET" action="{{ route('crew-bids.submissions.sync.create', ['package' => $package, 'seat' => $seat]) }}">
+                                @if ($package && ! $package->isArchived)
+                                    <form method="GET" action="{{ route('crew-bids.submissions.sync.create', ['package' => $package->id, 'seat' => $seat]) }}">
                                         <button type="submit" wire:loading.attr="disabled" :disabled="hasUnsavedChanges() || pending > 0" @disabled($dirty) class="inline-flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-start font-medium text-[#1B365D] hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-900"><x-heroicon-o-arrow-down-tray class="h-5 w-5 shrink-0" aria-hidden="true" /><span>Replace My bid list with K4 order</span></button>
                                     </form>
                                 @endif

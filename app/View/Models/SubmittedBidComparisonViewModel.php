@@ -2,11 +2,6 @@
 
 namespace App\View\Models;
 
-use App\DTOs\SubmittedBidOrder;
-use App\Models\BidPackage;
-use App\Models\SubmittedBidSnapshot;
-use App\Models\User;
-use App\Services\CrewBids\StoreSubmittedBidSnapshot;
 use Carbon\CarbonImmutable;
 
 final readonly class SubmittedBidComparisonViewModel
@@ -22,35 +17,13 @@ final readonly class SubmittedBidComparisonViewModel
         public bool $hasCheck,
     ) {}
 
-    /** @param list<string> $selections */
-    public static function make(User $user, BidPackage $package, string $seat, array $selections, SubmittedBidOrder $order, StoreSubmittedBidSnapshot $snapshots): self
+    /**
+     * @param  list<string>  $selections
+     * @param  array<string, array{label: string, rank: int, annotation: string}>  $submitted  Submitted bids keyed by line ID, or by K4 line number when unmatched.
+     * @param  array<string, array<string, mixed>>  $packageLines
+     */
+    public static function fromSubmitted(array $selections, array $submitted, array $packageLines, string $seat, ?CarbonImmutable $checkedAt, string $reason): self
     {
-        $snapshot = $snapshots->latest($user, $package, $seat);
-        $historicalPackage = null;
-        if ($snapshot === null && ! $order->available()) {
-            $snapshot = SubmittedBidSnapshot::query()->where('user_id', $user->id)->where('seat', $seat)
-                ->whereIn('bid_package_id', BidPackage::query()->where('period', $package->period)->where('fleet', $package->fleet)->select('id'))
-                ->orderByDesc('started_at')->orderByDesc('id')->first();
-            if ($snapshot !== null && $snapshot->bid_package_id !== $package->id) {
-                $historicalPackage = BidPackage::query()->find($snapshot->bid_package_id);
-            }
-        }
-        $evidence = $snapshot === null ? null : $snapshots->evidence($snapshot, $user, $historicalPackage ?? $package, $seat);
-        $submitted = [];
-        if ($evidence !== null) {
-            $originalRows = $snapshots->map($historicalPackage ?? $package, $seat, $evidence['numbers']);
-            foreach ($snapshots->map($package, $seat, $evidence['numbers']) as $index => $row) {
-                if ($row['annotation'] === 'Missing from this package') {
-                    $row['line_id'] = $originalRows[$index]['line_id'];
-                }
-                $key = $row['line_id'] ?? 'K4:'.$row['number'];
-                $submitted[$key] = ['label' => $row['line_id'] ?? 'K4 line '.$row['number'], 'rank' => $row['rank'], 'annotation' => $row['annotation']];
-            }
-        } elseif ($snapshot === null && $order->available()) {
-            foreach ($order->ranks as $id => $rank) {
-                $submitted[$id] = ['label' => $id, 'rank' => $rank, 'annotation' => 'Legacy confirmed report'];
-            }
-        }
         $hasCheck = $submitted !== [];
         $localRanks = array_flip($selections);
         $rows = [];
@@ -59,7 +32,7 @@ final readonly class SubmittedBidComparisonViewModel
             $submittedRank = $submitted[$id]['rank'] ?? null;
             $annotation = $submitted[$id]['annotation'] ?? '';
             if (isset($localRanks[$id])) {
-                $line = $package->payload['lines'][$id] ?? null;
+                $line = $packageLines[$id] ?? null;
                 if ($line === null) {
                     $annotation = 'Missing from this package';
                 } elseif ((int) ($line[$seat === 'CA' ? 'captains' : 'first_officers'] ?? 0) < 1) {
@@ -74,8 +47,7 @@ final readonly class SubmittedBidComparisonViewModel
         $retainedBefore = array_values(array_intersect($submittedIds, $selections));
         $retainedAfter = array_values(array_intersect($selections, $submittedIds));
 
-        return new self($rows, $evidence !== null ? $snapshot->checked_at : $order->checkedAt,
-            $historicalPackage !== null ? 'The last K4 check belongs to a different package revision' : ($order->available() ? '' : $order->unavailableReason),
+        return new self($rows, $checkedAt, $reason,
             $hasCheck ? count(array_diff($selections, $submittedIds)) : 0,
             $hasCheck ? count(array_diff($submittedIds, $selections)) : 0,
             $hasCheck && $retainedBefore !== $retainedAfter, $hasCheck);

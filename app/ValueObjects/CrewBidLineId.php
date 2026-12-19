@@ -2,7 +2,7 @@
 
 namespace App\ValueObjects;
 
-final class CrewBidLineId
+final readonly class CrewBidLineId
 {
     public static function lineNumberFromId(string $id): ?int
     {

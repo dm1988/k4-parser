@@ -11,10 +11,12 @@ use App\Models\BidWorkspace;
 use App\Models\User;
 use App\Services\CrewBids\AwardedBidSchedule;
 use App\Services\CrewBids\ParseBidAwards;
+use App\View\Models\Extract\FlightCardViewModel;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -202,9 +204,26 @@ class CrewBidAwardsTest extends TestCase
         $this->assertCount(31, $data->days);
         $this->assertSame('2026-12-01', $data->days[30]['date']);
         $this->assertTrue($data->days[30]['transition']);
-        $single = $this->get($data->flights[1]->flight->downloadUrl)->assertOk()->getContent();
+        $single = $this->get($data->flights[1]->downloadUrl)->assertOk()->getContent();
         $this->assertSame(1, substr_count($single, 'BEGIN:VEVENT'));
         $this->assertStringContainsString('DTSTART:20261201T050000Z', $single);
+    }
+
+    public function test_awards_page_renders_each_awarded_flight_as_a_card_without_duty_download(): void
+    {
+        Http::preventStrayRequests();
+        $user = User::factory()->crewBidsAccess()->create();
+        $user->forceFill(['crew_bid_employee_number' => '910001'])->save();
+        $report = $this->withSchedule();
+        BidPackage::factory()->create(['period' => '2026-12']);
+        config(['features.schedule_extractor.enabled' => false]);
+
+        Livewire::actingAs($user)->test(CrewBids::class)->set('contextPackage', 'awards:'.$report->id)->call('changeContext')
+            ->assertSee('Flights · UTC')
+            ->assertViewHas('flightCards', fn (array $cards): bool => array_map(
+                static fn (FlightCardViewModel $card): array => [$card->enableDutyDownload, str_contains((string) $card->flight->downloadUrl, '/crew-bids/awards/'.$report->id.'/events/')],
+                $cards,
+            ) === [[false, true], [false, true]]);
     }
 
     #[TestWith(['2027-02', 28])]
@@ -256,7 +275,7 @@ class CrewBidAwardsTest extends TestCase
         $user->forceFill(['crew_bid_employee_number' => '910001'])->save();
         $mine = app(AwardedBidSchedule::class)->forUser($report, $user);
         $user->forceFill(['crew_bid_employee_number' => '910003'])->save();
-        $this->get($mine->flights[0]->flight->downloadUrl)->assertNotFound();
+        $this->get($mine->flights[0]->downloadUrl)->assertNotFound();
         $this->get($url)->assertOk()->assertDontSee('CKS 101');
         $user->forceFill(['crew_bid_employee_number' => '910001'])->save();
         $report->package->update(['archived_at' => now()]);

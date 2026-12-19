@@ -14,8 +14,10 @@ class ApplicationSourceTest extends TestCase
             namespace App\Services\Sample;
 
             use App\Contracts\Imported;
-            use App\Unused\NeverReferenced;
+            use App\DocblockOnly\{Described, Listed};
             use Illuminate\Support\Facades\Cache;
+
+            use function App\Support\helper_function;
 
             #[\App\Attributes\Marked]
             final class SampleService extends \App\Base\BaseService implements \App\Contracts\Sampled
@@ -23,6 +25,9 @@ class ApplicationSourceTest extends TestCase
                 use \App\Concerns\SharedBehaviour;
 
                 private ?\App\Models\Typed $property = null;
+
+                /** @var list<Described|Listed> */
+                private array $documented = [];
 
                 public function handle(Imported $imported, \App\DTOs\Union|\App\DTOs\Other $value): \App\DTOs\Result
                 {
@@ -33,6 +38,7 @@ class ApplicationSourceTest extends TestCase
                     try {
                         \config('app.name');
                         \PHP_EOL;
+                        helper_function();
                         Cache::get('key');
                     } catch (\App\Exceptions\Caught $exception) {
                         return $value instanceof \App\DTOs\Checked ? new \App\DTOs\Result : new \App\DTOs\Result;
@@ -57,6 +63,8 @@ class ApplicationSourceTest extends TestCase
             'App\DTOs\Other',
             'App\DTOs\Result',
             'App\DTOs\Union',
+            'App\DocblockOnly\Described',
+            'App\DocblockOnly\Listed',
             'App\Enums\Referenced',
             'App\Exceptions\Caught',
             'App\Models\Created',

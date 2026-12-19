@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CrewBids\BuildSubmittedBidComparison;
 use App\Jobs\RefreshSubmittedBids;
 use App\Livewire\CrewBids;
 use App\Models\BidPackage;
@@ -25,6 +26,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Illuminate\Support\Testing\Fakes\QueueFake;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -414,7 +416,7 @@ class SubmittedBidComparisonTest extends TestCase
     /** @param list<string> $selections */
     private function comparison(User $user, BidPackage $package, array $selections): SubmittedBidComparisonViewModel
     {
-        return SubmittedBidComparisonViewModel::make($user, $package, 'FO', $selections, app(ResolveSubmittedBidOrder::class)->resolve($user, $package, 'FO'), app(StoreSubmittedBidSnapshot::class));
+        return app(BuildSubmittedBidComparison::class)->handle($user, $package, 'FO', $selections, app(ResolveSubmittedBidOrder::class)->resolve($user, $package, 'FO'));
     }
 
     private function credentials(): array
@@ -430,8 +432,10 @@ class SubmittedBidComparisonTest extends TestCase
     private function job(): RefreshSubmittedBids
     {
         Queue::assertPushed(RefreshSubmittedBids::class);
+        $queue = Queue::getFacadeRoot();
+        $this->assertInstanceOf(QueueFake::class, $queue);
 
-        return Queue::pushed(RefreshSubmittedBids::class)->last();
+        return $queue->pushed(RefreshSubmittedBids::class)->last();
     }
 
     private function runJob(RefreshSubmittedBids $job): void

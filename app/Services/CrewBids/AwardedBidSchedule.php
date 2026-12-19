@@ -10,7 +10,6 @@ use App\Mappers\FlightMapper;
 use App\Models\BidAwardReport;
 use App\Models\User;
 use App\Services\Schedule\AirportEnrichmentService;
-use App\View\Models\Extract\FlightCardViewModel;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
 
@@ -148,7 +147,7 @@ class AwardedBidSchedule
             $flight = $this->flights->fromCalendarEvent($event, $event['download_id']);
             if ($flight !== null) {
                 $url = route('crew-bids.awards.event', ['report' => $report->id, 'eventId' => $event['download_id']]);
-                $data['flights'][] = FlightCardViewModel::fromFlight($flight->withDownloadUrl($url), enableDutyDownload: false);
+                $data['flights'][] = $flight->withDownloadUrl($url);
             } else {
                 $duty = $this->duties->fromCalendarEvent($event, $event['download_id']);
                 if ($duty !== null) {

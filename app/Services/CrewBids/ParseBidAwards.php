@@ -9,13 +9,13 @@ class ParseBidAwards
 {
     public function __construct(private PdfTextExtractor $pdf) {}
 
-    /** @return array{period: string, fleet: string, awards: array<string, array{crew_id: string, astro_id: ?string, line: string, seat: string, name: string, choice: int}>} */
+    /** @return array{period: string, fleet: string, awards: array<int|string, array{crew_id: string, astro_id: ?string, line: string, seat: string, name: string, choice: int}>} */
     public function parse(string $path): array
     {
         return $this->parseLayout($this->pdf->extractLayout($path));
     }
 
-    /** @return array{period: string, fleet: string, awards: array<string, array{crew_id: string, astro_id: ?string, line: string, seat: string, name: string, choice: int}>} */
+    /** @return array{period: string, fleet: string, awards: array<int|string, array{crew_id: string, astro_id: ?string, line: string, seat: string, name: string, choice: int}>} */
     public function parseLayout(string $text): array
     {
         if (! preg_match('/Awarded Bids(?:\s*-\s*400)?\s*(?:777\s*)?Fleet/i', $text)

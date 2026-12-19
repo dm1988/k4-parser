@@ -46,7 +46,7 @@
             @if ($awards->duties !== [])
                 <section aria-label="Awarded duty and work periods"><h3 class="mb-3 font-semibold">Duty and work periods · UTC</h3><ul class="space-y-2">@foreach ($awards->duties as $duty)@if ($duty)<li class="rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-900"><p class="font-semibold">{{ $duty->title }}</p><p class="mt-1 font-mono text-xs">{{ $duty->scheduleLabel }} · {{ $duty->durationLabel }}</p></li>@endif @endforeach</ul></section>
             @endif
-            @if ($awards->flights !== [])<section aria-label="Awarded flights"><h3 class="mb-3 font-semibold">Flights · UTC</h3><div class="grid gap-4 lg:grid-cols-2">@foreach ($awards->flights as $flight)<x-extract.flight-card :model="$flight" />@endforeach</div></section>@endif
+            @if ($flightCards !== [])<section aria-label="Awarded flights"><h3 class="mb-3 font-semibold">Flights · UTC</h3><div class="grid gap-4 lg:grid-cols-2">@foreach ($flightCards as $flightCard)<x-extract.flight-card :model="$flightCard" />@endforeach</div></section>@endif
         @endif
     </main>
 </div>

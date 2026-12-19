@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CrewBids\BuildCrewBidsPageData;
 use App\Actions\CrewBids\SaveCrewBidPayProfile;
 use App\DTOs\CrewBidBrowseCriteria;
 use App\Livewire\CrewBids;
@@ -9,7 +10,6 @@ use App\Models\BidPackage;
 use App\Models\BidWorkspace;
 use App\Models\CrewBidPayProfile;
 use App\Models\User;
-use App\View\Models\CrewBidsPageDataFactory;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
@@ -66,10 +66,10 @@ class CrewBidPayTest extends TestCase
         Livewire::actingAs($other)->test(CrewBids::class)->assertDontSee('$9,360.00')->call('openPayEditor', 'F1')
             ->assertSet('paySettings', ['show_compact' => true])->assertSet('payInput.rows', [])->assertDontSee('2026-01-01');
         $this->assertDatabaseCount('crew_bid_pay_profiles', 1);
-        $criteria = new CrewBidBrowseCriteria(seat: 'CA', preferences: ['goals' => [], 'days_off' => [], 'start_city' => '']);
-        $seat = app(CrewBidsPageDataFactory::class)->make($package, $owner, $criteria);
+        $criteria = new CrewBidBrowseCriteria(seat: 'CA', preferences: ['goals' => [], 'days_off' => [], 'start_city' => '', 'initialized' => false]);
+        $seat = app(BuildCrewBidsPageData::class)->handle($package, $owner, $criteria);
         $revision = BidPackage::factory()->withSourceGuarantee()->create();
-        $next = app(CrewBidsPageDataFactory::class)->make($revision, $owner, new CrewBidBrowseCriteria(seat: 'FO', preferences: $criteria->preferences));
+        $next = app(BuildCrewBidsPageData::class)->handle($revision, $owner, new CrewBidBrowseCriteria(seat: 'FO', preferences: $criteria->preferences));
 
         $this->assertNull($seat->browse->allLines['F1']['pay_estimate']->cents);
         $this->assertNull($next->browse->allLines['F1']['pay_estimate']->cents);
@@ -269,9 +269,9 @@ class CrewBidPayTest extends TestCase
         $scenarios[$package->id.':FO']['check_airman'] = true;
         $profile->update(['settings' => ['longevity_date' => '2000-01-01', 'show_compact' => true], 'scenarios' => $scenarios]);
 
-        Livewire::actingAs($user)->test(CrewBids::class)
-            ->assertViewHas('allLines', fn (array $lines): bool => $lines['F1']['pay_estimate']->cents === null)
-            ->call('loadPayDetails', 'F1')
+        $component = Livewire::actingAs($user)->test(CrewBids::class);
+        $component->assertViewHas('allLines', fn (array $lines): bool => $lines['F1']['pay_estimate']->cents === null);
+        $component->call('loadPayDetails', 'F1')
             ->assertReturned(fn (string $html): bool => str_contains($html, 'Saved Check Airman scenarios disagree'));
         $this->patch(route('profile.update'), ['name' => $user->name, 'email' => $user->email,
             'crew_pay_settings' => ['longevity_date' => '2026-01-01', 'check_airman' => '0']])->assertSessionHasNoErrors();

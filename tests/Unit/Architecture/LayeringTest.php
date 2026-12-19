@@ -12,10 +12,9 @@ class LayeringTest extends TestCase
     /**
      * @param  list<string>  $scopes
      * @param  list<string>  $forbiddenNamespaces
-     * @param  array<class-string, array<class-string, string>>  $allowedDependencies
      */
     #[DataProvider('layerBoundaries')]
-    public function test_layer_does_not_depend_on_forbidden_namespaces(array $scopes, array $forbiddenNamespaces, array $allowedDependencies): void
+    public function test_layer_does_not_depend_on_forbidden_namespaces(array $scopes, array $forbiddenNamespaces): void
     {
         $violations = [];
 
@@ -23,7 +22,7 @@ class LayeringTest extends TestCase
             foreach ($declaration->dependencies as $dependency) {
                 $forbiddenNamespace = $this->forbiddenNamespaceOf($dependency, $forbiddenNamespaces);
 
-                if ($forbiddenNamespace !== null && ! isset($allowedDependencies[$declaration->name][$dependency])) {
+                if ($forbiddenNamespace !== null) {
                     $violations[] = "{$declaration->name} depends on {$dependency}; this layer must not depend on {$forbiddenNamespace}.";
                 }
             }
@@ -33,62 +32,23 @@ class LayeringTest extends TestCase
     }
 
     /**
-     * @param  list<string>  $scopes
-     * @param  list<string>  $forbiddenNamespaces
-     * @param  array<class-string, array<class-string, string>>  $allowedDependencies
-     */
-    #[DataProvider('layerBoundaries')]
-    public function test_layer_exceptions_name_dependencies_that_still_exist(array $scopes, array $forbiddenNamespaces, array $allowedDependencies): void
-    {
-        $dependenciesByName = [];
-
-        foreach ($this->declarationsIn($scopes) as $declaration) {
-            $dependenciesByName[$declaration->name] = $declaration->dependencies;
-        }
-
-        $staleExceptions = [];
-
-        foreach ($allowedDependencies as $className => $dependencies) {
-            foreach (array_keys($dependencies) as $dependency) {
-                if (! in_array($dependency, $dependenciesByName[$className] ?? [], true) || $this->forbiddenNamespaceOf($dependency, $forbiddenNamespaces) === null) {
-                    $staleExceptions[] = "{$className} no longer needs an exception for {$dependency}.";
-                }
-            }
-        }
-
-        $this->assertSame([], $staleExceptions);
-    }
-
-    /**
-     * @return iterable<string, array{list<string>, list<string>, array<class-string, array<class-string, string>>}>
+     * @return iterable<string, array{list<string>, list<string>}>
      */
     public static function layerBoundaries(): iterable
     {
         yield 'DTOs, value objects and enums' => [
             ['App\DTOs', 'App\ValueObjects', 'App\Enums'],
             ['App\Actions', 'App\Models', 'App\Services', 'App\Http', 'App\Livewire', 'App\Filament', 'App\View'],
-            [
-                'App\DTOs\CrewBidsPageData' => [
-                    'App\Models\BidPackage' => 'Crew bids page data carries the selected, draft and latest packages to the page.',
-                    'App\View\Models\CrewBidSubmissionStatusViewModel' => 'Crew bids page data carries the submission status view model to the page.',
-                ],
-            ],
         ];
 
         yield 'services and mappers' => [
             ['App\Services', 'App\Mappers'],
             ['App\Http\Controllers', 'App\Http\Requests', 'App\Livewire', 'App\Filament', 'App\View'],
-            [
-                'App\Services\CrewBids\AwardedBidSchedule' => [
-                    'App\View\Models\Extract\FlightCardViewModel' => 'Awarded schedules reuse the extract flight card for their flight list.',
-                ],
-            ],
         ];
 
         yield 'flight plan parsing' => [
             ['App\Services\FlightPlan\Extractor'],
             ['App\Actions', 'App\Http', 'App\Livewire', 'App\Filament', 'App\View', 'App\Mappers'],
-            [],
         ];
 
         yield 'view models and presenters' => [
@@ -100,22 +60,6 @@ class LayeringTest extends TestCase
                 'App\Services\Clients',
                 'App\Services\FlightPlan\Extractor',
                 'App\Services\Schedule\Extractor',
-            ],
-            [
-                'App\View\Models\CrewBidContextOptions' => [
-                    'App\Models\BidAwardReport' => 'Groups loaded award reports into context options without querying.',
-                    'App\Models\BidPackage' => 'Groups loaded bid packages into context options without querying.',
-                ],
-                'App\View\Models\CrewBidsPageDataFactory' => [
-                    'App\Models\BidPackage' => 'Existing crew bids page factory queries packages while assembling page data.',
-                    'App\Models\CrewBidPayProfile' => 'Existing crew bids page factory loads the pay profile while assembling page data.',
-                    'App\Models\User' => 'Existing crew bids page factory assembles page data for the signed-in user.',
-                ],
-                'App\View\Models\SubmittedBidComparisonViewModel' => [
-                    'App\Models\BidPackage' => 'Existing submitted bid comparison queries packages for the same period and fleet.',
-                    'App\Models\SubmittedBidSnapshot' => 'Existing submitted bid comparison loads the latest submitted snapshot.',
-                    'App\Models\User' => 'Existing submitted bid comparison is built for the signed-in user.',
-                ],
             ],
         ];
     }

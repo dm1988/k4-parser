@@ -1,6 +1,6 @@
 @props(['package', 'seat', 'comparison', 'refresh', 'dirty'])
 <dialog id="submitted-bid-comparison" x-ref="comparisonDialog" wire:ignore.self data-block-bid-refresh aria-labelledby="submitted-comparison-title"
-    x-data="{ returnTo: null, ...createSubmittedBidComparison(@js($refresh === null ? [] : ['state' => $refresh['state'], 'message' => $refresh['message'], 'finished_at' => $refresh['finished_at'], 'url' => route('crew-bids.submissions.check.status', ['package' => $package, 'seat' => $seat, 'refresh' => $refresh['id']])]), () => $wire.refreshComparison()) }"
+    x-data="{ returnTo: null, ...createSubmittedBidComparison(@js($refresh === null ? [] : ['state' => $refresh['state'], 'message' => $refresh['message'], 'finished_at' => $refresh['finished_at'], 'url' => route('crew-bids.submissions.check.status', ['package' => $package->id, 'seat' => $seat, 'refresh' => $refresh['id']])]), () => $wire.refreshComparison()) }"
     x-effect="if ($wire.showComparison && !$el.open) { returnTo = document.activeElement; $el.showModal() }"
     @keydown.escape.stop @cancel.prevent="$el.close()" @click="if ($event.target === $el) $el.close()" @close="$wire.showComparison = false; if (returnTo?.offsetParent !== null) returnTo?.focus(); else $refs.statusTrigger?.focus()"
     class="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%_-_1.5rem)] max-w-4xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
@@ -10,7 +10,7 @@
             <button type="button" @click="$refs.comparisonDialog.close()" aria-label="Close submitted bid comparison" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 dark:hover:bg-slate-800"><x-heroicon-o-x-mark class="h-5 w-5" aria-hidden="true" /></button>
         </header>
         <p class="text-sm text-slate-600 dark:text-slate-300">This only reads K4. My bid list, preferences and unsaved edits stay in place. A saved check does not prove later portal changes, acceptance time or an awarded line.</p>
-        <form wire:ignore method="POST" action="{{ route('crew-bids.submissions.check.store', ['package' => $package, 'seat' => $seat]) }}" @submit.prevent="start($el)" autocomplete="off" data-lpignore="true" class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+        <form wire:ignore method="POST" action="{{ route('crew-bids.submissions.check.store', ['package' => $package->id, 'seat' => $seat]) }}" @submit.prevent="start($el)" autocomplete="off" data-lpignore="true" class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
             @csrf
             <x-crew-bids.portal-credentials viewing id-prefix="compare-k4" />
             <button type="submit" :disabled="busy || ['queued', 'running'].includes(state)" class="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#1B365D] px-4 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-50"><x-heroicon-o-arrow-path class="h-4 w-4" aria-hidden="true" /><span x-text="busy || ['queued', 'running'].includes(state) ? 'Checking K4…' : 'Refresh from K4'">Refresh from K4</span></button>

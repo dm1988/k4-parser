@@ -327,10 +327,10 @@ class BidPackageResourceTest extends TestCase
         $this->assertSame(['F1'], $workspace->fresh()->selections);
 
         $ownerPage = Livewire::actingAs($owner)->test(CrewBids::class)->assertSet('packageId', $package->id);
-        $ownerPage->assertViewHas('packages', fn ($packages): bool => $packages->contains('id', $package->id));
+        $ownerPage->assertViewHas('packages', fn (array $packages): bool => in_array($package->id, array_column($packages, 'id'), true));
         $ownerPage->call('remove', 'F1')->assertHasNoErrors();
         $newUserPage = Livewire::actingAs($newUser)->test(CrewBids::class)->assertSet('packageId', null);
-        $newUserPage->assertViewHas('packages', fn ($packages): bool => $packages->isEmpty());
+        $newUserPage->assertViewHas('packages', fn (array $packages): bool => $packages === []);
         $newUserPage->set('contextPackage', (string) $package->id)->call('changeContext')->assertNotFound();
 
         Livewire::actingAs($admin)->test(ViewBidPackage::class, ['record' => $package->id])->callAction('restore');

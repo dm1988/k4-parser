@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CrewBids\BuildCrewBidsPageData;
 use App\DTOs\CrewBidBrowseCriteria;
-use App\DTOs\CrewBidsPageData;
 use App\Enums\CrewBidSort;
 use App\Livewire\CrewBids;
 use App\Models\BidPackage;
@@ -11,7 +11,7 @@ use App\Models\BidSubmission;
 use App\Models\BidWorkspace;
 use App\Models\User;
 use App\Services\CrewBids\ResolveSubmittedBidOrder;
-use App\View\Models\CrewBidsPageDataFactory;
+use App\View\Models\CrewBidsPageData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -115,9 +115,9 @@ class CrewBidSubmittedOrderTest extends TestCase
     public function test_livewire_my_bid_list_option_precedes_submitted_order_and_follows_manual_reordering(): void
     {
         $workspace = $this->workspace();
-        $component = Livewire::actingAs(User::findOrFail($workspace->user_id))->test(CrewBids::class)
-            ->assertSeeInOrder(['My Bid List', 'Submitted bid order'])
-            ->set('sort', 'my_bid_list')->assertHasNoErrors()->assertSet('sort', 'my_bid_list');
+        $component = Livewire::actingAs(User::findOrFail($workspace->user_id))->test(CrewBids::class);
+        $component->assertSeeInOrder(['My Bid List', 'Submitted bid order']);
+        $component->set('sort', 'my_bid_list')->assertHasNoErrors()->assertSet('sort', 'my_bid_list');
 
         $this->assertSame(['F3', 'F1', 'F10', 'F20'], array_column($component->viewData('lineCards'), 'id'));
         $this->assertSame(7, $workspace->fresh()->revision);
@@ -420,7 +420,7 @@ class CrewBidSubmittedOrderTest extends TestCase
 
     private function page(BidWorkspace $workspace, string $tab = 'flying', ?int $minimumCredit = null, bool $selectedOnly = false, CrewBidSort $sort = CrewBidSort::Submitted): CrewBidsPageData
     {
-        return app(CrewBidsPageDataFactory::class)->make(BidPackage::findOrFail($workspace->bid_package_id), User::findOrFail($workspace->user_id), new CrewBidBrowseCriteria(
+        return app(BuildCrewBidsPageData::class)->handle(BidPackage::findOrFail($workspace->bid_package_id), User::findOrFail($workspace->user_id), new CrewBidBrowseCriteria(
             seat: $workspace->seat, preferences: $workspace->preferences, selections: $workspace->selections,
             tab: $tab, sort: $sort, minimumCredit: $minimumCredit, selectedOnly: $selectedOnly,
         ));

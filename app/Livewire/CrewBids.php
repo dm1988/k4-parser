@@ -2,6 +2,8 @@
 
 namespace App\Livewire;
 
+use App\Actions\CrewBids\BuildCrewBidsPageData;
+use App\Actions\CrewBids\BuildSubmittedBidComparison;
 use App\Actions\CrewBids\ImportBidPackage;
 use App\Actions\CrewBids\ImportPilotSeniority;
 use App\Actions\CrewBids\PublishBidPackage;
@@ -9,9 +11,11 @@ use App\Actions\CrewBids\RecordCrewBidUsage;
 use App\Actions\CrewBids\SaveBidWorkspace;
 use App\Actions\CrewBids\SaveCrewBidPayProfile;
 use App\DTOs\CrewBidBrowseCriteria;
+use App\DTOs\Flight;
 use App\Enums\CrewBidActivity;
 use App\Enums\CrewBidSort;
 use App\Livewire\Forms\BidAwardsForm;
+use App\Mappers\BidPackageMapper;
 use App\Models\BidAwardReport;
 use App\Models\BidPackage;
 use App\Models\BidWorkspace;
@@ -30,8 +34,7 @@ use App\Services\CrewBids\StoreSubmittedBidSnapshot;
 use App\View\Models\CrewBidContextOptions;
 use App\View\Models\CrewBidPayEditorViewModel;
 use App\View\Models\CrewBidPayViewModel;
-use App\View\Models\CrewBidsPageDataFactory;
-use App\View\Models\SubmittedBidComparisonViewModel;
+use App\View\Models\Extract\FlightCardViewModel;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -796,40 +799,43 @@ class CrewBids extends Component
         );
     }
 
-    public function render(CrewBidsPageDataFactory $pageDataFactory, PredictCrewBidLines $predictions): View
+    public function render(BuildCrewBidsPageData $buildPageData, BuildSubmittedBidComparison $buildComparison, BidPackageMapper $packages, PredictCrewBidLines $predictions): View
     {
         $awardReports = BidAwardReport::availableTo($this->user())->where('fleet', $this->fleet)->orderByDesc('period')->orderByDesc('id')
             ->get(['id', 'period', 'fleet', 'bid_package_id', 'created_at']);
         if ($this->awardReportId !== null) {
             $report = BidAwardReport::availableTo($this->user())->findOrFail($this->awardReportId);
+            $awards = app(AwardedBidSchedule::class)->forUser($report, $this->user(), true);
 
             return view('livewire.crew-bid-awards', [
                 'report' => $report->only(['id', 'period', 'fleet', 'created_at']),
-                'contextGroups' => CrewBidContextOptions::groups(BidPackage::query()->where('fleet', $this->fleet)->whereNotNull('published_at')
+                'contextGroups' => CrewBidContextOptions::groups($packages->summaries(BidPackage::query()->where('fleet', $this->fleet)->whereNotNull('published_at')
                     ->where(fn ($query) => $query->whereNull('archived_at')->orWhereHas('workspaces', fn ($query) => $query->where('user_id', $this->user()->id)))
-                    ->orderByDesc('period')->orderByDesc('id')->get(['id', 'period', 'source_revision']), $awardReports),
-                'awards' => app(AwardedBidSchedule::class)->forUser($report, $this->user(), true),
+                    ->orderByDesc('period')->orderByDesc('id')->get(['id', 'period', 'fleet', 'source_revision', 'archived_at'])), $awardReports->pluck('period', 'id')->all()),
+                'awards' => $awards,
+                'flightCards' => array_map(static fn (Flight $flight): FlightCardViewModel => FlightCardViewModel::fromFlight($flight, enableDutyDownload: false), $awards->flights),
             ])->layout('layouts.app');
         }
-        $data = $pageDataFactory->make(
-            package: $this->packageId === null ? null : $this->package(),
+        $package = $this->packageId === null ? null : $this->package();
+        $data = $buildPageData->handle(
+            package: $package,
             user: $this->user(),
             criteria: $this->browseCriteria(),
             draftId: $this->draftId,
             pendingPackageId: $this->pendingPackageId,
         );
-        $prediction = $data->package === null ? null : $predictions->forUser(
-            $data->package, CrewBidSnapshot::forPackage($data->package, $this->seat), $this->seat, $this->user(), $this->selections,
+        $prediction = $package === null ? null : $predictions->forUser(
+            $package, CrewBidSnapshot::forPackage($package, $this->seat), $this->seat, $this->user(), $this->selections,
         );
 
         return view('livewire.crew-bids', $data->toViewData() + [
-            'contextGroups' => CrewBidContextOptions::groups($data->packages, $awardReports),
+            'contextGroups' => CrewBidContextOptions::groups($data->packages, $awardReports->pluck('period', 'id')->all()),
             'prediction' => $prediction,
             'cardProjections' => $predictions->cardProjections($prediction['lines'] ?? []),
             'timelineVersion' => md5(serialize([$this->layoverCity, $this->extendedLayoversOnly, $this->avoidShortLayovers])),
-            'comparison' => $this->showComparison && $data->package !== null ? SubmittedBidComparisonViewModel::make($this->user(), $data->package, $this->seat, $this->selections, $data->submittedOrder, app(StoreSubmittedBidSnapshot::class)) : null,
-            'personalRefresh' => ($this->showList || $this->showComparison) && $data->package !== null ? app(QueuedSubmittedBidRefresh::class)->current($this->user(), $data->package, $this->seat) : null,
-            'payEditor' => CrewBidPayEditorViewModel::fromInput($this->showPayEditor, $this->payLineId, $this->payInput, $data->package?->period, $this->seat, $this->user()->crew_pay_settings ?? []),
+            'comparison' => $this->showComparison && $package !== null ? $buildComparison->handle($this->user(), $package, $this->seat, $this->selections, $data->submittedOrder) : null,
+            'personalRefresh' => ($this->showList || $this->showComparison) && $package !== null ? app(QueuedSubmittedBidRefresh::class)->current($this->user(), $package, $this->seat) : null,
+            'payEditor' => CrewBidPayEditorViewModel::fromInput($this->showPayEditor, $this->payLineId, $this->payInput, $package?->period, $this->seat, $this->user()->crew_pay_settings ?? []),
         ])->layout('layouts.app');
     }
 }
