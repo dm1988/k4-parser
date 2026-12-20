@@ -122,6 +122,19 @@ Commit message `docs: record January 777 FO prediction movement and forecasting 
 - Commit message: `docs: outline the K4 Parser subscription and free preview`
 Usage: append most recent completed items to the top, just below this line. Retain up to 5 completed H2 tasks.
 
+## Completed: Restore a passing full test suite
+
+(2026-12-20) The full suite had 13 failures on `main`.
+
+- `phpunit.xml` now sets `FEATURES_FLIGHT_RELEASE_FOR_ALL_USERS` and `FEATURES_SCHEDULE_EXTRACTOR_DUTY_EXPORT_FOR_ALL_USERS` to `false`. A local `.env` set the first to `true`, which opened the Flight Plan Brief to every user and broke four authorization tests.
+- `UserModelTest` now lists the `crew_bid_fleet_preference` fillable attribute.
+- An unavailable awards selection in K4 Bids now aborts with 404 instead of throwing `ModelNotFoundException`, so Livewire tests see the 404 that real requests already return.
+- The Sail image dated from 2026-07-27, before Poppler was added to `docker/8.4/Dockerfile`. Rebuilding it with `vendor/bin/sail build laravel.test` and recreating the container provided `pdftotext` and `pdftoppm`. That fixed the six award PDF tests and the image-only OCR test.
+
+The full parallel suite passed: 2,046 tests passed and 15 were skipped. Pint passed and Larastan reported no errors.
+
+Commit message: `fix: isolate test feature flags and return 404 for unavailable award reports`
+
 ## Completed: Architecture tests for naming and layer boundaries
 
 (2026-12-19) Added PHPUnit architecture tests in `tests/Unit/Architecture` instead of Pest. Installing Pest 4 would have added 13 dev packages and downgraded PHPUnit from 12.5.37 to 12.5.33, so it was declined. A test-only reader uses `nikic/php-parser`, which PHPUnit's code coverage already requires, to parse `app/` without booting Laravel. It resolves fully qualified names, types, inheritance, traits, attributes, `::class` references and class imports. Imports also cover types that appear only in docblocks.
@@ -164,9 +177,3 @@ Commit message: `fix: keep iPhone swipes from reordering the bid list`
 Sail passed the focused crew-bid tests, and Pint and the frontend build passed. Larastan reported the existing `User.php` line 180 finding. The JavaScript test for the `reserved dirty alias` still fails while loading the installed Livewire bundle. The layout has not been checked in a browser.
 
 Commit message: `feat: show unselected match counts on bulk add`
-
-## Completed: Show hold projections in My bid list
-
-(2026-12-15) My bid list labels the Likely hold and Projected unavailable choices. Browser cards show a visible Projected unavailable label instead of dimming. Bid order and prediction logic are unchanged. The layout has not been checked in a browser.
-
-Commit message: `feat: label hold projections in the bid list and line browser`

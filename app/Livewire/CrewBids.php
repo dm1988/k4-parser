@@ -236,7 +236,8 @@ class CrewBids extends Component
     public function changeContext(): void
     {
         if (preg_match('/\Aawards:([1-9]\d*)\z/', $this->contextPackage, $match)) {
-            $report = BidAwardReport::availableTo($this->user())->where('fleet', $this->fleet)->findOrFail((int) $match[1]);
+            $report = BidAwardReport::availableTo($this->user())->where('fleet', $this->fleet)->find((int) $match[1]);
+            abort_if($report === null, 404);
             if ($this->dirty && ! $this->persist()) {
                 $this->contextPackage = $this->awardReportId === null ? (string) $this->packageId : 'awards:'.$this->awardReportId;
 
