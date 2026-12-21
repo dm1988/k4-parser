@@ -38,6 +38,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::prefix('crew-bids/awards')->name('crew-bids.awards.')
         ->middleware(['feature:crew_bids', 'can:use-crew-bids', 'throttle:30,1'])->group(function () {
             Route::get('/{report}/calendar', [BidAwardController::class, 'calendar'])->whereNumber('report')->name('calendar');
+            Route::get('/{report}/calendar.pdf', [BidAwardController::class, 'pdf'])->whereNumber('report')->name('pdf');
             Route::get('/{report}/events/{eventId}', [BidAwardController::class, 'event'])->whereNumber('report')->whereAlphaNumeric('eventId')->name('event');
         });
     Route::prefix('crew-bids/employees')->name('crew-bids.employees.')
