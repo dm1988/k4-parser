@@ -21,12 +21,13 @@ class SyncCrewBidSnapshot
             throw new BidPortalException('A shared refresh is already running for this position. Try again shortly.');
         }
         try {
+            $startedAt = now()->utc();
             $result = $this->portal->all($package, $employee, $password, $seat, $format);
-            $snapshot = DB::transaction(function () use ($package, $seat, $result): CrewBidSnapshot {
+            $snapshot = DB::transaction(function () use ($package, $seat, $result, $startedAt): CrewBidSnapshot {
                 $snapshot = CrewBidSnapshot::query()->firstOrNew(['period' => $package->period, 'fleet' => $package->fleet, 'seat' => $seat]);
                 $values = [
                     'portal_package_id' => $result['context']['package_id'], 'portal_revision' => $result['context']['package_revision'],
-                    'retrieved_at' => $result['retrieved_at'], 'bidders' => $result['bidders'],
+                    'started_at' => $startedAt, 'retrieved_at' => $result['retrieved_at'], 'bidders' => $result['bidders'],
                 ];
                 app(BidPredictionHistory::class)->archive($snapshot, $values);
                 $snapshot->fill($values)->save();

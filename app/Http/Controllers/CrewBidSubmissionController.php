@@ -24,7 +24,7 @@ class CrewBidSubmissionController extends Controller
     {
         $user = $this->user($request);
         $workspace = $this->reviews->workspace($user, $package, $seat);
-        $pending = BidSubmission::query()->where('user_id', $user->id)->where('status', 'unknown')->latest()->first();
+        $pending = $this->reviews->pending($user, $package);
 
         $bidWindow = BidWindowViewModel::fromWindow($windowStatus->for($package->period, $package->fleet));
 
@@ -53,7 +53,8 @@ class CrewBidSubmissionController extends Controller
     {
         $this->reviews->authorize($this->user($request), $submission);
 
-        return view('crew-bids.submission-review', ['submission' => $submission, 'review' => $submission->review]);
+        return view('crew-bids.submission-review', ['submission' => $submission, 'review' => $submission->review,
+            'sending' => $this->reviews->isSending($submission)]);
     }
 
     public function submit(#[SensitiveParameter] Request $request, BidSubmission $submission): RedirectResponse

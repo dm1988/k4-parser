@@ -20,7 +20,8 @@ class BuildSubmittedBids
         $personal = SubmittedBidsViewModel::fromComparison($this->comparison->handle($user, $package, $seat, [], $order));
         $employee = $user->crew_bid_employee_verified_at === null ? null : $user->crew_bid_employee_number;
         $bidder = $shared === null || $employee === null ? null : ($shared->bidders[$employee] ?? null);
-        if ($bidder === null || ($personal->checkedAt !== null && $personal->checkedAt->gte($shared->retrieved_at))) {
+        if ($bidder === null || ($personal->checkedAt !== null
+            && ($shared->started_at === null || $personal->checkedAt->gte($shared->started_at)))) {
             return $personal;
         }
 
@@ -28,8 +29,9 @@ class BuildSubmittedBids
         foreach ($this->snapshots->map($package, $seat, $bidder['numbers']) as $index => $row) {
             $rows[] = ['rank' => $bidder['ranks'][$index] ?? $row['rank'], 'label' => $row['line_id'] ?? 'K4 line '.$row['number'], 'annotation' => $row['annotation']];
         }
-        $attemptedSince = BidSubmission::query()->whereKey($this->snapshots->attemptId($user, $package, $seat))
-            ->where('attempted_at', '>', $shared->retrieved_at)->exists();
+        $attempt = BidSubmission::query()->find($this->snapshots->attemptId($user, $package, $seat));
+        $attemptedSince = $attempt?->attempted_at !== null
+            && ($shared->started_at === null || $attempt->attempted_at->gte($shared->started_at));
 
         return new SubmittedBidsViewModel($rows, $shared->retrieved_at, 'the shared bid refresh', $attemptedSince ? 'A later submission needs a fresh K4 check' : '');
     }

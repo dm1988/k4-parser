@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CrewBids\ReviewBidSubmission;
+use App\Exceptions\BidPortalException;
 use App\Livewire\CrewBids;
 use App\Models\BidPackage;
 use App\Models\BidSubmission;
@@ -274,6 +276,80 @@ class CrewBidSubmissionTest extends TestCase
         $this->assertSame(['F1', 'R2'], $workspace->fresh()->selections);
     }
 
+    public function test_an_unknown_attempt_blocks_the_same_bid_month_but_allows_a_new_month(): void
+    {
+        [$user, $package] = $this->workspace();
+        $sheet = file_get_contents(base_path('tests/Fixtures/crew-bids/portal-open-bid-sheet.html'));
+        $this->assertIsString($sheet);
+        $this->portal(timeout: true, onRead: function () use (&$sheet): string {
+            return $sheet;
+        });
+        $this->actingAs($user)->post($this->createUrl($package), $this->credentials() + ['revision' => 1]);
+        $attempt = BidSubmission::query()->sole();
+        $this->post(route('crew-bids.submissions.submit', $attempt), $this->credentials() + ['confirmed' => 1]);
+        $updatedPackage = BidPackage::factory()->create(['period' => $package->period]);
+        $nextMonth = BidPackage::factory()->create(['period' => '2027-01']);
+        foreach ([$updatedPackage, $nextMonth] as $target) {
+            BidWorkspace::factory()->create(['user_id' => $user->id, 'bid_package_id' => $target->id, 'revision' => 1, 'selections' => ['F1', 'R2']]);
+        }
+        $sheet = strtr($sheet, ['12/2026' => '1/2027', '12/1/2026' => '1/1/2027', '12/31/2026' => '1/31/2027']);
+
+        $this->get($this->createUrl($updatedPackage))->assertSee('Check previous submission');
+        $this->post($this->createUrl($updatedPackage), $this->credentials() + ['revision' => 1])->assertSessionHas('bid_submission_error');
+        $this->get($this->createUrl($nextMonth))->assertDontSee('Check previous submission');
+        $this->post($this->createUrl($nextMonth), $this->credentials() + ['revision' => 1])->assertSessionMissing('bid_submission_error');
+
+        $this->assertSame('unknown', $attempt->fresh()->status);
+        $this->assertSame(1, $this->writeAttempts);
+        $this->assertSame('2027-01', BidSubmission::query()->where('status', 'reviewed')->sole()->review['context']['period']);
+    }
+
+    public function test_reconciliation_cannot_clear_a_submission_while_the_portal_post_is_running(): void
+    {
+        [$user, $package] = $this->workspace();
+        $this->portal(onWrite: function () use ($user): void {
+            $attempt = BidSubmission::query()->sole();
+            $this->assertSame('sending', $attempt->status);
+
+            try {
+                app(ReviewBidSubmission::class)->reconcile($user, $attempt, '900000', 'synthetic-password');
+                $this->fail('Reconciliation accepted an active send.');
+            } catch (BidPortalException $exception) {
+                $this->assertSame('This submission is still running. Reload its status before checking the portal.', $exception->getMessage());
+            }
+
+            $this->assertSame('sending', $attempt->fresh()->status);
+        });
+        $this->actingAs($user)->post($this->createUrl($package), $this->credentials() + ['revision' => 1]);
+        $attempt = BidSubmission::query()->sole();
+
+        $this->post(route('crew-bids.submissions.submit', $attempt), $this->credentials() + ['confirmed' => 1])->assertRedirect();
+
+        $this->assertSame('matched', $attempt->fresh()->status);
+        $this->assertSame(1, $this->writeAttempts);
+    }
+
+    public function test_an_interrupted_send_can_check_a_new_revision_without_confirming_or_resending_the_old_bid(): void
+    {
+        [$user, $package] = $this->workspace();
+        $this->portal();
+        $this->actingAs($user)->post($this->createUrl($package), $this->credentials() + ['revision' => 1]);
+        $attempt = BidSubmission::query()->sole();
+        $attempt->update(['status' => 'sending', 'attempted_at' => now()]);
+        $this->get(route('crew-bids.submissions.show', $attempt))->assertSee('Submission in progress')->assertDontSee('Check portal report only');
+        $this->travel(5)->minutes();
+        $http = $this->portal(sheetChanges: ['<td>0</td>' => '<td>1</td>']);
+
+        $this->get(route('crew-bids.submissions.show', $attempt))->assertSee('Check portal report only');
+        $this->post(route('crew-bids.submissions.reconcile', $attempt), $this->credentials())->assertRedirect();
+        $this->get(route('crew-bids.submissions.show', $attempt))->assertSee('The previous submission outcome remains unknown');
+        $this->post($this->createUrl($package), $this->credentials() + ['revision' => 1])->assertSessionMissing('bid_submission_error');
+
+        $this->assertSame('context_changed', $attempt->fresh()->status);
+        $this->assertDatabaseCount('submitted_bid_snapshots', 0);
+        $this->assertCount(0, $this->writes($http));
+    }
+
     public function test_a_changed_workspace_cannot_be_submitted_from_an_older_review(): void
     {
         [$user, $package, $workspace] = $this->workspace();
@@ -423,7 +499,7 @@ class CrewBidSubmissionTest extends TestCase
     }
 
     /** @param array<string, string> $sheetChanges */
-    private function portal(bool $timeout = false, ?\Closure $onRead = null, array $sheetChanges = [], string $reportBefore = 'before'): BidPortalHttpClient
+    private function portal(bool $timeout = false, ?\Closure $onRead = null, array $sheetChanges = [], string $reportBefore = 'before', ?\Closure $onWrite = null): BidPortalHttpClient
     {
         $http = new BidPortalHttpClient;
         $http->preventStrayRequests();
@@ -435,9 +511,10 @@ class CrewBidSubmissionTest extends TestCase
             self::ORIGIN.'/' => fn (Request $request) => $request->method() === 'GET'
                 ? $http->response(file_get_contents(base_path('tests/Fixtures/crew-bids/portal-login.html')))
                 : $http->response('', 302, ['Location' => '/Pages/BidSheet.aspx']),
-            self::ORIGIN.'/Pages/BidSheet.aspx' => function (Request $request) use ($http, $sheet, $timeout, $onRead, &$written) {
+            self::ORIGIN.'/Pages/BidSheet.aspx' => function (Request $request) use ($http, $sheet, $timeout, $onRead, $onWrite, &$written) {
                 if ($request->method() === 'POST') {
                     $this->writeAttempts++;
+                    $onWrite?->__invoke();
                     $written = true;
                     if ($timeout) {
                         throw new ConnectionException('synthetic-password upstream response');
@@ -446,7 +523,7 @@ class CrewBidSubmissionTest extends TestCase
                     return $http->response('Update returned without an acceptance label.');
                 }
 
-                $onRead?->__invoke();
+                $sheet = $onRead?->__invoke() ?? $sheet;
 
                 return $http->response($written ? str_replace(['value="5"', 'value="6"', 'value="7"'], ['value="1"', 'value="2"', 'value=""'], $sheet) : $sheet);
             },

@@ -120,6 +120,32 @@ class SubmittedBidComparisonTest extends TestCase
             ->assertViewHas('submittedBids', fn (SubmittedBidsViewModel $bids): bool => array_column($bids->rows, 'rank', 'label') === ['F5' => 1, 'R6' => 2, 'Q7' => 3]);
     }
 
+    public function test_closed_window_keeps_personal_confirmation_when_a_shared_refresh_overlaps_submission(): void
+    {
+        $this->travelTo('2026-11-20 12:00:00');
+        $user = User::factory()->crewBidsAccess()->create(['crew_bid_employee_number' => '900000', 'crew_bid_employee_verified_at' => now()]);
+        $package = $this->package();
+        $workspace = BidWorkspace::factory()->create(['user_id' => $user->id, 'bid_package_id' => $package->id, 'seat' => 'FO']);
+        $attempt = BidSubmission::factory()->create(['user_id' => $user->id, 'bid_workspace_id' => $workspace->id,
+            'status' => 'unknown', 'attempted_at' => now()->subMinute()]);
+        $shared = CrewBidSnapshot::factory()->create(['period' => $package->period, 'started_at' => now()->subMinutes(2),
+            'retrieved_at' => now()->addMinute(), 'bidders' => [
+                '900000' => ['name' => 'Example, Avery', 'seniority' => 10, 'numbers' => [7], 'ranks' => [1]],
+            ]]);
+
+        Livewire::actingAs($user)->test(CrewBids::class)->assertSee('A later submission needs a fresh K4 check');
+        $attempt->update(['status' => 'matched', 'reconciled_at' => now()]);
+        $this->baseline($user, $package);
+        $this->travel(1)->minutes();
+
+        Livewire::actingAs($user)->test(CrewBids::class)->assertSee('From your K4 check at')
+            ->assertViewHas('submittedBids', fn (SubmittedBidsViewModel $bids): bool => array_column($bids->rows, 'rank', 'label') === ['F5' => 1, 'R6' => 2, 'Q7' => 3]);
+
+        $shared->update(['started_at' => now(), 'retrieved_at' => now()]);
+        Livewire::actingAs($user)->test(CrewBids::class)->assertSee('From the shared bid refresh at')
+            ->assertViewHas('submittedBids', fn (SubmittedBidsViewModel $bids): bool => array_column($bids->rows, 'rank', 'label') === ['Q7' => 1]);
+    }
+
     public function test_compare_and_completion_keep_unsaved_draft_filters_preferences_revision_and_copy_text(): void
     {
         $user = User::factory()->crewBidsAccess()->create();

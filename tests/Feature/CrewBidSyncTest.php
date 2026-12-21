@@ -13,6 +13,7 @@ use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\BidsBeforeDeadline;
@@ -292,6 +293,25 @@ class CrewBidSyncTest extends TestCase
         $this->assertSame(1, $workspace->fresh()->revision);
         $this->assertSame(['F5' => 1, 'R6' => 2, 'Q7' => 3], app(ResolveSubmittedBidOrder::class)->resolve($user, $package, 'FO')->ranks);
         $http->assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && str_contains($request->url(), 'BidSheet.aspx'));
+    }
+
+    public function test_sync_respects_the_live_closed_state_when_the_cache_still_has_open(): void
+    {
+        [$user, $package, $workspace] = $this->workspace(['F1']);
+        $key = 'crew-bids:window:'.$package->period.':'.$package->fleet;
+        Cache::put($key, ['state' => 'open', 'checked_at' => now()->toIso8601String()], now()->addHour());
+        $cache = \Mockery::mock(Cache::getFacadeRoot());
+        $cache->shouldReceive('put')->once()->with($key, \Mockery::any(), \Mockery::any())->andReturnFalse();
+        Cache::swap($cache);
+        $sheet = str_replace('>Open<', '>Closed<', file_get_contents(base_path('tests/Fixtures/crew-bids/portal-open-bid-sheet.html')));
+        $this->portal($sheet);
+
+        $this->actingAs($user)->post($this->url($package), $this->credentials() + ['revision' => 1, 'overwrite' => 1])
+            ->assertSessionHas('crew_bid_import_error', 'The bid window is closed. My bid list is unchanged.');
+
+        $this->assertSame(['F1'], $workspace->fresh()->selections);
+        $this->assertSame(1, $workspace->fresh()->revision);
+        $this->assertSame(['F5' => 1, 'R6' => 2, 'Q7' => 3], app(ResolveSubmittedBidOrder::class)->resolve($user, $package, 'FO')->ranks);
     }
 
     public function test_sync_page_is_blocked_after_the_deadline_without_contacting_k4(): void

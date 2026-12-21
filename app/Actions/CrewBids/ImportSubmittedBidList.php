@@ -58,10 +58,10 @@ class ImportSubmittedBidList
         if ($report['numbers'] === []) {
             throw new BidPortalException('Kalitta has no submitted bid for this month yet. Your bid list is unchanged.');
         }
-        if ($this->windowClosed($package)) {
+        if ($report['window_status'] === 'Closed' || $this->windowClosed($package)) {
             $this->snapshots->store($user, $package, $seat, $employee, $report, $checkId, $startedAt, $checkedAt, $evidenceHash, 'sync', $attemptId);
+            throw new BidPortalException('The bid window is closed. My bid list is unchanged.');
         }
-        $this->assertWindowNotClosed($package);
         $byNumber = [];
         foreach ($package->payload['lines'] as $id => $line) {
             $lineNumber = CrewBidLineId::lineNumberFromId($id);
@@ -83,6 +83,7 @@ class ImportSubmittedBidList
             User::query()->lockForUpdate()->findOrFail($user->id);
             $current = BidPackage::query()->lockForUpdate()->findOrFail($package->id);
             $this->workspace($user, $current, $seat);
+            $this->assertWindowNotClosed($current);
             if (! hash_equals($packageHash, $this->packageHash($current))) {
                 throw new BidPortalException('The bid package changed during sync. Reopen Sync from K4 before retrying.');
             }

@@ -8,17 +8,17 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['period', 'fleet', 'seat', 'portal_package_id', 'portal_revision', 'retrieved_at', 'bidders'])]
+#[Fillable(['period', 'fleet', 'seat', 'portal_package_id', 'portal_revision', 'started_at', 'retrieved_at', 'bidders'])]
 #[Hidden(['bidders'])]
 class CrewBidSnapshot extends Model
 {
     /** @use HasFactory<CrewBidSnapshotFactory> */
     use HasFactory;
 
-    /** @return array{bidders: 'encrypted:array', retrieved_at: 'immutable_datetime', portal_package_id: 'integer', portal_revision: 'integer'} */
+    /** @return array{bidders: 'encrypted:array', started_at: 'immutable_datetime', retrieved_at: 'immutable_datetime', portal_package_id: 'integer', portal_revision: 'integer'} */
     protected function casts(): array
     {
-        return ['bidders' => 'encrypted:array', 'retrieved_at' => 'immutable_datetime', 'portal_package_id' => 'integer', 'portal_revision' => 'integer'];
+        return ['bidders' => 'encrypted:array', 'started_at' => 'immutable_datetime', 'retrieved_at' => 'immutable_datetime', 'portal_package_id' => 'integer', 'portal_revision' => 'integer'];
     }
 
     public static function forPackage(BidPackage $package, string $seat): ?self
