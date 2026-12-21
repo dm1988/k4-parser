@@ -70,6 +70,7 @@ class BuildCrewBidsPageData
             activeFilterCount: count($activeFilters),
             activeFilterSummary: $activeFilters === [] ? 'No active browsing filters' : implode(' · ', $activeFilters),
             dates: $this->dates($month),
+            calendarOffset: $month->dayOfWeek ?? 0,
             monthLabel: $month?->format('F Y'),
             packageStartDate: $month?->format('Y-m-d'),
             packageEndDate: $month?->endOfMonth()->format('Y-m-d'),

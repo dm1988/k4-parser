@@ -234,11 +234,13 @@
                 </div>
                 <fieldset class="mt-4 max-w-md" @change.debounce.250ms="$wire.$commit()">
                     <legend class="font-semibold text-sm">2. Days to keep off · UTC · {{ $monthLabel }}</legend>
-                    <div class="mt-2 grid grid-cols-7 gap-1">
+                    <div id="bid-days-off-calendar" class="mt-2 grid grid-cols-7 gap-1">
+                        @foreach (['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as $weekday)<span class="text-center text-xs text-slate-500 dark:text-slate-400">{{ $weekday }}</span>@endforeach
+                        @for ($offset = 0; $offset < $calendarOffset; $offset++)<span aria-hidden="true"></span>@endfor
                         @foreach ($dates as $date)
                             <label class="relative min-w-0 cursor-pointer" wire:key="bid-day-off-{{ $packageId }}-{{ $date['date'] }}">
                                 <input type="checkbox" wire:model="daysOff" value="{{ $date['date'] }}" aria-label="{{ $date['date'] }} UTC, {{ $date['weekday'] }}" @checked(in_array($date['date'], $daysOff, true)) class="peer sr-only">
-                                <span class="flex min-h-11 flex-col items-center justify-center rounded-lg border border-slate-200 text-sm peer-checked:border-[#1B365D] peer-checked:bg-[#1B365D] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-amber-500 dark:border-slate-700 dark:peer-checked:border-[#1B365D]"><span class="block text-[10px]">{{ $date['weekday'] }}</span>{{ $date['day'] }}</span>
+                                <span class="flex min-h-11 items-center justify-center rounded-lg border border-slate-200 text-sm peer-checked:border-[#1B365D] peer-checked:bg-[#1B365D] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-amber-500 dark:border-slate-700 dark:peer-checked:border-[#1B365D]">{{ $date['day'] }}</span>
                             </label>
                         @endforeach
                     </div>

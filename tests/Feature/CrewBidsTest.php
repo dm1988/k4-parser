@@ -770,6 +770,21 @@ class CrewBidsTest extends TestCase
         ];
     }
 
+    public function test_days_off_calendar_places_january_first_under_friday_in_a_sunday_first_week(): void
+    {
+        BidPackage::factory()->create(['period' => '2027-01']);
+        $page = Livewire::actingAs(User::factory()->crewBidsAccess()->create())->test(CrewBids::class);
+        $document = new \DOMDocument;
+        $document->loadHTML($page->html(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $calendar = new \DOMXPath($document);
+        $grid = '//*[@id="bid-days-off-calendar"]';
+
+        $headings = $calendar->query($grid.'/span[not(@aria-hidden)]');
+        $this->assertSame(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], array_map(fn (\DOMNode $heading): string => $heading->textContent, iterator_to_array($headings)));
+        $this->assertSame('2027-01-01', $calendar->evaluate('string('.$grid.'/*[13]/input/@value)'));
+        $this->assertSame('2027-01-03', $calendar->evaluate('string('.$grid.'/*[15]/input/@value)'));
+    }
+
     public function test_switching_bid_packages_resets_date_ranges_to_the_new_package_start(): void
     {
         BidPackage::factory()->create(['period' => '2026-11']);

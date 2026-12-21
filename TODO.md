@@ -107,6 +107,12 @@ Profile settings now save the user's ordered default goals for new bid lists, in
 
 Commit message `feat: save default K4 bid goals in user profiles`
 
+## Completed: Sunday-first K4 Bids days-off calendar
+
+The days-off picker now matches the awards calendar's Sunday-first week. Dates align with weekday headings and keep their UTC labels.
+
+Commit message `fix: start K4 bid days-off calendars on Sunday`
+
 ## Completed: Clean up merged branches
 
 Outcome (2026-12-19). Deleted nine merged local branches and 14 merged branches on GitHub. The pay-audit documentation branch had merged into `pilot-flight-lifecycle`. Pruned 14 additional tracking references for branches that were already absent from GitHub. Verified the remaining refs against GitHub and retained the branches involved in open pull requests.
