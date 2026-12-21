@@ -19,14 +19,15 @@ class ImportBidPackage
 {
     public function __construct(private ParseBidDocuments $parser, private MonthlyBidList $monthlyLists) {}
 
-    /** @param list<UploadedFile> $files */
+    /** @param list<UploadedFile> $files Package files, which may include the monthly bid list. */
     public function handle(array $files, ?int $draftId = null, ?UploadedFile $monthlyList = null): BidPackage
     {
         Gate::authorize('manage-crew-bids');
+        $uploads = [...$files, $monthlyList];
 
         try {
             Validator::make(['files' => $files], [
-                'files' => ['required', 'array', 'min:1', 'max:3'],
+                'files' => ['required', 'array', 'min:1', 'max:4'],
                 'files.*' => ['required', 'file', 'mimes:pdf,xlsx', 'extensions:pdf,xlsx', 'max:12288'],
             ])->validate();
 
@@ -34,6 +35,7 @@ class ImportBidPackage
                 Gate::authorize('update', BidPackage::query()->findOrFail($draftId));
             }
             $this->limitImports('files');
+            [$files, $monthlyList] = $this->separateMonthlyList($files, $monthlyList);
             $data = $this->parser->parse($files);
             $workbook = $monthlyList === null ? null : $this->readMonthlyList($monthlyList, $data['period']);
 
@@ -60,7 +62,7 @@ class ImportBidPackage
                 return $draft;
             });
         } finally {
-            foreach ([...$files, $monthlyList] as $file) {
+            foreach ($uploads as $file) {
                 if ($file instanceof TemporaryUploadedFile) {
                     $file->delete();
                 }
@@ -89,6 +91,28 @@ class ImportBidPackage
                 $file->delete();
             }
         }
+    }
+
+    /**
+     * @param  list<UploadedFile>  $files
+     * @return array{list<UploadedFile>, UploadedFile|null}
+     */
+    private function separateMonthlyList(array $files, ?UploadedFile $monthlyList): array
+    {
+        $packageFiles = [];
+        foreach ($files as $file) {
+            if (strtolower($file->getClientOriginalExtension()) !== 'xlsx' || ! $this->monthlyLists->recognizes($file->getPathname())) {
+                $packageFiles[] = $file;
+
+                continue;
+            }
+            if ($monthlyList !== null) {
+                throw ValidationException::withMessages(['files' => 'Import only one Monthly Bid List workbook per package.']);
+            }
+            $monthlyList = $file;
+        }
+
+        return [$packageFiles, $monthlyList];
     }
 
     /** @return Workbook */

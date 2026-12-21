@@ -53,7 +53,7 @@ class BidPackageResource extends Resource
         return Action::make($replace ? 'replaceSources' : 'import')
             ->label($replace ? 'Replace draft sources' : 'Import package')
             ->authorize(fn (?BidPackage $record): bool => $replace ? Gate::allows('update', $record) : Gate::allows('create', BidPackage::class))
-            ->modalDescription('Upload a Lines PDF, Trips PDF or Overview XLSX, up to 12 MB each. You can include the optional Monthly Bid List XLSX for both fleets. All sources must match the bid month. Replacing draft sources requires the full set of package files you want to keep.')
+            ->modalDescription('Upload a Lines PDF, Trips PDF or Overview XLSX, up to 12 MB each. You can add the optional Monthly Bid List XLSX for both fleets to the same upload. All sources must match the bid month. Replacing draft sources requires the full set of package files you want to keep.')
             ->modalSubmitActionLabel('Prepare preview')
             ->schema(fn (Schema $schema): Schema => $schema->model(BidPackage::class)->components([
                 FileUpload::make('files')
@@ -61,7 +61,7 @@ class BidPackageResource extends Resource
                     ->multiple()
                     ->required()
                     ->minFiles(1)
-                    ->maxFiles(3)
+                    ->maxFiles(4)
                     ->maxSize(12288)
                     ->acceptedFileTypes(['application/pdf', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
                     ->rules(['extensions:pdf,xlsx'])
@@ -70,21 +70,20 @@ class BidPackageResource extends Resource
                     ->visibility('private')
                     ->storeFiles(false)
                     ->previewable(false),
-                static::monthlyListUpload(),
             ]))
             ->action(function (array $data, ?BidPackage $record, Page $livewire, Action $action) use ($replace): void {
                 $form = $livewire->getSchema((string) $livewire->getMountedActionSchemaName());
                 try {
-                    $package = app(ImportBidPackage::class)->handle(array_values($data['files']), $replace ? $record?->id : null, $data['monthlyList'] ?? null);
+                    $package = app(ImportBidPackage::class)->handle(array_values($data['files']), $replace ? $record?->id : null);
                 } catch (ValidationException $exception) {
                     $path = $form->getStatePath();
-                    $form->fill(['files' => [], 'monthlyList' => null]);
-                    throw ValidationException::withMessages(collect($exception->errors())->mapWithKeys(fn (array $messages, string $key): array => [$path.'.'.$key => $messages])->all());
+                    $form->fill(['files' => []]);
+                    throw ValidationException::withMessages(collect($exception->errors())->mapWithKeys(fn (array $messages, string $key): array => [$path.'.'.($key === 'monthlyList' ? 'files' : $key) => $messages])->all());
                 } catch (AuthorizationException $exception) {
                     throw $exception;
                 } catch (Throwable $exception) {
                     report($exception);
-                    $form->fill(['files' => [], 'monthlyList' => null]);
+                    $form->fill(['files' => []]);
                     Notification::make()->danger()->title('Import failed')->body('The current package is unchanged. Check the source files and try again.')->send();
                     $action->halt();
 

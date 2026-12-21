@@ -170,21 +170,38 @@ class BidPackageResourceTest extends TestCase
         $this->assertDatabaseCount('bid_packages', 1);
     }
 
-    public function test_admin_can_include_a_monthly_workbook_in_the_package_dialog(): void
+    public function test_admin_can_include_a_monthly_workbook_with_the_package_files(): void
     {
         $this->actingAs(User::factory()->admin()->create());
         Storage::fake('local');
         $this->mockPdf();
 
         Livewire::test(ListBidPackages::class)->callAction('import', data: [
-            'files' => [$this->pdf()],
-            'monthlyList' => MonthlyBidWorkbook::upload(),
+            'files' => [MonthlyBidWorkbook::upload(), $this->pdf()],
         ])->assertHasNoActionErrors();
 
         $this->assertDatabaseCount('bid_packages', 1);
         $this->assertDatabaseCount('monthly_bid_lists', 2);
         $this->assertDatabaseHas('monthly_bid_lists', ['period' => '2026-11', 'fleet' => '747']);
         $this->assertDatabaseHas('monthly_bid_lists', ['period' => '2026-11', 'fleet' => '777']);
+        $this->assertSame([], Storage::disk('local')->allFiles('livewire-tmp'));
+    }
+
+    public function test_unusable_monthly_workbooks_are_reported_on_the_package_upload_without_importing(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        Storage::fake('local');
+        $this->mockPdf();
+
+        Livewire::test(ListBidPackages::class)
+            ->callAction('import', data: ['files' => [$this->pdf(), MonthlyBidWorkbook::upload('December 2026')]])
+            ->assertHasActionErrors(['files' => 'The B747 bid list heading must match the package month (2026-11).']);
+        Livewire::test(ListBidPackages::class)
+            ->callAction('import', data: ['files' => [$this->pdf(), MonthlyBidWorkbook::upload(), MonthlyBidWorkbook::upload()]])
+            ->assertHasActionErrors(['files' => 'Import only one Monthly Bid List workbook per package.']);
+
+        $this->assertDatabaseCount('bid_packages', 0);
+        $this->assertDatabaseCount('monthly_bid_lists', 0);
         $this->assertSame([], Storage::disk('local')->allFiles('livewire-tmp'));
     }
 
