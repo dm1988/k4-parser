@@ -101,6 +101,12 @@ The status lives in the cache, so clearing the cache falls back to the contract 
 
 Commit message `feat: show the bid window status and add a bid sandbox`
 
+## Completed: K4 Bids default goals
+
+Profile settings now save the user's ordered default goals for new bid lists, including lists created by Sync from K4. Existing lists retain their saved goals. Days off and start city stay with each list. Apply the user default goals migration during deployment.
+
+Commit message `feat: save default K4 bid goals in user profiles`
+
 ## Completed: Clean up merged branches
 
 Outcome (2026-12-19). Deleted nine merged local branches and 14 merged branches on GitHub. The pay-audit documentation branch had merged into `pilot-flight-lifecycle`. Pruned 14 additional tracking references for branches that were already absent from GitHub. Verified the remaining refs against GitHub and retained the branches involved in open pull requests.

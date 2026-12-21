@@ -91,7 +91,7 @@ class ImportSubmittedBidList
             $this->snapshots->store($user, $current, $seat, $employee, $report, $checkId, $startedAt, $checkedAt, $evidenceHash, 'sync', $attemptId);
 
             return $this->save->handle($user, $current, $seat, $revision, $workspace->preferences ?? [
-                'goals' => [], 'days_off' => [], 'start_city' => '', 'initialized' => true,
+                'goals' => $user->crew_bid_default_goals ?? [], 'days_off' => [], 'start_city' => '', 'initialized' => true,
             ], $selections);
         });
     }

@@ -810,7 +810,7 @@ class CrewBids extends Component
         $this->selections = $workspace->selections ?? [];
         $this->editingList = false;
         $this->checkedSelections = [];
-        $this->goals = $preferences['goals'] ?? [];
+        $this->goals = $preferences['goals'] ?? $this->user()->crew_bid_default_goals ?? [];
         $this->daysOff = $preferences['days_off'] ?? [];
         $this->startCity = $preferences['start_city'] ?? '';
         $this->initialized = $preferences['initialized'] ?? false;

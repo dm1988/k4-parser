@@ -215,6 +215,7 @@
                 </header>
                 <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
                 <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Choose goals, then order them. Lower priorities only break ties. Days off and start city exclude nonmatching lines.</p>
+                <a href="{{ route('profile.edit') }}#k4-bids-preferences" class="mt-1 inline-flex min-h-11 items-center text-sm underline focus-visible:ring-2 focus-visible:ring-amber-500">Edit default goals in your profile</a>
                 <p x-show="$wire.sort !== 'best'" x-cloak class="mt-2 rounded-lg bg-[#C5A059]/15 px-3 py-2 text-sm text-[#1B365D] dark:text-amber-200">Done switches to Best match to apply your ranking preferences.</p>
                 <div x-data="bidGoalPreferences(@js($goalLabels))" @bid-goals-changed.debounce.250ms="$wire.$commit()">
                     <fieldset class="mt-3 flex flex-wrap gap-4" @change="$dispatch('bid-goals-changed')"><legend class="mb-2 text-sm font-semibold">1. Choose goals</legend>@foreach ($goalLabels as $value => $label)<label class="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" wire:model="goals" value="{{ $value }}" class="rounded">{{ $label }}</label>@endforeach</fieldset>

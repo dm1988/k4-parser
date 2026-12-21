@@ -77,7 +77,7 @@ class CrewBidSyncTest extends TestCase
 
     public function test_returns_to_the_imported_seat_without_changing_the_users_seat_preference(): void
     {
-        $user = User::factory()->crewBidsAccess()->create(['crew_bid_seat_preference' => 'FO']);
+        $user = User::factory()->crewBidsAccess()->create(['crew_bid_seat_preference' => 'FO', 'crew_bid_default_goals' => ['blocks', 'days_off']]);
         $package = $this->package();
         $sheet = str_replace('>FO<', '>CA<', file_get_contents(base_path('tests/Fixtures/crew-bids/portal-open-bid-sheet.html')));
         $http = $this->portal($sheet);
@@ -87,6 +87,7 @@ class CrewBidSyncTest extends TestCase
 
         $workspace = BidWorkspace::query()->where('user_id', $user->id)->sole();
         $this->assertSame('CA', $workspace->seat);
+        $this->assertSame(['blocks', 'days_off'], $workspace->preferences['goals']);
         $this->assertSame(['F5', 'R6', 'Q7'], $workspace->selections);
         Livewire::actingAs($user)->test(CrewBids::class)->assertSet('seat', 'CA')->assertSet('showList', true)->assertSet('packageId', $package->id);
         $this->assertSame('FO', $user->fresh()->crew_bid_seat_preference);

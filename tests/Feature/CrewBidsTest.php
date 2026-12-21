@@ -247,6 +247,23 @@ class CrewBidsTest extends TestCase
         $this->assertSame($payload, $package->fresh()->payload);
     }
 
+    public function test_new_bid_months_use_profile_goals_and_saved_monthly_edits_stay_local(): void
+    {
+        $user = User::factory()->crewBidsAccess()->create(['crew_bid_default_goals' => ['days_off', 'credit']]);
+        $first = BidPackage::factory()->create(['period' => '2026-11']);
+        $page = Livewire::actingAs($user)->test(CrewBids::class)
+            ->assertSet('packageId', $first->id)->assertSet('goals', ['days_off', 'credit']);
+        $page->set('goals', [])->call('toggleDate', '2026-11-05')->assertHasNoErrors();
+        $next = BidPackage::factory()->create(['period' => '2026-12']);
+
+        $page->set('contextPackage', (string) $next->id)->call('changeContext')
+            ->assertSet('goals', ['days_off', 'credit'])->assertSet('daysOff', [])->assertSet('selections', []);
+        $page->set('contextPackage', (string) $first->id)->call('changeContext')
+            ->assertSet('goals', [])->assertSet('daysOff', ['2026-11-05']);
+
+        $this->assertSame(['days_off', 'credit'], $user->fresh()->crew_bid_default_goals);
+    }
+
     public function test_preferences_reopen_and_close_after_saving_without_changing_bid_order(): void
     {
         BidPackage::factory()->create();
