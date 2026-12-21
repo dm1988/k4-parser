@@ -17,10 +17,12 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\Concerns\BidsBeforeDeadline;
 use Tests\TestCase;
 
 class CrewBidPayTest extends TestCase
 {
+    use BidsBeforeDeadline;
     use RefreshDatabase;
 
     public function test_owner_can_save_correct_remove_and_render_private_pay_without_changing_bids(): void

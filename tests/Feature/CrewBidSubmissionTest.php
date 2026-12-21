@@ -25,11 +25,13 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\BidsBeforeDeadline;
 use Tests\Fixtures\InMemoryCrewBidSecretStore;
 use Tests\TestCase;
 
 class CrewBidSubmissionTest extends TestCase
 {
+    use BidsBeforeDeadline;
     use RefreshDatabase;
 
     private const string ORIGIN = 'https://crewbids.kalittaair.com';
@@ -101,6 +103,19 @@ class CrewBidSubmissionTest extends TestCase
             ->assertSessionHas('bid_submission_error', fn (string $error): bool => str_contains($error, $reason) && str_contains($error, 'No bid was sent.'));
         $this->assertDatabaseCount('bid_submissions', 0);
         $this->assertCount(0, $this->writes($http));
+    }
+
+    public function test_blocked_review_updates_the_window_status_shown_before_submission(): void
+    {
+        $this->travelTo('2026-11-15 12:00:00');
+        [$user, $package] = $this->workspace();
+        $this->portal(sheetChanges: ['>Open<' => '>Closed<']);
+        $this->actingAs($user)->get($this->createUrl($package))->assertOk()->assertSee('Bid window not confirmed');
+
+        $this->post($this->createUrl($package), $this->credentials() + ['revision' => 1])->assertSessionHas('bid_submission_error');
+
+        $this->get($this->createUrl($package))->assertOk()->assertSee('Bid window closed')
+            ->assertSee('Kalitta listed this window as closed at 2026-11-15 12:00 UTC');
     }
 
     /** @return array<string, array{string, string, string}> */

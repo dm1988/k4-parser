@@ -7,6 +7,8 @@ use App\Exceptions\BidPortalException;
 use App\Models\BidPackage;
 use App\Models\BidSubmission;
 use App\Models\User;
+use App\Services\CrewBids\BidWindowStatus;
+use App\View\Models\BidWindowViewModel;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -18,13 +20,15 @@ class CrewBidSubmissionController extends Controller
 {
     public function __construct(private ReviewBidSubmission $reviews) {}
 
-    public function create(Request $request, BidPackage $package, string $seat): View
+    public function create(Request $request, BidWindowStatus $windowStatus, BidPackage $package, string $seat): View
     {
         $user = $this->user($request);
         $workspace = $this->reviews->workspace($user, $package, $seat);
         $pending = BidSubmission::query()->where('user_id', $user->id)->where('status', 'unknown')->latest()->first();
 
-        return view('crew-bids.submission', compact('package', 'workspace', 'pending'));
+        $bidWindow = BidWindowViewModel::fromWindow($windowStatus->for($package->period, $package->fleet));
+
+        return view('crew-bids.submission', compact('package', 'workspace', 'pending', 'bidWindow'));
     }
 
     public function review(#[SensitiveParameter] Request $request, BidPackage $package, string $seat): RedirectResponse

@@ -10,10 +10,12 @@ use App\Models\User;
 use App\Services\CrewBids\BrowseBidLines;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Concerns\BidsBeforeDeadline;
 use Tests\TestCase;
 
 class CrewBidPayDefaultsTest extends TestCase
 {
+    use BidsBeforeDeadline;
     use RefreshDatabase;
 
     public function test_profile_and_package_are_sufficient_for_hard_and_reserve_pay_without_setup(): void
@@ -21,9 +23,9 @@ class CrewBidPayDefaultsTest extends TestCase
         $this->package();
         $user = User::factory()->admin()->withCrewPaySettings('2026-01-01')->create();
 
-        Livewire::actingAs($user)->test(CrewBids::class)->assertSee('$9,360.00')
-            ->assertViewHas('allLines', fn (array $lines): bool => $lines['F1']['pay_estimate']->cents === 936000 && $lines['Q2']['pay_estimate']->cents === 760500)
-            ->set('tab', 'reserve')->assertSee('$7,605.00')->call('openPayEditor', 'Q2')
+        $page = Livewire::actingAs($user)->test(CrewBids::class)->assertSee('$9,360.00');
+        $page->assertViewHas('allLines', fn (array $lines): bool => $lines['F1']['pay_estimate']->cents === 936000 && $lines['Q2']['pay_estimate']->cents === 760500);
+        $page->set('tab', 'reserve')->assertSee('$7,605.00')->call('openPayEditor', 'Q2')
             ->assertSet('payInput.category', 'reserve')->assertSet('payContext.qualified', true)
             ->assertSet('payContext.full_period', true)->assertSet('payContext.line_guarantee', true)
             ->assertSee('Advanced adjustments (optional)')->assertDontSee('Show Estimated pay in compact line metrics')
@@ -74,9 +76,9 @@ class CrewBidPayDefaultsTest extends TestCase
 
         $page = Livewire::actingAs($user)->test(CrewBids::class);
 
-        $page->assertSee('$13,024.91 minimum')->assertDontSee('$10,664.32 minimum')
-            ->assertViewHas('allLines', fn (array $lines): bool => $lines['F55']['pay_estimate']->minimumCents === 1302491 && $lines['F55']['pay_estimate']->cents === null)
-            ->call('openPayEditor', 'F55')->assertSet('payContext.line_guarantee', true)
+        $page->assertSee('$13,024.91 minimum')->assertDontSee('$10,664.32 minimum');
+        $page->assertViewHas('allLines', fn (array $lines): bool => $lines['F55']['pay_estimate']->minimumCents === 1302491 && $lines['F55']['pay_estimate']->cents === null);
+        $page->call('openPayEditor', 'F55')->assertSet('payContext.line_guarantee', true)
             ->assertDontSee('wire:model="payContext.line_guarantee"', false)
             ->set('payContext.line_guarantee', false)->call('savePayInputs')->assertHasNoErrors()
             ->assertSee('$13,024.91 minimum');
@@ -88,9 +90,9 @@ class CrewBidPayDefaultsTest extends TestCase
         $this->package();
         $user = User::factory()->admin()->withCrewPaySettings('2026-01-01')->create();
 
-        Livewire::actingAs($user)->test(CrewBids::class)
-            ->assertViewHas('lineCards', fn (array $cards): bool => ! $cards[0]->payEstimate->loaded && $cards[0]->payEstimate->components === [])
-            ->assertDontSee('Rates, sources and assumptions')
+        $page = Livewire::actingAs($user)->test(CrewBids::class);
+        $page->assertViewHas('lineCards', fn (array $cards): bool => ! $cards[0]->payEstimate->loaded && $cards[0]->payEstimate->components === []);
+        $page->assertDontSee('Rates, sources and assumptions')
             ->call('loadPayDetails', 'F1')
             ->assertReturned(fn (string $html): bool => str_contains($html, 'Edit pay inputs for F1') && str_contains($html, 'Rates, sources and assumptions'))
             ->assertDontSee('Rates, sources and assumptions');

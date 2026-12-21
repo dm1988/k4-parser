@@ -12,7 +12,7 @@ use Throwable;
 
 class SubmitPortalBid
 {
-    public function __construct(private BidPortalSession $session, private ReadBidPortalPage $pages, private ReadSubmittedBidReport $reports) {}
+    public function __construct(private BidPortalSession $session, private ReadBidPortalPage $pages, private ReadSubmittedBidReport $reports, private BidWindowStatus $window) {}
 
     /** @return array{context: array<string, mixed>, numbers: list<int>} */
     public function readSubmitted(#[SensitiveParameter] string $employee, #[SensitiveParameter] string $password): array
@@ -114,6 +114,7 @@ class SubmitPortalBid
         if (! $context['account_matches_input'] || ! $sheet['submitted_report']) {
             throw new BidPortalException('The portal account or submitted-report link could not be verified.');
         }
+        $this->window->record($context);
         if ($writable) {
             if ($context['window_status'] === 'Closed') {
                 throw new BidPortalException('Kalitta lists this bid window as closed. No bid was sent.');

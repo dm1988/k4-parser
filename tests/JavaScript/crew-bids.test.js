@@ -91,6 +91,17 @@ test('save indicator follows local preferences, failed saves, and confirmed save
     assert.equal(status.saveState(), 'saved');
 });
 
+test('sandbox status never presents practice changes as saved or synced', () => {
+    const status = createBidSaveStatus();
+    status.$wire = { sandbox: true, lastSavedAt: '2026-11-15T12:00:00Z', $get: () => false, $dirty: () => false };
+
+    assert.equal(status.saveState(), 'sandbox');
+    assert.equal(status.saveBadgeLabel(), 'Sandbox');
+    assert.equal(status.saveDescription(), 'Practice changes are not saved.');
+    assert.equal(status.cloudState('matched'), 'unconfirmed');
+    assert.equal(status.cloudState('changed'), 'unconfirmed');
+});
+
 for (const [savedAt, expected] of [[null, null], ['invalid', null], ['2026-11-15T12:59:16-06:00', '2026-11-15 18:59:16 UTC']]) {
     test(`status popover formats the recorded local save ${savedAt} in UTC`, () => {
         const status = createBidSaveStatus();
@@ -798,6 +809,11 @@ test('mobile scrolling keeps only the action row pinned and updates expanded lin
     assert.equal(properties.get('--crew-bids-mobile-header-top'), '0px');
     assert.equal(properties.get('--crew-bids-header-height'), '400px');
     desktop = false;
+    const { listTrigger } = state.$refs;
+    delete state.$refs.listTrigger;
+    resize();
+    assert.equal(properties.get('--crew-bids-mobile-header-top'), '0px', 'a locked bid has no list trigger');
+    state.$refs.listTrigger = listTrigger;
     viewport.scrollY = 0;
     listeners.get('scroll')();
     flush();

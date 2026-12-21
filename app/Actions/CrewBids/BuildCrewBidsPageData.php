@@ -9,10 +9,12 @@ use App\Mappers\BidPackageMapper;
 use App\Models\BidPackage;
 use App\Models\CrewBidPayProfile;
 use App\Models\User;
+use App\Services\CrewBids\BidWindowStatus;
 use App\Services\CrewBids\BrowseBidLines;
 use App\Services\CrewBids\CompareBidPackageRevision;
 use App\Services\CrewBids\ResolveSubmittedBidOrder;
 use App\ValueObjects\CrewBidLineId;
+use App\View\Models\BidWindowViewModel;
 use App\View\Models\CrewBidLineViewModel;
 use App\View\Models\CrewBidsPageData;
 use App\View\Models\CrewBidSubmissionStatusViewModel;
@@ -25,6 +27,7 @@ class BuildCrewBidsPageData
         private CompareBidPackageRevision $compareRevision,
         private ResolveSubmittedBidOrder $submittedOrder,
         private BidPackageMapper $packages,
+        private BidWindowStatus $windowStatus,
     ) {}
 
     public function handle(?BidPackage $package, User $user, CrewBidBrowseCriteria $criteria, ?int $draftId = null, ?int $pendingPackageId = null): CrewBidsPageData
@@ -80,6 +83,7 @@ class BuildCrewBidsPageData
             goalLabels: CrewBidGoal::options(),
             submittedOrder: $submittedOrder,
             submissionStatus: CrewBidSubmissionStatusViewModel::fromOrder($submittedOrder, $criteria->selections),
+            bidWindow: $package === null ? null : BidWindowViewModel::fromWindow($this->windowStatus->for($package->period, $package->fleet)),
         );
     }
 

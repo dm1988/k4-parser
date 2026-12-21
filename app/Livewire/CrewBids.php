@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Actions\CrewBids\BuildCrewBidsPageData;
 use App\Actions\CrewBids\BuildSubmittedBidComparison;
+use App\Actions\CrewBids\BuildSubmittedBids;
 use App\Actions\CrewBids\ImportBidPackage;
 use App\Actions\CrewBids\ImportPilotSeniority;
 use App\Actions\CrewBids\PublishBidPackage;
@@ -12,6 +13,7 @@ use App\Actions\CrewBids\SaveBidWorkspace;
 use App\Actions\CrewBids\SaveCrewBidPayProfile;
 use App\DTOs\CrewBidBrowseCriteria;
 use App\DTOs\Flight;
+use App\Enums\BidWindowState;
 use App\Enums\CrewBidActivity;
 use App\Enums\CrewBidSort;
 use App\Livewire\Forms\BidAwardsForm;
@@ -24,6 +26,7 @@ use App\Models\CrewBidSnapshot;
 use App\Models\User;
 use App\Services\CrewBids\AwardedBidSchedule;
 use App\Services\CrewBids\BidLineMatcher;
+use App\Services\CrewBids\BidWindowStatus;
 use App\Services\CrewBids\BrowseBidLines;
 use App\Services\CrewBids\CalculateCrewBidPay;
 use App\Services\CrewBids\CrewPayPeriod;
@@ -77,6 +80,12 @@ class CrewBids extends Component
 
     #[Locked]
     public bool $dirty = false;
+
+    #[Locked]
+    public bool $sandbox = false;
+
+    #[Locked]
+    public bool $sandboxSubmitted = false;
 
     #[Locked]
     public ?int $draftId = null;
@@ -202,6 +211,42 @@ class CrewBids extends Component
         }
     }
 
+    public function enterSandbox(BidWindowStatus $windowStatus): void
+    {
+        $package = $this->package();
+        $this->assertPackageAvailable($package);
+        if ($this->sandbox || ($this->dirty && ! $this->bidLocked() && ! $this->persist())) {
+            return;
+        }
+        if ($windowStatus->for($package->period, $package->fleet)->state === BidWindowState::Open) {
+            $this->notice = 'Kalitta lists this bid window as open. Use your bid list to bid.';
+
+            return;
+        }
+        $this->sandbox = true;
+        $this->sandboxSubmitted = false;
+        $this->dirty = false;
+        $this->showPreferences = ! $this->initialized;
+        $this->lastSavedAt = null;
+        $this->pendingPackageId = null;
+        $this->undoId = null;
+        $this->showReview = false;
+        $this->notice = 'Sandbox started with a copy of your bid list.';
+    }
+
+    public function exitSandbox(): void
+    {
+        abort_unless($this->sandbox, 422);
+        $this->loadPackage($this->package(), $this->seat);
+        $this->notice = 'Sandbox closed. Your saved bid list is unchanged.';
+    }
+
+    public function submitSandboxBid(): void
+    {
+        abort_unless($this->sandbox && $this->selections !== [], 422);
+        $this->sandboxSubmitted = true;
+    }
+
     public function openComparison(): void
     {
         app(StoreSubmittedBidSnapshot::class)->authorize($this->user(), $this->package(), $this->seat);
@@ -263,7 +308,7 @@ class CrewBids extends Component
         $prior = BidWorkspace::query()->where('user_id', Auth::id())->where('seat', $this->seat)
             ->whereIn('bid_package_id', BidPackage::query()->where('period', $target->period)->where('fleet', $target->fleet)->whereNotNull('published_at')->select('id'))
             ->latest('updated_at')->first();
-        if ($prior !== null && $prior->bid_package_id !== $target->id && ! BidWorkspace::query()->where('user_id', Auth::id())->where('bid_package_id', $target->id)->where('seat', $this->seat)->exists()) {
+        if ($prior !== null && $prior->bid_package_id !== $target->id && ! $this->windowClosed($target) && ! BidWorkspace::query()->where('user_id', Auth::id())->where('bid_package_id', $target->id)->where('seat', $this->seat)->exists()) {
             $this->loadPackage(BidPackage::query()->findOrFail($prior->bid_package_id), $this->seat);
             $this->pendingPackageId = $target->id;
 
@@ -274,6 +319,7 @@ class CrewBids extends Component
 
     public function reviewRevision(int $id): void
     {
+        abort_if($this->sandbox, 422);
         $package = $this->package();
         $target = BidPackage::query()->whereNotNull('published_at')->where('period', $package->period)->where('fleet', $package->fleet)->findOrFail($id);
         $this->assertPackageAvailable($target);
@@ -282,6 +328,7 @@ class CrewBids extends Component
 
     public function confirmRevision(): void
     {
+        abort_if($this->sandbox, 422);
         if ($this->pendingPackageId === null || ! $this->persist()) {
             return;
         }
@@ -420,9 +467,10 @@ class CrewBids extends Component
     public function undoAdd(): void
     {
         if ($this->undoId !== null) {
-            $this->remove($this->undoId);
+            $addedId = $this->undoId;
             $this->undoId = null;
             $this->notice = 'Addition undone.';
+            $this->remove($addedId);
         }
     }
 
@@ -679,6 +727,18 @@ class CrewBids extends Component
         if ($this->packageId === null) {
             return false;
         }
+        if ($this->sandbox) {
+            $this->sandboxSubmitted = false;
+            $this->resetErrorBag();
+
+            return true;
+        }
+        if ($this->bidLocked()) {
+            $this->loadPackage($this->package(), $this->seat);
+            $this->addError('workspace', 'The bid window is closed, so this change was not saved. Enter sandbox mode to practice.');
+
+            return false;
+        }
         $this->dirty = true;
         $this->resetErrorBag();
         try {
@@ -698,6 +758,16 @@ class CrewBids extends Component
         }
 
         return false;
+    }
+
+    private function bidLocked(): bool
+    {
+        return $this->packageId !== null && ! $this->sandbox && $this->windowClosed($this->package());
+    }
+
+    private function windowClosed(BidPackage $package): bool
+    {
+        return app(BidWindowStatus::class)->for($package->period, $package->fleet)->state === BidWindowState::Closed;
     }
 
     private function loadPackage(BidPackage $package, string $seat): void
@@ -721,6 +791,8 @@ class CrewBids extends Component
         $this->initialized = $preferences['initialized'] ?? false;
         $this->showPreferences = ! $this->initialized;
         $this->dirty = false;
+        $this->sandbox = false;
+        $this->sandboxSubmitted = false;
         $this->undoId = null;
         $this->notice = '';
         $this->showReview = false;
@@ -800,7 +872,7 @@ class CrewBids extends Component
         );
     }
 
-    public function render(BuildCrewBidsPageData $buildPageData, BuildSubmittedBidComparison $buildComparison, BidPackageMapper $packages, PredictCrewBidLines $predictions): View
+    public function render(BuildCrewBidsPageData $buildPageData, BuildSubmittedBidComparison $buildComparison, BuildSubmittedBids $buildSubmittedBids, BidPackageMapper $packages, PredictCrewBidLines $predictions): View
     {
         $awardReports = BidAwardReport::availableTo($this->user())->where('fleet', $this->fleet)->orderByDesc('period')->orderByDesc('id')
             ->get(['id', 'period', 'fleet', 'bid_package_id', 'created_at']);
@@ -818,6 +890,13 @@ class CrewBids extends Component
             ])->layout('layouts.app');
         }
         $package = $this->packageId === null ? null : $this->package();
+        $bidLocked = $this->bidLocked();
+        if ($bidLocked) {
+            $this->showPreferences = false;
+            $this->showList = false;
+            $this->showReview = false;
+            $this->editingList = false;
+        }
         $data = $buildPageData->handle(
             package: $package,
             user: $this->user(),
@@ -825,16 +904,19 @@ class CrewBids extends Component
             draftId: $this->draftId,
             pendingPackageId: $this->pendingPackageId,
         );
+        $sharedBids = $package === null ? null : CrewBidSnapshot::forPackage($package, $this->seat);
         $prediction = $package === null ? null : $predictions->forUser(
-            $package, CrewBidSnapshot::forPackage($package, $this->seat), $this->seat, $this->user(), $this->selections,
+            $package, $sharedBids, $this->seat, $this->user(), $this->selections,
         );
 
         return view('livewire.crew-bids', $data->toViewData() + [
             'contextGroups' => CrewBidContextOptions::groups($data->packages, $awardReports->pluck('period', 'id')->all()),
+            'bidLocked' => $bidLocked,
             'prediction' => $prediction,
             'cardProjections' => $predictions->cardProjections($prediction['lines'] ?? []),
             'timelineVersion' => md5(serialize([$this->layoverCity, $this->extendedLayoversOnly, $this->avoidShortLayovers])),
-            'comparison' => $this->showComparison && $package !== null ? $buildComparison->handle($this->user(), $package, $this->seat, $this->selections, $data->submittedOrder) : null,
+            'comparison' => $this->showComparison && ! $bidLocked && $package !== null ? $buildComparison->handle($this->user(), $package, $this->seat, $this->selections, $data->submittedOrder) : null,
+            'submittedBids' => $bidLocked && $package !== null ? $buildSubmittedBids->handle($this->user(), $package, $this->seat, $data->submittedOrder, $sharedBids) : null,
             'personalRefresh' => ($this->showList || $this->showComparison) && $package !== null ? app(QueuedSubmittedBidRefresh::class)->current($this->user(), $package, $this->seat) : null,
             'payEditor' => CrewBidPayEditorViewModel::fromInput($this->showPayEditor, $this->payLineId, $this->payInput, $package?->period, $this->seat, $this->user()->crew_pay_settings ?? []),
         ])->layout('layouts.app');

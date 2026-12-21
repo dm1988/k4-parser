@@ -15,11 +15,13 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\BidsBeforeDeadline;
 use Tests\Fixtures\InMemoryCrewBidSecretStore;
 use Tests\TestCase;
 
 class CrewBidSyncTest extends TestCase
 {
+    use BidsBeforeDeadline;
     use RefreshDatabase;
 
     private const string ORIGIN = 'https://crewbids.kalittaair.com';
@@ -277,16 +279,32 @@ class CrewBidSyncTest extends TestCase
         $this->assertSame(1, $workspace->fresh()->revision);
     }
 
-    public function test_closed_window_still_allows_read_only_sync(): void
+    public function test_a_window_kalitta_closed_keeps_the_saved_list_and_records_the_submitted_bids(): void
     {
         [$user, $package, $workspace] = $this->workspace([]);
         $sheet = str_replace('>Open<', '>Closed<', file_get_contents(base_path('tests/Fixtures/crew-bids/portal-open-bid-sheet.html')));
         $http = $this->portal($sheet);
 
-        $this->actingAs($user)->post($this->url($package), $this->credentials() + ['revision' => 1])->assertRedirect(route('crew-bids.index'));
+        $this->actingAs($user)->post($this->url($package), $this->credentials() + ['revision' => 1])
+            ->assertRedirect($this->url($package))->assertSessionHas('crew_bid_import_error', 'The bid window is closed. My bid list is unchanged.');
 
-        $this->assertSame(['F5', 'R6', 'Q7'], $workspace->fresh()->selections);
+        $this->assertSame([], $workspace->fresh()->selections);
+        $this->assertSame(1, $workspace->fresh()->revision);
+        $this->assertSame(['F5' => 1, 'R6' => 2, 'Q7' => 3], app(ResolveSubmittedBidOrder::class)->resolve($user, $package, 'FO')->ranks);
         $http->assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && str_contains($request->url(), 'BidSheet.aspx'));
+    }
+
+    public function test_sync_page_is_blocked_after_the_deadline_without_contacting_k4(): void
+    {
+        [$user, $package, $workspace] = $this->workspace(['F1']);
+        $http = $this->portal();
+        $this->travelTo('2026-11-20 12:00:00');
+
+        $this->actingAs($user)->get($this->url($package))->assertOk()->assertSee('Bid window closed.')->assertDontSee('name="portal_password"', false);
+        $this->post($this->url($package), $this->credentials() + ['revision' => 1, 'overwrite' => 1])->assertSessionHas('crew_bid_import_error');
+
+        $this->assertSame(['F1'], $workspace->fresh()->selections);
+        $http->assertNothingSent();
     }
 
     public function test_guest_unverified_and_ungranted_users_cannot_sync(): void

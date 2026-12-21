@@ -24,11 +24,13 @@ use Livewire\Livewire;
 use RuntimeException;
 use Smalot\PdfParser\Document;
 use Smalot\PdfParser\Parser;
+use Tests\Concerns\BidsBeforeDeadline;
 use Tests\Fixtures\MonthlyBidWorkbook;
 use Tests\TestCase;
 
 class BidPackageResourceTest extends TestCase
 {
+    use BidsBeforeDeadline;
     use RefreshDatabase;
 
     public function test_admin_fetches_a_portal_package_from_the_bid_packages_page(): void

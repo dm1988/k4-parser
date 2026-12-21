@@ -2,10 +2,12 @@
 
 namespace App\Actions\CrewBids;
 
+use App\Enums\BidWindowState;
 use App\Exceptions\BidPortalException;
 use App\Models\BidPackage;
 use App\Models\BidWorkspace;
 use App\Models\User;
+use App\Services\CrewBids\BidWindowStatus;
 use App\Services\CrewBids\ReadPersonalSubmittedBids;
 use App\Services\CrewBids\StoreSubmittedBidSnapshot;
 use App\ValueObjects\CrewBidLineId;
@@ -17,7 +19,7 @@ use SensitiveParameter;
 
 class ImportSubmittedBidList
 {
-    public function __construct(private ReadPersonalSubmittedBids $portal, private SaveBidWorkspace $save, private StoreSubmittedBidSnapshot $snapshots) {}
+    public function __construct(private ReadPersonalSubmittedBids $portal, private SaveBidWorkspace $save, private StoreSubmittedBidSnapshot $snapshots, private BidWindowStatus $windowStatus) {}
 
     public function workspace(User $user, BidPackage $package, string $seat): ?BidWorkspace
     {
@@ -28,9 +30,15 @@ class ImportSubmittedBidList
         return BidWorkspace::query()->where('user_id', $user->id)->where('bid_package_id', $package->id)->where('seat', $seat)->first();
     }
 
+    public function windowClosed(BidPackage $package): bool
+    {
+        return $this->windowStatus->for($package->period, $package->fleet)->state === BidWindowState::Closed;
+    }
+
     public function handle(User $user, BidPackage $package, string $seat, int $revision, bool $overwrite, #[SensitiveParameter] string $employee, #[SensitiveParameter] string $password): BidWorkspace
     {
         $workspace = $this->workspace($user, $package, $seat);
+        $this->assertWindowNotClosed($package);
         if (($workspace->revision ?? 0) !== $revision) {
             throw new BidPortalException('Your bid list changed. Reopen Sync from K4 and review the saved list before retrying.');
         }
@@ -50,6 +58,10 @@ class ImportSubmittedBidList
         if ($report['numbers'] === []) {
             throw new BidPortalException('Kalitta has no submitted bid for this month yet. Your bid list is unchanged.');
         }
+        if ($this->windowClosed($package)) {
+            $this->snapshots->store($user, $package, $seat, $employee, $report, $checkId, $startedAt, $checkedAt, $evidenceHash, 'sync', $attemptId);
+        }
+        $this->assertWindowNotClosed($package);
         $byNumber = [];
         foreach ($package->payload['lines'] as $id => $line) {
             $lineNumber = CrewBidLineId::lineNumberFromId($id);
@@ -81,6 +93,13 @@ class ImportSubmittedBidList
                 'goals' => [], 'days_off' => [], 'start_city' => '', 'initialized' => true,
             ], $selections);
         });
+    }
+
+    private function assertWindowNotClosed(BidPackage $package): void
+    {
+        if ($this->windowClosed($package)) {
+            throw new BidPortalException('The bid window is closed. My bid list is unchanged.');
+        }
     }
 
     private function packageHash(BidPackage $package): string

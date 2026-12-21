@@ -20,10 +20,12 @@ use Livewire\Component;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\BidsBeforeDeadline;
 use Tests\TestCase;
 
 class CrewBidsTest extends TestCase
 {
+    use BidsBeforeDeadline;
     use RefreshDatabase;
 
     public function test_access_policy_hides_navigation_and_protects_routes(): void
@@ -118,12 +120,14 @@ class CrewBidsTest extends TestCase
         BidWorkspace::factory()->create(['user_id' => $user->id, 'bid_package_id' => $b777->id, 'selections' => ['F1']]);
         $expected = ['Bid packages' => [$b747->id => 'Nov 2026 bids'], 'Awards' => ['awards:'.$report->id => 'Nov 2026 awards']];
 
-        Livewire::actingAs($user)->test(CrewBids::class)
-            ->assertSet('packageId', $b747->id)->assertSet('selections', [])
-            ->assertViewHas('contextGroups', $expected)->assertSee('Change fleet in bid preferences')
+        $page = Livewire::actingAs($user)->test(CrewBids::class)
+            ->assertSet('packageId', $b747->id)->assertSet('selections', []);
+        $page->assertViewHas('contextGroups', $expected);
+        $page->assertSee('Change fleet in bid preferences')
             ->set('contextPackage', 'awards:'.$report->id)->call('changeContext')
-            ->assertSet('awardReportId', $report->id)->assertViewHas('contextGroups', $expected)
-            ->set('contextPackage', 'awards:'.$otherReport->id)->call('changeContext')->assertNotFound();
+            ->assertSet('awardReportId', $report->id);
+        $page->assertViewHas('contextGroups', $expected);
+        $page->set('contextPackage', 'awards:'.$otherReport->id)->call('changeContext')->assertNotFound();
 
         $user->update(['crew_bid_fleet_preference' => '777']);
         Livewire::actingAs($user)->test(CrewBids::class)->assertSet('packageId', $b777->id)->assertSet('selections', ['F1']);
@@ -164,8 +168,8 @@ class CrewBidsTest extends TestCase
 
     public function test_package_changes_keep_the_preferred_seat(): void
     {
-        BidPackage::factory()->create();
-        $next = BidPackage::factory()->create(['period' => '2026-10']);
+        $next = BidPackage::factory()->create();
+        BidPackage::factory()->create(['period' => '2026-12']);
 
         Livewire::actingAs(User::factory()->admin()->create(['crew_bid_seat_preference' => 'CA']))->test(CrewBids::class)
             ->set('contextPackage', (string) $next->id)->call('changeContext')
@@ -674,7 +678,7 @@ class CrewBidsTest extends TestCase
     public function test_save_timestamp_tracks_confirmed_writes_and_survives_reload_and_save_failure(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-11-15T12:00:00Z'));
-        $package = BidPackage::factory()->create();
+        $package = BidPackage::factory()->create(['period' => '2026-12']);
         $user = User::factory()->admin()->create();
         $page = Livewire::actingAs($user)->test(CrewBids::class)->assertSet('lastSavedAt', null);
 

@@ -43,6 +43,7 @@ final readonly class CrewBidsPageData
         public array $goalLabels,
         public SubmittedBidOrder $submittedOrder,
         public CrewBidSubmissionStatusViewModel $submissionStatus,
+        public ?BidWindowViewModel $bidWindow,
     ) {}
 
     /**
@@ -74,7 +75,8 @@ final readonly class CrewBidsPageData
      *     aiPrompt: ?string,
      *     goalLabels: array<string, string>,
      *     submittedOrder: SubmittedBidOrder,
-     *     submissionStatus: CrewBidSubmissionStatusViewModel
+     *     submissionStatus: CrewBidSubmissionStatusViewModel,
+     *     bidWindow: ?BidWindowViewModel
      * }
      */
     public function toViewData(): array
@@ -108,6 +110,7 @@ final readonly class CrewBidsPageData
             'goalLabels' => $this->goalLabels,
             'submittedOrder' => $this->submittedOrder,
             'submissionStatus' => $this->submissionStatus,
+            'bidWindow' => $this->bidWindow,
         ];
     }
 }
