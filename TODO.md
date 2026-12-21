@@ -29,6 +29,23 @@ Optionally add references and constraints.
 - Every interactive control needs keyboard access, visible focus, an accessible name, and a useful loading/empty/error state.
 
 # Tasks
+## K4 Bids production readiness review (2026-12-21)
+
+**Goal** — Keep live submissions disabled until both P1 findings are resolved. Preserve the audit trail and prevent repeat writes when Kalitta's response is uncertain.
+
+**P1 — An unresolved bid can block all future months.** `ReviewBidSubmission.php:35,73` blocks every review and send for a user with any `unknown` attempt. `SubmitPortalBid::reconcile()` requires the original account and exact portal context, including month and revision. If a timeout occurs just before rollover, the new Bid Sheet can never satisfy that check. The previous attempt stays unknown and the next month's submission is blocked indefinitely. Keep the old outcome unresolved for audit, scope the block to the affected bidding period and provide a documented recovery path for a changed revision. Test a timeout followed by rollover and verify that a same-period retry remains blocked.
+
+**P1 — A status check can clear the guard while a write is still running.** `ReviewBidSubmission.php:81–90,97–108` sets `unknown` before the portal POST. A second tab can immediately reconcile, read the old order and save `not_matched`. That permits another review while the first write is in flight. Either request can also overwrite the other's result. Distinguish an active send from an uncertain outcome, serialize reconciliation with sending, and allow recovery after a worker dies without resending. Test with the first POST paused and assert that a second tab cannot clear the guard or replace the final result.
+
+**P2 — Sync can overwrite a draft after observing a closed window.** `SubmitPortalBid::snapshot()` removes `window_status` from the returned context. `BidWindowStatus::record()` tolerates a failed cache write, and `ImportSubmittedBidList::handle()` then consults only the cache. Before the default deadline, a failed or evicted cache entry can leave sync seeing Open or Unconfirmed despite a live Closed response. Pass the observed state separately to sync and preserve the draft whenever that read says Closed. Test with a failed cache write and a still-readable older Open entry.
+
+**P2 — A slow shared refresh can replace a newer personal confirmation.** `ViewEmployeeBids::all()` timestamps the result after downloading and verifying the report. `BuildSubmittedBids.php:20–34` treats that completion time as the age of the order. A refresh that read the old order before a submission but finished after its personal readback can win and suppress the later-attempt warning. Retain when the shared read began and prefer personal evidence when reads overlap. Test that sequence on the closed-window page.
+
+**P3 — The Livewire save-state test fails before its assertions.** `tests/JavaScript/crew-bids.test.js:7–10` slices the vendor bundle using `import_alpinejs6`. The installed build uses `import_alpinejs5`, so the slice includes an ES module export and the VM raises a syntax error. Exercise the public behavior without depending on generated variable names. Verify the saved, unsaved and review assertions run.
+
+**Verification** — 196 focused PHP tests passed across submission, sync, window status, submitted comparisons and the workspace. Larastan passed. The crew-bids JavaScript suite passed 71 of 72 tests. The P1 and P2 scenarios come from code review and still need regression tests. No live portal operations were performed.
+
+Commit message `docs: prioritize K4 Bids production readiness findings`
 
 ## Unified upload
 
