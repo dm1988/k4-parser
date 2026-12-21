@@ -26,12 +26,15 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Throwable;
+use UnitEnum;
 
 class BidPackageResource extends Resource
 {
     protected static ?string $model = BidPackage::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentDuplicate;
+
+    protected static string|UnitEnum|null $navigationGroup = 'K4 Bids';
 
     protected static ?string $recordTitleAttribute = 'source_revision';
 
