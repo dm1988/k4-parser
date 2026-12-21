@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\TestWith;
+use Smalot\PdfParser\Parser;
 use Tests\TestCase;
 
 class CrewBidAwardsTest extends TestCase
@@ -209,6 +210,51 @@ class CrewBidAwardsTest extends TestCase
         $this->assertStringContainsString('DTSTART:20261201T050000Z', $single);
     }
 
+    public function test_calendar_pdf_shows_the_users_month_transition_days_and_times(): void
+    {
+        $user = User::factory()->crewBidsAccess()->create();
+        $user->forceFill(['crew_bid_employee_number' => '910001'])->save();
+        $report = $this->withSchedule();
+        $url = route('crew-bids.awards.pdf', $report);
+        Livewire::actingAs($user)->test(CrewBids::class)->set('contextPackage', 'awards:'.$report->id)->call('changeContext')->assertSeeHtml('href="'.$url.'"');
+
+        $response = $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('Content-Disposition', 'attachment; filename="k4-awards-2026-11-B777-F1.pdf"');
+        $pdf = (new Parser)->parseContent($response->getContent());
+        $text = $pdf->getText();
+
+        $this->assertCount(1, $pdf->getPages());
+        foreach (['2026-11 · B777 · F1 Awards', 'FO Example, Avery', 'Nov 1', 'Nov 30', '22:00 Report', '23:00–02:00 CKS 101', 'Dec 1', 'Transition', '07:30 Release'] as $expected) {
+            $this->assertStringContainsString($expected, $text);
+        }
+        $this->assertStringNotContainsString('Dec 2', $text);
+        $this->assertStringNotContainsString('Unrelated, Taylor', $text);
+    }
+
+    public function test_calendar_pdf_keeps_every_time_on_a_busy_day(): void
+    {
+        $user = User::factory()->crewBidsAccess()->create();
+        $user->forceFill(['crew_bid_employee_number' => '910001'])->save();
+        $package = BidPackage::factory()->create(['period' => '2027-01']);
+        $payload = $package->payload;
+        $payload['lines']['F1']['pairings'] = [['id' => '700'], ['id' => '701']];
+        $leg = ['date' => '2027-01-06', 'origin' => 'ANC', 'destination' => 'LAX', 'flight' => 'CKS 1001', 'deadhead' => true];
+        $payload['trips']['700'] = ['start_date' => '2027-01-06', 'end_date' => '2027-01-06', 'legs' => [
+            ['departure' => '05:00', 'arrival' => '07:00'] + $leg, ['departure' => '08:00', 'arrival' => '10:00'] + $leg,
+            ['departure' => '11:00', 'arrival' => '13:00'] + $leg, ['departure' => '14:00', 'arrival' => '15:00'] + $leg,
+        ], 'duties' => [['report_at' => '2027-01-06T04:00:00+00:00', 'release_at' => '2027-01-06T15:30:00+00:00', 'leg_indexes' => [0, 1, 2, 3]]]];
+        $payload['trips']['701'] = ['start_date' => '2027-01-31', 'end_date' => '2027-02-09', 'legs' => [], 'duties' => []];
+        $package->update(['payload' => $payload]);
+        $report = BidAwardReport::factory()->create(['bid_package_id' => $package->id, 'period' => '2027-01']);
+
+        $text = (new Parser)->parseContent($this->actingAs($user)->get(route('crew-bids.awards.pdf', $report))->assertOk()->getContent())->getText();
+
+        foreach (['04:00 Report', '05:00–07:00 DH', '08:00–10:00 DH', '11:00–13:00 DH', '14:00–15:00 DH', '15:30 Release', 'Feb 9'] as $expected) {
+            $this->assertStringContainsString($expected, $text);
+        }
+        $this->assertStringNotContainsString('+ more', $text);
+    }
+
     public function test_awards_page_renders_each_awarded_flight_as_a_card_without_duty_download(): void
     {
         Http::preventStrayRequests();
@@ -262,10 +308,12 @@ class CrewBidAwardsTest extends TestCase
         $this->assertStringContainsString('cannot be uniquely matched', $data->warnings[0]);
     }
 
-    public function test_export_access_is_scoped_to_current_employee_package_and_available_source(): void
+    #[TestWith(['calendar'])]
+    #[TestWith(['pdf'])]
+    public function test_export_access_is_scoped_to_current_employee_package_and_available_source(string $export): void
     {
         $report = $this->withSchedule();
-        $url = route('crew-bids.awards.calendar', $report);
+        $url = route('crew-bids.awards.'.$export, $report);
         $this->get($url)->assertRedirect(route('login'));
         $this->actingAs(User::factory()->create())->get($url)->assertForbidden();
         $user = User::factory()->crewBidsAccess()->create();
