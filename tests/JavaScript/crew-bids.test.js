@@ -12,7 +12,7 @@ test('saved local state and review actions work through Livewire’s reserved di
         wireProperty('$get', component => name => component.state[name]);
         generateWireObject;
     `);
-    const component = { localEdits: false, state: { dirty: false, selections: ['F1'], lastSavedAt: '2026-11-15T12:00:00Z' } };
+    const component = { localEdits: false, state: { dirty: false, sandbox: false, selections: ['F1'], lastSavedAt: '2026-11-15T12:00:00Z' } };
     const status = createBidSaveStatus();
     status.$wire = createWire(component, component.state);
 
