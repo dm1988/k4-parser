@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\BidWindowState;
 use App\Livewire\CrewBids;
+use App\Models\BidAwardReport;
 use App\Models\BidPackage;
 use App\Models\BidWorkspace;
 use App\Models\User;
@@ -63,6 +64,40 @@ class BidWindowTest extends TestCase
 
         $this->assertSame(BidWindowState::Open, $status->for('2026-11', '777')->state);
         $this->assertSame(BidWindowState::Unconfirmed, $status->for('2026-11', '747')->state);
+    }
+
+    public function test_page_opens_on_the_newest_award_once_the_last_used_month_is_closed(): void
+    {
+        $this->travelTo('2026-11-20 12:00:00');
+        [$user, $workspace] = $this->workspace();
+        $november = BidPackage::query()->findOrFail($workspace->bid_package_id);
+        Livewire::actingAs($user)->test(CrewBids::class)->assertSet('awardReportId', null)->assertSee('Bid window closed');
+
+        BidAwardReport::factory()->create(['bid_package_id' => BidPackage::factory()->create(['period' => '2026-10']), 'period' => '2026-10']);
+        BidAwardReport::factory()->create(['bid_package_id' => BidPackage::factory()->create(['period' => '2026-12', 'fleet' => '747']), 'period' => '2026-12', 'fleet' => '747']);
+        Livewire::actingAs($user)->test(CrewBids::class)->assertSet('awardReportId', null)->assertSee('Bid window closed');
+
+        BidAwardReport::factory()->create(['bid_package_id' => $november->id]);
+        $december = BidAwardReport::factory()->create(['bid_package_id' => BidPackage::factory()->create(['period' => '2026-12']), 'period' => '2026-12']);
+        Livewire::actingAs($user)->test(CrewBids::class)
+            ->assertSet('awardReportId', $december->id)->assertSet('contextPackage', 'awards:'.$december->id)->assertDontSee('Bid window closed')
+            ->set('contextPackage', (string) $november->id)->call('changeContext')
+            ->assertSet('awardReportId', null)->assertSee('Bid window closed');
+    }
+
+    public function test_page_opens_on_bids_rather_than_awards_while_a_month_can_still_be_bid(): void
+    {
+        $this->travelTo('2026-10-13 12:00:00');
+        [$user, $workspace] = $this->workspace();
+        $november = BidPackage::query()->findOrFail($workspace->bid_package_id);
+        BidAwardReport::factory()->create(['bid_package_id' => $november->id]);
+        Livewire::actingAs($user)->test(CrewBids::class)->assertSet('awardReportId', null)->assertSet('packageId', $november->id);
+
+        $this->travelTo('2026-11-13 12:00:00');
+        $december = BidPackage::factory()->create(['period' => '2026-12']);
+        BidPackage::factory()->create(['period' => '2027-01', 'published_at' => null]);
+        Livewire::actingAs($user)->test(CrewBids::class)->assertSet('awardReportId', null)->assertSet('packageId', $december->id)
+            ->assertDontSee('Bid window closed');
     }
 
     public function test_closed_window_is_announced_with_a_sandbox_and_an_open_window_offers_none(): void

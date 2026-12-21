@@ -206,8 +206,19 @@ class CrewBids extends Component
             $package = null;
         }
         $package ??= BidPackage::query()->where('fleet', $this->fleet)->whereNotNull('published_at')->whereNull('archived_at')->orderByDesc('period')->orderByDesc('id')->first();
-        if ($package !== null) {
-            $this->loadPackage($package, $this->seat);
+        if ($package === null) {
+            return;
+        }
+        $report = null;
+        if ($this->windowClosed($package)) {
+            $biddable = $this->laterBiddablePackage($package);
+            $package = $biddable ?? $package;
+            $report = $biddable !== null ? null : BidAwardReport::availableTo($this->user())->where('fleet', $package->fleet)
+                ->where('period', '>=', $package->period)->orderByDesc('period')->orderByDesc('id')->first(['id']);
+        }
+        $this->loadPackage($package, $this->seat);
+        if ($report !== null) {
+            $this->showAwards($report->id);
         }
     }
 
@@ -288,11 +299,7 @@ class CrewBids extends Component
 
                 return;
             }
-            $this->awardReportId = $report->id;
-            $this->showList = false;
-            $this->showPreferences = false;
-            $this->showComparison = false;
-            $this->showPayEditor = false;
+            $this->showAwards($report->id);
 
             return;
         }
@@ -768,6 +775,24 @@ class CrewBids extends Component
     private function windowClosed(BidPackage $package): bool
     {
         return app(BidWindowStatus::class)->for($package->period, $package->fleet)->state === BidWindowState::Closed;
+    }
+
+    /** A later month still open for bidding matters more than a closed month or its awards. */
+    private function laterBiddablePackage(BidPackage $package): ?BidPackage
+    {
+        return BidPackage::query()->where('fleet', $package->fleet)->where('period', '>', $package->period)
+            ->whereNotNull('published_at')->whereNull('archived_at')->orderBy('period')->orderByDesc('id')->get()
+            ->first(fn (BidPackage $later): bool => ! $this->windowClosed($later));
+    }
+
+    private function showAwards(int $reportId): void
+    {
+        $this->awardReportId = $reportId;
+        $this->contextPackage = 'awards:'.$reportId;
+        $this->showList = false;
+        $this->showPreferences = false;
+        $this->showComparison = false;
+        $this->showPayEditor = false;
     }
 
     private function loadPackage(BidPackage $package, string $seat): void
