@@ -1,4 +1,4 @@
-@props(['package', 'seat', 'comparison', 'refresh', 'dirty'])
+@props(['package', 'seat', 'comparison', 'refresh', 'dirty', 'locked' => false])
 <dialog id="submitted-bid-comparison" x-ref="comparisonDialog" wire:ignore.self data-block-bid-refresh aria-labelledby="submitted-comparison-title"
     x-data="{ returnTo: null, ...createSubmittedBidComparison(@js($refresh === null ? [] : ['state' => $refresh['state'], 'message' => $refresh['message'], 'finished_at' => $refresh['finished_at'], 'url' => route('crew-bids.submissions.check.status', ['package' => $package->id, 'seat' => $seat, 'refresh' => $refresh['id']])]), () => $wire.refreshComparison()) }"
     x-effect="if ($wire.showComparison && !$el.open) { returnTo = document.activeElement; $el.showModal() }"
@@ -6,7 +6,7 @@
     class="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%_-_1.5rem)] max-w-4xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
     <div class="space-y-4 p-4 sm:p-6">
         <header class="flex items-start justify-between gap-3">
-            <div><h2 id="submitted-comparison-title" class="text-lg font-semibold">Compare with K4</h2><p class="font-mono text-sm text-slate-500 dark:text-slate-400">{{ $package->period }} · B{{ $package->fleet }} · {{ $seat }}</p></div>
+            <div><h2 id="submitted-comparison-title" class="text-lg font-semibold">{{ $locked ? 'Refresh submitted bids' : 'Compare with K4' }}</h2><p class="font-mono text-sm text-slate-500 dark:text-slate-400">{{ $package->period }} · B{{ $package->fleet }} · {{ $seat }}</p></div>
             <button type="button" @click="$refs.comparisonDialog.close()" aria-label="Close submitted bid comparison" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 dark:hover:bg-slate-800"><x-heroicon-o-x-mark class="h-5 w-5" aria-hidden="true" /></button>
         </header>
         <p class="text-sm text-slate-600 dark:text-slate-300">This only reads K4. My bid list, preferences and unsaved edits stay in place. A saved check does not prove later portal changes, acceptance time or an awarded line.</p>
@@ -20,7 +20,9 @@
             <p x-show="finishedAt" class="font-mono text-xs text-slate-500 dark:text-slate-400" x-text="finishedAt"></p>
             <p x-cloak x-show="connectionError" class="text-amber-800 dark:text-amber-300">Connection interrupted. The last check remains below. The last check stays visible. <button type="button" @click="check()" class="min-h-11 font-semibold underline focus-visible:ring-2 focus-visible:ring-amber-500">Check progress</button></p>
         </div>
-        @if ($comparison)
+        @if ($locked)
+            <p class="text-sm text-slate-600 dark:text-slate-300">Your submitted bids and the bid window status update on the page when the check finishes.</p>
+        @elseif ($comparison)
             <section class="space-y-3" aria-label="Complete bid order comparison">
                 <div class="grid gap-3 text-sm sm:grid-cols-2">
                     <div><h3 class="font-semibold">My bid list</h3><p x-show="$wire.dirty || $wire.$dirty(['goals', 'daysOff', 'startCity'])" class="text-amber-800 dark:text-amber-300">Includes unsaved changes</p></div>

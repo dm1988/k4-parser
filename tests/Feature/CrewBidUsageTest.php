@@ -18,16 +18,18 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 use RuntimeException;
+use Tests\Concerns\BidsBeforeDeadline;
 use Tests\TestCase;
 
 class CrewBidUsageTest extends TestCase
 {
+    use BidsBeforeDeadline;
     use RefreshDatabase;
 
     public function test_opening_and_saving_are_counted_once_per_user_day_and_activity(): void
     {
         $this->travelTo('2026-12-15 23:30:00');
-        BidPackage::factory()->create();
+        BidPackage::factory()->create(['period' => '2027-01']);
         $user = User::factory()->crewBidsAccess()->create();
 
         Livewire::actingAs($user)->test(CrewBids::class)->call('add', 'F1')->set('showList', true);

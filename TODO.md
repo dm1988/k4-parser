@@ -29,6 +29,25 @@ Optionally add references and constraints.
 - Every interactive control needs keyboard access, visible focus, an accessible name, and a useful loading/empty/error state.
 
 # Tasks
+## K4 Bids production readiness review (2026-12-21)
+
+**Outcome** — Both P1 and both P2 findings are fixed. P3 remains open.
+
+**P1 resolved — Unresolved bids blocked future months.** An uncertain submission now blocks further submissions for the affected month. After rollover, the original attempt remains in the audit trail and the next month can proceed. If Kalitta publishes a newer revision within the same month, use **Check portal report only** on the old attempt. The app records the context change and leaves the original outcome unknown. Check the current choices in Kalitta before starting a fresh comparison.
+
+**P1 resolved — A status check could clear the guard during a send.** The app records the send as active before contacting Kalitta. Reconciliation waits until the send finishes or five minutes have elapsed after an interruption. The recovery check is read-only, and conditional updates prevent a late response from replacing a reconciled result.
+
+**P2 resolved — Sync could overwrite a draft after reading a closed window.** Sync keeps the draft and records the submitted order when the live report says Closed, including when an older Open cache entry survives a failed write.
+
+**P2 resolved — A slow shared refresh could replace newer personal confirmation.** Shared refreshes now record when the read began. The closed-window page prefers the personal check when reads overlap and warns if a shared order may predate a submission. Existing snapshots with no start time remain available as a fallback.
+
+**P3 — The Livewire save-state test fails before its assertions.** `tests/JavaScript/crew-bids.test.js:7–10` slices the vendor bundle using `import_alpinejs6`. The installed build uses `import_alpinejs5`, so the slice includes an ES module export and the VM raises a syntax error. Exercise the public behavior without depending on generated variable names. Verify the saved, unsaved and review assertions run.
+
+**Verification** — 132 focused PHP tests passed, including the rollover, concurrent send, interrupted send, cache failure and overlapping refresh scenarios. Pint and Larastan passed. No live portal operations were performed.
+
+**Deployment** — Apply the shared snapshot timestamp migration with this change.
+
+Commit message `fix: harden K4 Bids submission recovery and sync`
 
 ## Unified upload
 
@@ -73,6 +92,14 @@ Confirm the production fleet records, apply the reserve fuel migration, run `Air
 - In a fresh browser session, verify valid uploads, invalid-file feedback, retry, and repeated uploads. Empty requests should return 422 and completion errors should clear the loading state.
 
 # Completed Tasks
+Usage: only keep 5 most recent completed tasks. Newest completed tasks go to top of list.
+## Completed: Bids: Bid window closed - try sandbox mode
+
+Outcome (2026-12-21). K4 Bids and the submission page show whether the bid window is open, closed or not confirmed. The status comes from the Bid Sheet and is saved per month and fleet each time a user's signed-in K4 check, shared refresh or submission reads it. Without a usable check, the app uses the contract deadline (2100Z on the 16th of the prior month) and labels it as such. Open checks do not outlive that deadline, and an older Closed check from before it counts as not confirmed. While it is closed, K4 Bids hides the lines, preferences and My bid list, and the server rejects changes to them. Submitted bids are listed on the page under the closed notice, from the user's own K4 check or, for a verified employee number, a newer shared refresh. Unless the window is open, users can start a sandbox with a copy of their list and practice submitting. Practice changes are not saved or sent; pay adjustments still save. The K4 sync page is also blocked while the window is closed; if Kalitta reports the close during a sync, the submitted bids are recorded and the saved list is kept. Submission still checks the live status.
+
+The status lives in the cache, so clearing the cache falls back to the contract deadline until the next check. The portal was unreachable during this work, so the status has only been tested against saved Bid Sheet fixtures. The notice was checked in Chrome at two widths in both themes; the full page has not been checked in a browser. The bid and architecture tests, Pint, Larastan and the build passed. The `reserved dirty alias` JavaScript test still fails as before.
+
+Commit message `feat: show the bid window status and add a bid sandbox`
 
 ## Completed: Clean up merged branches
 

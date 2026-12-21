@@ -22,7 +22,9 @@ class CrewBidSyncController extends Controller
     {
         $workspace = $this->import->workspace($this->user($request), $package, $seat);
 
-        return view('crew-bids.sync', compact('package', 'seat', 'workspace'));
+        $windowClosed = $this->import->windowClosed($package);
+
+        return view('crew-bids.sync', compact('package', 'seat', 'workspace', 'windowClosed'));
     }
 
     public function store(#[SensitiveParameter] Request $request, BidPackage $package, string $seat): RedirectResponse

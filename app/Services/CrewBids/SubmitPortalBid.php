@@ -12,15 +12,15 @@ use Throwable;
 
 class SubmitPortalBid
 {
-    public function __construct(private BidPortalSession $session, private ReadBidPortalPage $pages, private ReadSubmittedBidReport $reports) {}
+    public function __construct(private BidPortalSession $session, private ReadBidPortalPage $pages, private ReadSubmittedBidReport $reports, private BidWindowStatus $window) {}
 
-    /** @return array{context: array<string, mixed>, numbers: list<int>} */
+    /** @return array{context: array<string, mixed>, numbers: list<int>, window_status: string} */
     public function readSubmitted(#[SensitiveParameter] string $employee, #[SensitiveParameter] string $password): array
     {
         return $this->session->run($employee, $password, function (string $html, Closure $get) use ($employee): array {
             $snapshot = $this->snapshot($html, $employee, $get, false);
 
-            return ['context' => $snapshot['context'], 'numbers' => $snapshot['current']];
+            return ['context' => $snapshot['context'], 'numbers' => $snapshot['current'], 'window_status' => $snapshot['window_status']];
         });
     }
 
@@ -92,6 +92,13 @@ class SubmitPortalBid
             $checkId = (string) Str::ulid();
             $fresh = $this->snapshot($html, $employee, $get, false);
             if ($fresh['context'] !== $review['context']) {
+                $current = $fresh['context'];
+                $original = $review['context'];
+                if ($current['period'] === $original['period'] && $current['fleet'] === $original['fleet'] && $current['seat'] === $original['seat']
+                    && ($current['package_id'] > $original['package_id']
+                        || ($current['package_id'] === $original['package_id'] && $current['package_revision'] > $original['package_revision']))) {
+                    return ['status' => 'context_changed'];
+                }
                 throw new BidPortalException('The portal bid context changed. Check the submission directly in Kalitta.');
             }
 
@@ -102,7 +109,7 @@ class SubmitPortalBid
     }
 
     /** @param Closure(string): string $get
-     * @return array{sheet: array<string, mixed>, context: array<string, mixed>, current: list<int>, fields: array<string, string>, hash: string}
+     * @return array{sheet: array<string, mixed>, context: array<string, mixed>, current: list<int>, fields: array<string, string>, hash: string, window_status: string}
      */
     private function snapshot(#[SensitiveParameter] string $html, #[SensitiveParameter] string $employee, Closure $get, bool $writable): array
     {
@@ -114,6 +121,7 @@ class SubmitPortalBid
         if (! $context['account_matches_input'] || ! $sheet['submitted_report']) {
             throw new BidPortalException('The portal account or submitted-report link could not be verified.');
         }
+        $this->window->record($context);
         if ($writable) {
             if ($context['window_status'] === 'Closed') {
                 throw new BidPortalException('Kalitta lists this bid window as closed. No bid was sent.');
@@ -152,7 +160,7 @@ class SubmitPortalBid
         $binding = $context;
         unset($binding['window_status'], $binding['update_postback']);
 
-        return ['sheet' => $sheet, 'context' => $binding, 'current' => $current, 'fields' => $fields,
+        return ['sheet' => $sheet, 'context' => $binding, 'current' => $current, 'fields' => $fields, 'window_status' => $context['window_status'],
             'hash' => hash('sha256', json_encode([$context, $sheet, $current, $settings], JSON_THROW_ON_ERROR))];
     }
 

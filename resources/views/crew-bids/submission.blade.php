@@ -10,6 +10,7 @@
             </p>
             <x-crew-bids.submission-steps :current="1" title="Preview your bid" />
             <p class="text-sm text-slate-600 dark:text-slate-300">Compare your saved choices with Kalitta’s current report. You’ll confirm and send your bid on the next screen.</p>
+            @if ($bidWindow->state !== 'open')<p role="status" class="flex gap-3 rounded-lg border border-slate-300 p-3 text-sm dark:border-slate-700"><x-heroicon-o-clock class="h-5 w-5 shrink-0" aria-hidden="true" /><span><strong class="font-semibold">{{ $bidWindow->title }}.</strong> {{ $bidWindow->description }} Previewing checks the live status before anything is sent.</span></p>@endif
             @if (session('bid_submission_error'))<p role="alert" class="flex gap-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-400/10 dark:text-amber-200"><x-heroicon-o-exclamation-triangle class="h-5 w-5 shrink-0" aria-hidden="true" /><span>{{ session('bid_submission_error') }}</span></p>@endif
 
             @if ($workspace->selections !== [])
@@ -25,7 +26,7 @@
 
             @if ($pending)
                 <div role="status" class="space-y-3 rounded-lg bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-400/10 dark:text-amber-200">
-                    <p class="flex gap-3"><x-heroicon-o-exclamation-triangle class="h-5 w-5 shrink-0" aria-hidden="true" />A previous submission has an unknown outcome. Check its status before another update.</p>
+                    <p class="flex gap-3"><x-heroicon-o-exclamation-triangle class="h-5 w-5 shrink-0" aria-hidden="true" />A submission for this bid month is in progress or has an unknown outcome. Check its status before another update.</p>
                     <a href="{{ route('crew-bids.submissions.show', $pending) }}" class="inline-flex min-h-11 items-center rounded-lg bg-[#1B365D] px-4 font-semibold text-white focus-visible:ring-2 focus-visible:ring-amber-500">Check previous submission</a>
                 </div>
             @elseif ($workspace->selections === [])

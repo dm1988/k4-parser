@@ -15,10 +15,12 @@ use Illuminate\Support\Facades\Exceptions;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Tests\Concerns\BidsBeforeDeadline;
 use Tests\TestCase;
 
 class CrewBidBulkActionsTest extends TestCase
 {
+    use BidsBeforeDeadline;
     use RefreshDatabase;
 
     public function test_review_replaces_edit_controls_and_keeps_the_draft_order_when_returning(): void

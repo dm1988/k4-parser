@@ -91,16 +91,18 @@ export function createBidSaveStatus({ now = Date.now } = {}) {
         saveState() {
             if (this.pending > 0) return 'saving';
             if (this.hasUnsavedChanges()) return 'unsaved';
+            if (this.$wire.sandbox) return 'sandbox';
             return this.$wire.lastSavedAt ? 'saved' : 'empty';
         },
         saveLabel() {
-            return { saved: 'Draft saved', empty: 'No draft saved', saving: 'Saving draft', unsaved: 'Draft unsaved' }[this.saveState()];
+            return { saved: 'Draft saved', empty: 'No draft saved', saving: 'Saving draft', unsaved: 'Draft unsaved', sandbox: 'Sandbox, not saved' }[this.saveState()];
         },
         saveBadgeLabel() {
-            return { saved: 'Saved', empty: 'Not saved', saving: 'Saving', unsaved: 'Unsaved' }[this.saveState()];
+            return { saved: 'Saved', empty: 'Not saved', saving: 'Saving', unsaved: 'Unsaved', sandbox: 'Sandbox' }[this.saveState()];
         },
         cloudState(submissionState) {
             const localState = this.saveState();
+            if (localState === 'sandbox') return 'unconfirmed';
             if (localState === 'saving' || localState === 'unsaved' || submissionState === 'changed') return 'pending';
             if (localState === 'saved' && submissionState === 'matched') return 'synced';
             return 'unconfirmed';
@@ -111,9 +113,11 @@ export function createBidSaveStatus({ now = Date.now } = {}) {
                 empty: 'Add a line or choose preferences to save your local workspace.',
                 saving: 'Waiting for the request to finish.',
                 unsaved: 'Resolve any validation or conflict message, then retry the local save.',
+                sandbox: 'Exit the sandbox to return to your saved bid list.',
             }[this.saveState()];
         },
         saveDescription() {
+            if (this.saveState() === 'sandbox') return 'Practice changes are not saved.';
             const savedAt = Date.parse(this.$wire.lastSavedAt);
             let lastSaved = 'No saved changes yet';
             if (Number.isFinite(savedAt)) {
@@ -145,7 +149,7 @@ export function createBidSaveStatus({ now = Date.now } = {}) {
                     reloading = payload.calls.some((call) => call.method === 'reloadSaved');
                 });
                 onSuccess(({ onSync }) => onSync(() => {
-                    if (reloading || previousSave !== `${this.$wire.packageId}:${this.$wire.revision}`) this.failed = false;
+                    if (reloading || this.$wire.sandbox || previousSave !== `${this.$wire.packageId}:${this.$wire.revision}`) this.failed = false;
                     this.refreshTimestamp();
                 }));
                 onError(() => { this.failed = true; });
@@ -202,7 +206,7 @@ export function createCrewBidsHeader({ ResizeObserverClass = globalThis.ResizeOb
         closeStatus(restoreFocus = false) {
             if (!this.statusOpen) return;
             this.statusOpen = false;
-            if (restoreFocus) this.$refs.statusTrigger.focus({ preventScroll: true });
+            if (restoreFocus) this.$refs.statusTrigger?.focus({ preventScroll: true });
         },
         openList(event) {
             this.closeStatus();
@@ -234,7 +238,8 @@ export function createCrewBidsHeader({ ResizeObserverClass = globalThis.ResizeOb
                     if (destroyed) return;
                     const desktop = windowObject?.matchMedia('(min-width: 64rem)').matches ?? true;
                     const bounds = header.getBoundingClientRect();
-                    const hiddenHeight = desktop ? 0 : Math.max(0, Math.floor(this.$refs.listTrigger.getBoundingClientRect().top - bounds.top - 8));
+                    const listTrigger = this.$refs.listTrigger;
+                    const hiddenHeight = desktop || !listTrigger ? 0 : Math.max(0, Math.floor(listTrigger.getBoundingClientRect().top - bounds.top - 8));
                     const top = `${-hiddenHeight}px`;
                     if (top !== previousTop) {
                         this.$el.style.setProperty('--crew-bids-mobile-header-top', top);

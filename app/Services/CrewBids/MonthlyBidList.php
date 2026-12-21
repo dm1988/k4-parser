@@ -32,6 +32,23 @@ class MonthlyBidList
         return $this->roster($rows);
     }
 
+    /** Whether a workbook is a monthly bid list rather than an Overview, whatever month it covers. */
+    public function recognizes(string $path): bool
+    {
+        foreach (['747', '777'] as $fleet) {
+            try {
+                [, $rows] = $this->reader->read($path, $fleet);
+            } catch (ValidationException) {
+                continue;
+            }
+            if (str_contains($rows[0]['A'] ?? '', 'Bidding Seniority')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** @return Workbook */
     public function readWorkbook(string $path, string $expectedPeriod): array
     {
