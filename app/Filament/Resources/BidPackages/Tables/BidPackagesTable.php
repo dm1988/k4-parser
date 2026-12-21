@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\BidPackages\Tables;
 
+use App\Filament\Resources\BidPackages\BidPackageResource;
 use App\Models\BidPackage;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
@@ -24,7 +25,8 @@ class BidPackagesTable
                 TextColumn::make('period')->label('Month')->searchable()->sortable(),
                 TextColumn::make('fleet')->formatStateUsing(fn (string $state): string => 'B'.$state)->sortable(),
                 TextColumn::make('source_revision')->label('Revision')->searchable(),
-                TextColumn::make('status')->state(fn (BidPackage $record): string => $record->archived_at !== null ? 'Archived' : ($record->published_at !== null ? 'Published' : 'Draft'))->badge(),
+                TextColumn::make('status')->state(fn (BidPackage $record): string => BidPackageResource::status($record))->badge()
+                    ->color(fn (string $state): string => BidPackageResource::statusColor($state)),
                 TextColumn::make('monthly_bid_list')->label('Monthly bid list')
                     ->state(fn (BidPackage $record): string => $record->getAttribute('monthly_list_fleet') === null ? 'Not imported' : 'Imported')->badge(),
                 TextColumn::make('importer.email')->label('Imported by')->placeholder('Deleted user')->toggleable(),
@@ -45,6 +47,6 @@ class BidPackagesTable
                         };
                     }),
             ])
-            ->recordActions([ViewAction::make()]);
+            ->recordActions([BidPackageResource::publishAction(), ViewAction::make()]);
     }
 }

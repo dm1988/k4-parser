@@ -4,6 +4,7 @@ namespace App\Filament\Resources\BidPackages;
 
 use App\Actions\CrewBids\ImportBidPackage;
 use App\Actions\CrewBids\ImportPortalBidPackage;
+use App\Actions\CrewBids\PublishBidPackage;
 use App\Filament\Resources\BidPackages\Pages\ListBidPackages;
 use App\Filament\Resources\BidPackages\Pages\ViewBidPackage;
 use App\Filament\Resources\BidPackages\Schemas\BidPackageInfolist;
@@ -17,6 +18,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
+use Filament\Resources\Pages\ViewRecord;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -24,6 +26,7 @@ use Filament\Tables\Table;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 use UnitEnum;
@@ -37,6 +40,41 @@ class BidPackageResource extends Resource
     protected static string|UnitEnum|null $navigationGroup = 'K4 Bids';
 
     protected static ?string $recordTitleAttribute = 'source_revision';
+
+    public static function getNavigationBadge(): ?string
+    {
+        $drafts = BidPackage::query()->whereNull('published_at')->count();
+
+        return $drafts === 0 ? null : (string) $drafts;
+    }
+
+    public static function getNavigationBadgeColor(): string
+    {
+        return 'warning';
+    }
+
+    public static function getNavigationBadgeTooltip(): string
+    {
+        return 'Unpublished drafts';
+    }
+
+    public static function status(BidPackage $package): string
+    {
+        return match (true) {
+            $package->archived_at !== null => 'Archived',
+            $package->published_at !== null => 'Published',
+            default => 'Draft',
+        };
+    }
+
+    public static function statusColor(string $status): string
+    {
+        return match ($status) {
+            'Published' => 'success',
+            'Draft' => 'warning',
+            default => 'gray',
+        };
+    }
 
     public static function infolist(Schema $schema): Schema
     {
@@ -89,9 +127,40 @@ class BidPackageResource extends Resource
 
                     return;
                 }
-                Notification::make()->success()->title($package->published_at === null ? 'Draft ready for review' : 'These files are already published')->send();
-                $livewire->redirect(static::getUrl('view', ['record' => $package]));
+                $isDraft = $package->published_at === null;
+                Notification::make()->success()->title($isDraft ? 'Draft ready for review' : 'These files are already published')->send();
+                $livewire->redirect(static::getUrl('view', ['record' => $package, ...($isDraft ? ['action' => 'publish'] : [])]));
             });
+    }
+
+    public static function publishAction(): Action
+    {
+        return Action::make('publish')
+            ->label('Publish')
+            ->icon(Heroicon::OutlinedCheckCircle)
+            ->authorize('publish')
+            ->requiresConfirmation()
+            ->modalHeading(fn (BidPackage $record): string => "Publish B{$record->fleet} {$record->period}?")
+            ->modalDescription(fn (BidPackage $record): string => self::publishSummary($record).' Publishing makes it available to eligible crew. Corrections after publication require a new revision. Saved bid lists will not be migrated automatically.')
+            ->modalSubmitActionLabel('Publish now')
+            ->modalCancelActionLabel('Keep as draft')
+            ->action(function (BidPackage $record, Page $livewire): void {
+                app(PublishBidPackage::class)->handle($record->id, (int) Auth::id());
+                Notification::make()->success()->title("B{$record->fleet} {$record->period} published")->send();
+                if ($livewire instanceof ViewRecord) {
+                    $livewire->redirect(static::getUrl('view', ['record' => $record]));
+                }
+            });
+    }
+
+    private static function publishSummary(BidPackage $package): string
+    {
+        $missing = array_keys(array_filter($package->payload['coverage'] ?? [], fn (bool $imported): bool => ! $imported));
+
+        return sprintf('%s: %s, %s.%s', $package->source_revision,
+            Str::plural('line', count($package->payload['lines'] ?? []), prependCount: true),
+            Str::plural('trip', count($package->payload['trips'] ?? []), prependCount: true),
+            $missing === [] ? '' : ' Not imported: '.implode(', ', array_map(ucfirst(...), $missing)).'.');
     }
 
     public static function monthlyListUpload(): FileUpload

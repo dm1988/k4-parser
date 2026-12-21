@@ -12,6 +12,7 @@ use App\Models\BidPackage;
 use App\Models\BidWorkspace;
 use App\Models\User;
 use App\Services\CrewBids\ParseBidDocuments;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -163,7 +164,7 @@ class BidPackageResourceTest extends TestCase
             ->assertHasNoActionErrors();
         $package = BidPackage::query()->sole();
         Livewire::test(ListBidPackages::class)->callAction('import', data: ['files' => [$this->pdf()]])
-            ->assertRedirect(BidPackageResource::getUrl('view', ['record' => $package]));
+            ->assertRedirect(BidPackageResource::getUrl('view', ['record' => $package, 'action' => 'publish']));
         Livewire::test(ViewBidPackage::class, ['record' => $package->id])->callAction('publish');
         Livewire::test(ListBidPackages::class)->callAction('import', data: ['files' => [$this->pdf()]])
             ->assertRedirect(BidPackageResource::getUrl('view', ['record' => $package]));
@@ -185,6 +186,46 @@ class BidPackageResourceTest extends TestCase
         $this->assertDatabaseHas('monthly_bid_lists', ['period' => '2026-11', 'fleet' => '747']);
         $this->assertDatabaseHas('monthly_bid_lists', ['period' => '2026-11', 'fleet' => '777']);
         $this->assertSame([], Storage::disk('local')->allFiles('livewire-tmp'));
+    }
+
+    public function test_upload_offers_to_publish_without_publishing_until_confirmed(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->mockPdf();
+        $import = Livewire::test(ListBidPackages::class)->callAction('import', data: ['files' => [$this->pdf()]]);
+        $package = BidPackage::query()->sole();
+        $import->assertRedirect(BidPackageResource::getUrl('view', ['record' => $package, 'action' => 'publish']));
+
+        $this->get(BidPackageResource::getUrl('view', ['record' => $package, 'action' => 'publish']))->assertOk()->assertSee('wire:init="mountAction(', false);
+        $page = Livewire::test(ViewBidPackage::class, ['record' => $package->id])->mountAction('publish')
+            ->assertMountedActionModalSee(['Publish B777 2026-11?', 'LINES_4 / 94.PUBLISH: 1 line, 0 trips. Not imported: Overview, Trips.', 'Publish now', 'Keep as draft']);
+        $this->assertNull($package->fresh()->published_at);
+
+        $page->callMountedAction()->assertHasNoActionErrors()->assertNotified('B777 2026-11 published');
+        $this->assertNotNull($package->fresh()->published_at);
+    }
+
+    public function test_drafts_stand_out_and_can_be_published_from_the_list_only_by_their_importer(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $published = BidPackage::factory()->create();
+        $this->assertNull(BidPackageResource::getNavigationBadge());
+        $draft = BidPackage::factory()->create(['published_at' => null, 'imported_by' => $admin->id, 'fleet' => '747']);
+        $otherDraft = BidPackage::factory()->create(['published_at' => null, 'period' => '2026-12']);
+        $this->assertSame('2', BidPackageResource::getNavigationBadge());
+
+        Livewire::test(ViewBidPackage::class, ['record' => $draft->id])->assertSee('This package is not published');
+        Livewire::test(ViewBidPackage::class, ['record' => $published->id])->assertDontSee('This package is not published');
+
+        Livewire::test(ListBidPackages::class)
+            ->assertActionHidden(TestAction::make('publish')->table($published))
+            ->assertActionHidden(TestAction::make('publish')->table($otherDraft))
+            ->callAction(TestAction::make('publish')->table($draft))->assertHasNoActionErrors()->assertNoRedirect();
+
+        $this->assertNotNull($draft->fresh()->published_at);
+        $this->assertNull($otherDraft->fresh()->published_at);
+        $this->assertSame('1', BidPackageResource::getNavigationBadge());
     }
 
     public function test_unusable_monthly_workbooks_are_reported_on_the_package_upload_without_importing(): void
