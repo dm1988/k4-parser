@@ -36,6 +36,7 @@ A current feature task is to add an airport info popover for each airport code i
 - Frontend assets are built with Vite and Tailwind.
 - OCR and document parsing are part of the core workflow.
 - The project already includes export functionality for calendar-style event output.
+- Documentation (Docs) only changes can be merged to main without it's own repo branch.
 
 ## Working Notes
 
