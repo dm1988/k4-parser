@@ -13,13 +13,16 @@ use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\BidsBeforeDeadline;
 use Tests\Fixtures\InMemoryCrewBidSecretStore;
 use Tests\TestCase;
 
 class CrewBidSyncTest extends TestCase
 {
+    use BidsBeforeDeadline;
     use RefreshDatabase;
 
     private const string ORIGIN = 'https://crewbids.kalittaair.com';
@@ -74,7 +77,7 @@ class CrewBidSyncTest extends TestCase
 
     public function test_returns_to_the_imported_seat_without_changing_the_users_seat_preference(): void
     {
-        $user = User::factory()->crewBidsAccess()->create(['crew_bid_seat_preference' => 'FO']);
+        $user = User::factory()->crewBidsAccess()->create(['crew_bid_seat_preference' => 'FO', 'crew_bid_default_goals' => ['blocks', 'days_off']]);
         $package = $this->package();
         $sheet = str_replace('>FO<', '>CA<', file_get_contents(base_path('tests/Fixtures/crew-bids/portal-open-bid-sheet.html')));
         $http = $this->portal($sheet);
@@ -84,6 +87,7 @@ class CrewBidSyncTest extends TestCase
 
         $workspace = BidWorkspace::query()->where('user_id', $user->id)->sole();
         $this->assertSame('CA', $workspace->seat);
+        $this->assertSame(['blocks', 'days_off'], $workspace->preferences['goals']);
         $this->assertSame(['F5', 'R6', 'Q7'], $workspace->selections);
         Livewire::actingAs($user)->test(CrewBids::class)->assertSet('seat', 'CA')->assertSet('showList', true)->assertSet('packageId', $package->id);
         $this->assertSame('FO', $user->fresh()->crew_bid_seat_preference);
@@ -277,16 +281,51 @@ class CrewBidSyncTest extends TestCase
         $this->assertSame(1, $workspace->fresh()->revision);
     }
 
-    public function test_closed_window_still_allows_read_only_sync(): void
+    public function test_a_window_kalitta_closed_keeps_the_saved_list_and_records_the_submitted_bids(): void
     {
         [$user, $package, $workspace] = $this->workspace([]);
         $sheet = str_replace('>Open<', '>Closed<', file_get_contents(base_path('tests/Fixtures/crew-bids/portal-open-bid-sheet.html')));
         $http = $this->portal($sheet);
 
-        $this->actingAs($user)->post($this->url($package), $this->credentials() + ['revision' => 1])->assertRedirect(route('crew-bids.index'));
+        $this->actingAs($user)->post($this->url($package), $this->credentials() + ['revision' => 1])
+            ->assertRedirect($this->url($package))->assertSessionHas('crew_bid_import_error', 'The bid window is closed. My bid list is unchanged.');
 
-        $this->assertSame(['F5', 'R6', 'Q7'], $workspace->fresh()->selections);
+        $this->assertSame([], $workspace->fresh()->selections);
+        $this->assertSame(1, $workspace->fresh()->revision);
+        $this->assertSame(['F5' => 1, 'R6' => 2, 'Q7' => 3], app(ResolveSubmittedBidOrder::class)->resolve($user, $package, 'FO')->ranks);
         $http->assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && str_contains($request->url(), 'BidSheet.aspx'));
+    }
+
+    public function test_sync_respects_the_live_closed_state_when_the_cache_still_has_open(): void
+    {
+        [$user, $package, $workspace] = $this->workspace(['F1']);
+        $key = 'crew-bids:window:'.$package->period.':'.$package->fleet;
+        Cache::put($key, ['state' => 'open', 'checked_at' => now()->toIso8601String()], now()->addHour());
+        $cache = \Mockery::mock(Cache::getFacadeRoot());
+        $cache->shouldReceive('put')->once()->with($key, \Mockery::any(), \Mockery::any())->andReturnFalse();
+        Cache::swap($cache);
+        $sheet = str_replace('>Open<', '>Closed<', file_get_contents(base_path('tests/Fixtures/crew-bids/portal-open-bid-sheet.html')));
+        $this->portal($sheet);
+
+        $this->actingAs($user)->post($this->url($package), $this->credentials() + ['revision' => 1, 'overwrite' => 1])
+            ->assertSessionHas('crew_bid_import_error', 'The bid window is closed. My bid list is unchanged.');
+
+        $this->assertSame(['F1'], $workspace->fresh()->selections);
+        $this->assertSame(1, $workspace->fresh()->revision);
+        $this->assertSame(['F5' => 1, 'R6' => 2, 'Q7' => 3], app(ResolveSubmittedBidOrder::class)->resolve($user, $package, 'FO')->ranks);
+    }
+
+    public function test_sync_page_is_blocked_after_the_deadline_without_contacting_k4(): void
+    {
+        [$user, $package, $workspace] = $this->workspace(['F1']);
+        $http = $this->portal();
+        $this->travelTo('2026-11-20 12:00:00');
+
+        $this->actingAs($user)->get($this->url($package))->assertOk()->assertSee('Bid window closed.')->assertDontSee('name="portal_password"', false);
+        $this->post($this->url($package), $this->credentials() + ['revision' => 1, 'overwrite' => 1])->assertSessionHas('crew_bid_import_error');
+
+        $this->assertSame(['F1'], $workspace->fresh()->selections);
+        $http->assertNothingSent();
     }
 
     public function test_guest_unverified_and_ungranted_users_cannot_sync(): void

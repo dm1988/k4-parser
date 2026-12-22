@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CrewBids\BuildSubmittedBidComparison;
 use App\Jobs\RefreshSubmittedBids;
 use App\Livewire\CrewBids;
 use App\Models\BidPackage;
 use App\Models\BidSubmission;
 use App\Models\BidWorkspace;
 use App\Models\CrewBidCredentialVault;
+use App\Models\CrewBidSnapshot;
 use App\Models\SubmittedBidSnapshot;
 use App\Models\User;
 use App\Services\CrewBids\BidPortalHttpClient;
@@ -17,6 +19,7 @@ use App\Services\CrewBids\ReadPersonalSubmittedBids;
 use App\Services\CrewBids\ResolveSubmittedBidOrder;
 use App\Services\CrewBids\StoreSubmittedBidSnapshot;
 use App\View\Models\SubmittedBidComparisonViewModel;
+use App\View\Models\SubmittedBidsViewModel;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -25,14 +28,17 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Illuminate\Support\Testing\Fakes\QueueFake;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Tests\Concerns\BidsBeforeDeadline;
 use Tests\Fixtures\InMemoryCrewBidSecretStore;
 use Tests\TestCase;
 
 class SubmittedBidComparisonTest extends TestCase
 {
+    use BidsBeforeDeadline;
     use RefreshDatabase;
 
     private const string ORIGIN = 'https://crewbids.kalittaair.com';
@@ -74,7 +80,70 @@ class SubmittedBidComparisonTest extends TestCase
         $this->assertDatabaseCount('bid_submissions', 0);
         $http->assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && str_contains($request->url(), 'BidSheet.aspx'));
         Livewire::actingAs($user)->test(CrewBids::class)->set('sort', 'submitted')->assertSet('sort', 'submitted')
-            ->call('openComparison')->assertSee('K4 submitted bids')->assertSee('Only in K4 submitted bids');
+            ->assertViewHas('submittedBids', fn (SubmittedBidsViewModel $bids): bool => array_column($bids->rows, 'rank', 'label') === ['F5' => 1, 'R6' => 2, 'Q7' => 3]);
+    }
+
+    public function test_closed_window_lists_submitted_bids_on_the_page_without_the_saved_list(): void
+    {
+        $user = User::factory()->crewBidsAccess()->create();
+        $package = $this->package();
+        BidWorkspace::factory()->create(['user_id' => $user->id, 'bid_package_id' => $package->id, 'seat' => 'FO', 'selections' => ['F1', 'Q7']]);
+        $this->baseline($user, $package);
+        $page = Livewire::actingAs($user)->test(CrewBids::class)->assertDontSee('Your submitted bids');
+        $this->travelTo('2026-11-20 12:00:00');
+
+        $page = Livewire::actingAs($user)->test(CrewBids::class);
+
+        $page->assertSee('Your submitted bids')->assertSee('From your K4 check at')->assertSeeInOrder(['>F5<', '>R6<', '>Q7<'], false)->assertDontSee('>F1<', false);
+        $page->call('openComparison')->assertSee('Refresh submitted bids')->assertDontSee('My rank');
+        $page->call('enterSandbox')->assertDontSee('Your submitted bids')->assertSee('My rank');
+    }
+
+    public function test_closed_window_uses_the_newer_shared_refresh_for_a_verified_employee_only(): void
+    {
+        $user = User::factory()->crewBidsAccess()->create();
+        $package = $this->package();
+        $this->travelTo('2026-11-20 12:00:00');
+        CrewBidSnapshot::factory()->create(['period' => '2026-12', 'retrieved_at' => now()->subMinute(), 'bidders' => [
+            '900000' => ['name' => 'Example, Avery', 'seniority' => 10, 'numbers' => [7, 5], 'ranks' => [1, 2]],
+            '900001' => ['name' => 'Sample, Morgan', 'seniority' => 20, 'numbers' => [6], 'ranks' => [1]],
+        ]]);
+        Livewire::actingAs($user)->test(CrewBids::class)->assertSee('hasn’t read your submitted bids')
+            ->assertViewHas('submittedBids', fn (SubmittedBidsViewModel $bids): bool => $bids->rows === []);
+        $user->forceFill(['crew_bid_employee_number' => '900000', 'crew_bid_employee_verified_at' => now()])->save();
+
+        Livewire::actingAs($user)->test(CrewBids::class)->assertSee('From the shared bid refresh at')
+            ->assertViewHas('submittedBids', fn (SubmittedBidsViewModel $bids): bool => array_column($bids->rows, 'rank', 'label') === ['Q7' => 1, 'F5' => 2]);
+
+        $this->baseline($user, $package);
+        Livewire::actingAs($user)->test(CrewBids::class)->assertSee('From your K4 check at')
+            ->assertViewHas('submittedBids', fn (SubmittedBidsViewModel $bids): bool => array_column($bids->rows, 'rank', 'label') === ['F5' => 1, 'R6' => 2, 'Q7' => 3]);
+    }
+
+    public function test_closed_window_keeps_personal_confirmation_when_a_shared_refresh_overlaps_submission(): void
+    {
+        $this->travelTo('2026-11-20 12:00:00');
+        $user = User::factory()->crewBidsAccess()->create(['crew_bid_employee_number' => '900000', 'crew_bid_employee_verified_at' => now()]);
+        $package = $this->package();
+        $workspace = BidWorkspace::factory()->create(['user_id' => $user->id, 'bid_package_id' => $package->id, 'seat' => 'FO']);
+        $attempt = BidSubmission::factory()->create(['user_id' => $user->id, 'bid_workspace_id' => $workspace->id,
+            'status' => 'unknown', 'attempted_at' => now()->subMinute()]);
+        $shared = CrewBidSnapshot::factory()->create(['period' => $package->period, 'started_at' => now()->subMinutes(2),
+            'retrieved_at' => now()->addMinute(), 'bidders' => [
+                '900000' => ['name' => 'Example, Avery', 'seniority' => 10, 'numbers' => [7], 'ranks' => [1]],
+            ]]);
+
+        Livewire::actingAs($user)->test(CrewBids::class)->assertSee('A later submission needs a fresh K4 check');
+        $attempt->update(['status' => 'matched', 'reconciled_at' => now()]);
+        $this->baseline($user, $package);
+        $this->travel(1)->minutes();
+
+        Livewire::actingAs($user)->test(CrewBids::class)->assertSee('From your K4 check at')
+            ->assertViewHas('submittedBids', fn (SubmittedBidsViewModel $bids): bool => array_column($bids->rows, 'rank', 'label') === ['F5' => 1, 'R6' => 2, 'Q7' => 3]);
+
+        $shared->update(['started_at' => now(), 'retrieved_at' => now()]);
+        Livewire::actingAs($user)->test(CrewBids::class)->assertSee('From the shared bid refresh at')
+            ->assertViewHas('submittedBids', fn (SubmittedBidsViewModel $bids): bool => array_column($bids->rows, 'rank', 'label') === ['Q7' => 1]);
     }
 
     public function test_compare_and_completion_keep_unsaved_draft_filters_preferences_revision_and_copy_text(): void
@@ -414,7 +483,7 @@ class SubmittedBidComparisonTest extends TestCase
     /** @param list<string> $selections */
     private function comparison(User $user, BidPackage $package, array $selections): SubmittedBidComparisonViewModel
     {
-        return SubmittedBidComparisonViewModel::make($user, $package, 'FO', $selections, app(ResolveSubmittedBidOrder::class)->resolve($user, $package, 'FO'), app(StoreSubmittedBidSnapshot::class));
+        return app(BuildSubmittedBidComparison::class)->handle($user, $package, 'FO', $selections, app(ResolveSubmittedBidOrder::class)->resolve($user, $package, 'FO'));
     }
 
     private function credentials(): array
@@ -430,8 +499,10 @@ class SubmittedBidComparisonTest extends TestCase
     private function job(): RefreshSubmittedBids
     {
         Queue::assertPushed(RefreshSubmittedBids::class);
+        $queue = Queue::getFacadeRoot();
+        $this->assertInstanceOf(QueueFake::class, $queue);
 
-        return Queue::pushed(RefreshSubmittedBids::class)->last();
+        return $queue->pushed(RefreshSubmittedBids::class)->last();
     }
 
     private function runJob(RefreshSubmittedBids $job): void

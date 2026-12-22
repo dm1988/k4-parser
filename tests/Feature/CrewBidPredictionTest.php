@@ -15,10 +15,12 @@ use DOMElement;
 use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Concerns\BidsBeforeDeadline;
 use Tests\TestCase;
 
 class CrewBidPredictionTest extends TestCase
 {
+    use BidsBeforeDeadline;
     use RefreshDatabase;
 
     public function test_senior_choices_cascade_and_each_bidder_consumes_only_one_position(): void

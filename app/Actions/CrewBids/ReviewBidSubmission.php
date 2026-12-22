@@ -16,7 +16,24 @@ use SensitiveParameter;
 
 class ReviewBidSubmission
 {
+    // The session guard expires after 270 seconds and each HTTP request times out after 20 seconds.
+    private const int SEND_RECOVERY_SECONDS = 300;
+
     public function __construct(private SubmitPortalBid $portal, private StoreSubmittedBidSnapshot $snapshots) {}
+
+    public function pending(User $user, BidPackage $package): ?BidSubmission
+    {
+        return BidSubmission::query()->where('user_id', $user->id)
+            ->whereIn('bid_workspace_id', BidWorkspace::query()->where('user_id', $user->id)
+                ->whereIn('bid_package_id', BidPackage::query()->where('period', $package->period)->select('id'))->select('id'))
+            ->whereIn('status', ['sending', 'unknown'])->latest('attempted_at')->latest('id')->first();
+    }
+
+    public function isSending(BidSubmission $submission): bool
+    {
+        return $submission->status === 'sending'
+            && ($submission->attempted_at === null || $submission->attempted_at->gt(now()->subSeconds(self::SEND_RECOVERY_SECONDS)));
+    }
 
     public function workspace(User $user, BidPackage $package, string $seat): BidWorkspace
     {
@@ -32,8 +49,8 @@ class ReviewBidSubmission
     {
         $workspace = $this->workspace($user, $package, $seat);
         $this->validateWorkspace($workspace, $package, $revision);
-        if (BidSubmission::query()->where('user_id', $user->id)->where('status', 'unknown')->exists()) {
-            throw new BidPortalException('A previous submission has an unknown outcome. Check its portal report before starting another submission.');
+        if ($this->pending($user, $package) !== null) {
+            throw new BidPortalException('A submission for this bid month needs a status check before starting another submission.');
         }
         $review = $this->portal->review($employee, $password, $workspace->selections);
         $this->context($review, $package, $seat);
@@ -70,16 +87,16 @@ class ReviewBidSubmission
             DB::transaction(function () use ($user, $submission, $review): void {
                 $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
                 $this->authorize($lockedUser, $submission);
-                if (BidSubmission::query()->where('user_id', $user->id)->where('status', 'unknown')->exists()) {
-                    throw new BidPortalException('Another submission requires a read-only status check first.');
-                }
                 $workspace = BidWorkspace::query()->lockForUpdate()->where('user_id', $user->id)->findOrFail($submission->bid_workspace_id);
                 $package = BidPackage::query()->lockForUpdate()->findOrFail($workspace->bid_package_id);
+                if ($this->pending($lockedUser, $package) !== null) {
+                    throw new BidPortalException('Another submission for this bid month requires a status check first.');
+                }
                 $this->workspace($lockedUser, $package, $workspace->seat);
                 $this->validateWorkspace($workspace, $package, $review['workspace_revision']);
                 $this->assertBinding($workspace, $package, $review);
                 $claimed = BidSubmission::query()->whereKey($submission->id)->where('status', 'reviewed')
-                    ->where('expires_at', '>', now())->update(['status' => 'unknown', 'attempted_at' => now()]);
+                    ->where('expires_at', '>', now())->update(['status' => 'sending', 'attempted_at' => now()]);
                 if ($claimed !== 1) {
                     throw new BidPortalException('This review was already used or expired. Check its status before trying again.');
                 }
@@ -87,9 +104,11 @@ class ReviewBidSubmission
                     ->where('status', 'reviewed')->update(['status' => 'stale']);
             });
         });
-        $submission->refresh()->update(['status' => $result['status'], 'reconciled_at' => $result['status'] === 'matched' ? now() : null]);
-
-        $this->retainReport($user, $package, $workspace->seat, $employee, $result, $snapshotHash, $submission->id);
+        $updated = BidSubmission::query()->whereKey($submission->id)->where('status', 'sending')
+            ->update(['status' => $result['status'], 'reconciled_at' => $result['status'] === 'matched' ? now() : null]);
+        if ($updated === 1) {
+            $this->retainReport($user, $package, $workspace->seat, $employee, $result, $snapshotHash, $submission->id);
+        }
 
         return $submission->refresh();
     }
@@ -97,6 +116,15 @@ class ReviewBidSubmission
     public function reconcile(User $user, BidSubmission $submission, #[SensitiveParameter] string $employee, #[SensitiveParameter] string $password): BidSubmission
     {
         $this->authorize($user, $submission);
+        $submission->refresh();
+        if ($this->isSending($submission)) {
+            throw new BidPortalException('This submission is still running. Reload its status before checking the portal.');
+        }
+        if ($submission->status === 'sending') {
+            BidSubmission::query()->whereKey($submission->id)->where('status', 'sending')
+                ->update(['status' => 'unknown']);
+            $submission->refresh();
+        }
         if ($submission->status !== 'unknown') {
             throw new BidPortalException('Only an unknown submission needs a fresh report check.');
         }
@@ -105,8 +133,9 @@ class ReviewBidSubmission
         $snapshotHash = $this->snapshots->packageHash($package);
         $attemptId = $this->snapshots->attemptId($user, $package, $workspace->seat);
         $result = $this->portal->reconcile($employee, $password, $submission->review);
-        $submission->update(['status' => $result['status'], 'reconciled_at' => now()]);
-        if (($submission->review['local_payload_hash'] ?? null) === hash('sha256', json_encode($package->payload, JSON_THROW_ON_ERROR))
+        $updated = BidSubmission::query()->whereKey($submission->id)->where('status', 'unknown')
+            ->update(['status' => $result['status'], 'reconciled_at' => now()]);
+        if ($updated === 1 && ($submission->review['local_payload_hash'] ?? null) === hash('sha256', json_encode($package->payload, JSON_THROW_ON_ERROR))
             && ($submission->review['local_package_fingerprint'] ?? null) === $package->fingerprint
             && ($submission->review['local_revision'] ?? null) === $package->source_revision) {
             $this->retainReport($user, $package, $workspace->seat, $employee, $result, $snapshotHash, $attemptId);

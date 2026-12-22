@@ -9,10 +9,12 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\BidsBeforeDeadline;
 use Tests\TestCase;
 
 class CrewBidAdvancedFiltersTest extends TestCase
 {
+    use BidsBeforeDeadline;
     use RefreshDatabase;
 
     #[DataProvider('filterGroupResets')]
@@ -24,7 +26,8 @@ class CrewBidAdvancedFiltersTest extends TestCase
             ->set('goals', ['credit'])->set('startCity', 'ANC')->set('daysOff', ['2026-11-20'])
             ->set('sort', 'block')->set('minimumCredit', 100)->set('minimumDaysOff', 20)
             ->set('layoverCity', 'NRT')->set('extendedLayoversOnly', true)->set('avoidShortLayovers', true)
-            ->set('selectedOnly', true)->assertViewHas('activeFilterCount', 6);
+            ->set('selectedOnly', true);
+        $page->assertViewHas('activeFilterCount', 6);
         $workspace = BidWorkspace::query()->sole()->toArray();
 
         $page->call($action)->assertHasNoErrors()
@@ -32,7 +35,8 @@ class CrewBidAdvancedFiltersTest extends TestCase
             ->assertSet('layoverCity', $city)->assertSet('extendedLayoversOnly', $layovers)->assertSet('avoidShortLayovers', $layovers)
             ->assertSet('selectedOnly', true)->assertSet('sort', 'block')
             ->assertSet('goals', ['credit'])->assertSet('startCity', 'ANC')->assertSet('daysOff', ['2026-11-20'])
-            ->assertSet('selections', ['R2', 'F1'])->assertViewHas('activeFilterCount', $activeCount);
+            ->assertSet('selections', ['R2', 'F1']);
+        $page->assertViewHas('activeFilterCount', $activeCount);
 
         $this->assertSame($workspace, BidWorkspace::query()->sole()->toArray());
     }
@@ -64,19 +68,22 @@ class CrewBidAdvancedFiltersTest extends TestCase
             $page->assertSeeHtml('aria-label="Set minimum days off to '.$days.' days"');
         }
 
-        $page->set('minimumCredit', 70)->set('minimumDaysOff', 16)->set('sort', 'credit')
-            ->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F3'])
-            ->assertViewHas('activeFilterSummary', 'Min credit 70h · Min days off 16')
-            ->set('showPreferences', true)->set('showPreferences', false)->set('showList', true)->set('showList', false)
-            ->set('tab', 'reserve')->assertViewHas('lines', [])
-            ->set('tab', 'trips')->set('tab', 'flying')->refresh()
-            ->assertSet('minimumCredit', 70)->assertSet('minimumDaysOff', 16)
-            ->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F3'])
-            ->call('clearCreditFilters')->assertViewHas('activeFilterCount', 1)
-            ->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F3'])
-            ->call('clearWorkPatternFilters')->assertViewHas('activeFilterCount', 0)
-            ->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F3', 'F1'])
-            ->assertSet('selections', ['R2', 'F1', 'F3']);
+        $page->set('minimumCredit', 70)->set('minimumDaysOff', 16)->set('sort', 'credit');
+        $page->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F3'])
+            ->assertViewHas('activeFilterSummary', 'Min credit 70h · Min days off 16');
+        $page->set('showPreferences', true)->set('showPreferences', false)->set('showList', true)->set('showList', false)
+            ->set('tab', 'reserve');
+        $page->assertViewHas('lines', []);
+        $page->set('tab', 'trips')->set('tab', 'flying')->refresh()
+            ->assertSet('minimumCredit', 70)->assertSet('minimumDaysOff', 16);
+        $page->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F3']);
+        $page->call('clearCreditFilters');
+        $page->assertViewHas('activeFilterCount', 1)
+            ->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F3']);
+        $page->call('clearWorkPatternFilters');
+        $page->assertViewHas('activeFilterCount', 0)
+            ->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F3', 'F1']);
+        $page->assertSet('selections', ['R2', 'F1', 'F3']);
 
         $this->assertSame(['R2', 'F1', 'F3'], BidWorkspace::query()->sole()->selections);
     }
@@ -112,19 +119,22 @@ class CrewBidAdvancedFiltersTest extends TestCase
         $user = User::factory()->admin()->create();
         $page = Livewire::actingAs($user)->test(CrewBids::class)->call('add', 'F1')
             ->set('startCity', 'ANC')->set('daysOff', ['2026-11-20'])
-            ->set('minimumCredit', 0)->set('minimumDaysOff', 0)
-            ->assertViewHas('activeFilterCount', 2)->assertViewHas('activeFilterSummary', 'Min credit 0h · Min days off 0')
-            ->set('layoverCity', 'NRT')->set('extendedLayoversOnly', true)->set('avoidShortLayovers', true)->set('selectedOnly', true);
+            ->set('minimumCredit', 0)->set('minimumDaysOff', 0);
+        $page->assertViewHas('activeFilterCount', 2)->assertViewHas('activeFilterSummary', 'Min credit 0h · Min days off 0');
+        $page->set('layoverCity', 'NRT')->set('extendedLayoversOnly', true)->set('avoidShortLayovers', true)->set('selectedOnly', true);
 
-        Livewire::test(CrewBids::class)->assertSet('minimumCredit', null)->assertSet('minimumDaysOff', null)
+        $reopenedPage = Livewire::test(CrewBids::class)->assertSet('minimumCredit', null)->assertSet('minimumDaysOff', null)
             ->assertSet('layoverCity', '')->assertSet('extendedLayoversOnly', false)->assertSet('avoidShortLayovers', false)
-            ->assertSet('selectedOnly', false)->assertViewHas('activeFilterCount', 0)
-            ->assertSet('startCity', 'ANC')->assertSet('daysOff', ['2026-11-20'])->assertSet('selections', ['F1']);
+            ->assertSet('selectedOnly', false);
+        $reopenedPage->assertViewHas('activeFilterCount', 0);
+        $reopenedPage->assertSet('startCity', 'ANC')->assertSet('daysOff', ['2026-11-20'])->assertSet('selections', ['F1']);
         $next = BidPackage::factory()->create(['period' => '2026-12']);
         $page->set('contextPackage', (string) $next->id)->call('changeContext')
             ->assertSet('packageId', $next->id)->assertSet('minimumCredit', null)->assertSet('minimumDaysOff', null)
             ->assertSet('layoverCity', '')->assertSet('extendedLayoversOnly', false)->assertSet('avoidShortLayovers', false)
-            ->assertSet('selectedOnly', false)->assertViewHas('activeFilterCount', 0)->assertSet('selections', []);
+            ->assertSet('selectedOnly', false);
+        $page->assertViewHas('activeFilterCount', 0);
+        $page->assertSet('selections', []);
 
         $workspace = BidWorkspace::query()->where('bid_package_id', $package->id)->sole();
         $this->assertSame(['goals' => [], 'days_off' => ['2026-11-20'], 'start_city' => 'ANC', 'initialized' => true], $workspace->preferences);

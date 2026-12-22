@@ -19,7 +19,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\URL;
 
 /** @property Carbon|null $email_verification_otp_expires_at */
-#[Fillable(['name', 'email', 'airline_iata_code', 'airline_icao_code', 'flight_tracker_preference', 'crew_bid_seat_preference', 'crew_bids_access', 'crew_pay_settings', 'email_verified_at', 'password', 'remember_token', 'role', 'is_active', 'has_bought_coffee', 'last_admin_login_at', 'stripe_id', 'pm_type', 'pm_last_four', 'trial_ends_at'])]
+#[Fillable(['name', 'email', 'airline_iata_code', 'airline_icao_code', 'flight_tracker_preference', 'crew_bid_seat_preference', 'crew_bid_fleet_preference', 'crew_bid_default_goals', 'crew_bids_access', 'crew_pay_settings', 'email_verified_at', 'password', 'remember_token', 'role', 'is_active', 'has_bought_coffee', 'last_admin_login_at', 'stripe_id', 'pm_type', 'pm_last_four', 'trial_ends_at'])]
 #[Hidden(['password', 'remember_token', 'email_verification_otp_hash', 'crew_pay_settings', 'crew_bid_employee_number', 'crew_bid_credential_epoch'])]
 class User extends Authenticatable implements FilamentUser, MustVerifyEmail
 {
@@ -39,6 +39,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
         'airline_icao_code' => null,
         'flight_tracker_preference' => FlightTracker::FlightAware->value,
         'crew_bid_seat_preference' => 'FO',
+        'crew_bid_fleet_preference' => '777',
         'crew_bid_employee_number' => null,
         'crew_bid_employee_verified_at' => null,
         'crew_bid_credential_epoch' => '',
@@ -54,6 +55,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
      *     crew_bids_access: 'boolean',
      *     has_bought_coffee: 'boolean',
      *     password: 'hashed',
+     *     crew_bid_default_goals: 'array',
      *     crew_pay_settings: 'encrypted:array',
      *     crew_bid_employee_number: 'encrypted',
      *     crew_bid_employee_verified_at: 'immutable_datetime',
@@ -69,6 +71,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
             'crew_bids_access' => 'boolean',
             'has_bought_coffee' => 'boolean',
             'password' => 'hashed',
+            'crew_bid_default_goals' => 'array',
             'crew_pay_settings' => 'encrypted:array',
             'crew_bid_employee_number' => 'encrypted',
             'crew_bid_employee_verified_at' => 'immutable_datetime',
@@ -203,6 +206,12 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
             && $this->hasVerifiedEmail()
             && (bool) config('features.crew_bids.enabled', true)
             && ($this->crew_bids_access || $this->isAdmin());
+    }
+
+    /** The bid seat and fleet shown under the user's name, such as "First Officer · B777". */
+    public function crewBidPositionLabel(): string
+    {
+        return ($this->crew_bid_seat_preference === 'CA' ? __('Captain') : __('First Officer')).' · B'.$this->crew_bid_fleet_preference;
     }
 
     public function canUseFlightRelease(): bool

@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Enums\BidWindowState;
 use App\Exceptions\BidPortalException;
 use App\Models\BidPackage;
 use App\Services\CrewBids\BidPortalHttpClient;
 use App\Services\CrewBids\BidPortalSession;
+use App\Services\CrewBids\BidWindowStatus;
 use App\Services\CrewBids\ReadEmployeeBidPage;
 use App\Services\CrewBids\ViewEmployeeBids;
 use Illuminate\Http\Client\ConnectionException;
@@ -115,6 +117,16 @@ class ViewEmployeeBidsTest extends TestCase
         $this->assertSame('ctl00$ContentPlaceHolder1$RadioButtonList1$0', $posts[0][0]['__EVENTTARGET']);
         $this->assertSame('ca-state', $posts[1][0]['__VIEWSTATE']);
         $this->assertSame('CA', $posts[1][0]['ctl00$ContentPlaceHolder1$RadioButtonList1']);
+    }
+
+    public function test_shared_bid_read_records_the_window_status_for_its_month_and_fleet(): void
+    {
+        $this->travelTo('2026-11-15 12:00:00');
+        $this->portal();
+
+        $this->read();
+
+        $this->assertSame(BidWindowState::Open, app(BidWindowStatus::class)->for('2026-12', '777')->state);
     }
 
     public function test_directory_only_read_returns_no_report_or_export_and_skips_view_all(): void

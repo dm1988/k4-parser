@@ -1,29 +1,36 @@
 <?php
 
-namespace App\View\Models;
+namespace App\Actions\CrewBids;
 
 use App\DTOs\CrewBidBrowseCriteria;
-use App\DTOs\CrewBidsPageData;
 use App\Enums\CrewBidGoal;
 use App\Enums\CrewBidSort;
+use App\Mappers\BidPackageMapper;
 use App\Models\BidPackage;
 use App\Models\CrewBidPayProfile;
 use App\Models\User;
+use App\Services\CrewBids\BidWindowStatus;
 use App\Services\CrewBids\BrowseBidLines;
 use App\Services\CrewBids\CompareBidPackageRevision;
 use App\Services\CrewBids\ResolveSubmittedBidOrder;
 use App\ValueObjects\CrewBidLineId;
+use App\View\Models\BidWindowViewModel;
+use App\View\Models\CrewBidLineViewModel;
+use App\View\Models\CrewBidsPageData;
+use App\View\Models\CrewBidSubmissionStatusViewModel;
 use Carbon\CarbonImmutable;
 
-class CrewBidsPageDataFactory
+class BuildCrewBidsPageData
 {
     public function __construct(
         private BrowseBidLines $browseBidLines,
         private CompareBidPackageRevision $compareRevision,
         private ResolveSubmittedBidOrder $submittedOrder,
+        private BidPackageMapper $packages,
+        private BidWindowStatus $windowStatus,
     ) {}
 
-    public function make(?BidPackage $package, User $user, CrewBidBrowseCriteria $criteria, ?int $draftId = null, ?int $pendingPackageId = null): CrewBidsPageData
+    public function handle(?BidPackage $package, User $user, CrewBidBrowseCriteria $criteria, ?int $draftId = null, ?int $pendingPackageId = null): CrewBidsPageData
     {
         $submittedOrder = $criteria->submittedOrder ?? $this->submittedOrder->resolve($user, $package, $criteria->seat);
         $criteria = $criteria->withSubmittedOrder($submittedOrder);
@@ -32,6 +39,9 @@ class CrewBidsPageDataFactory
         $browse = $this->browseBidLines->browse($package, $criteria, $context);
         $month = $package === null ? null : CarbonImmutable::parse($package->period.'-01', 'UTC');
         $target = $pendingPackageId === null ? null : BidPackage::query()->whereNotNull('published_at')->find($pendingPackageId);
+        $draft = $draftId === null ? null : BidPackage::query()->where('imported_by', $user->id)->find($draftId);
+        $latest = $package === null ? null : BidPackage::query()->whereNotNull('published_at')->whereNull('archived_at')
+            ->where('period', $package->period)->where('fleet', $package->fleet)->where('id', '>', $package->id)->latest('id')->first();
         $ranks = array_flip($criteria->selections);
         $goals = $criteria->rankingGoals();
         $showBlocks = in_array(CrewBidGoal::Blocks, $goals, true);
@@ -42,10 +52,11 @@ class CrewBidsPageDataFactory
         }
 
         return new CrewBidsPageData(
-            package: $package,
-            packages: BidPackage::query()->whereNotNull('published_at')
+            package: $package === null ? null : $this->packages->summary($package),
+            packageCoverage: $package === null ? [] : $this->packages->coverage($package),
+            packages: $this->packages->summaries(BidPackage::query()->where('fleet', $package->fleet ?? $user->crew_bid_fleet_preference)->whereNotNull('published_at')
                 ->where(fn ($query) => $query->whereNull('archived_at')->orWhereHas('workspaces', fn ($query) => $query->where('user_id', $user->id)->where('seat', $criteria->seat)))
-                ->orderByDesc('period')->orderByDesc('id')->get(['id', 'period', 'fleet', 'source_revision']),
+                ->orderByDesc('period')->orderByDesc('id')->get(['id', 'period', 'fleet', 'source_revision', 'archived_at'])),
             browse: $browse,
             lineCards: array_map(static fn (array $line): CrewBidLineViewModel => CrewBidLineViewModel::fromLine(
                 line: $line,
@@ -59,20 +70,21 @@ class CrewBidsPageDataFactory
             activeFilterCount: count($activeFilters),
             activeFilterSummary: $activeFilters === [] ? 'No active browsing filters' : implode(' · ', $activeFilters),
             dates: $this->dates($month),
+            calendarOffset: $month->dayOfWeek ?? 0,
             monthLabel: $month?->format('F Y'),
             packageStartDate: $month?->format('Y-m-d'),
             packageEndDate: $month?->endOfMonth()->format('Y-m-d'),
             trips: $package->payload['trips'] ?? [],
-            draft: $draftId === null ? null : BidPackage::query()->where('imported_by', $user->id)->find($draftId),
-            target: $target,
+            draft: $draft === null ? null : $this->packages->draftPreview($draft),
+            target: $target === null ? null : $this->packages->summary($target),
             revisionChanges: $this->compareRevision->compare($package, $target, $criteria->seat, $criteria->selections, $criteria->preferences),
-            latest: $package === null ? null : BidPackage::query()->whereNotNull('published_at')->whereNull('archived_at')
-                ->where('period', $package->period)->where('fleet', $package->fleet)->where('id', '>', $package->id)->latest('id')->first(),
+            latest: $latest === null ? null : $this->packages->summary($latest),
             copyText: implode("\n", array_map(fn (string $id, int $index): string => ($index + 1).'. '.$id, $criteria->selections, array_keys($criteria->selections))),
             aiPrompt: $this->aiPrompt($criteria->selections, $browse->allLines),
             goalLabels: CrewBidGoal::options(),
             submittedOrder: $submittedOrder,
             submissionStatus: CrewBidSubmissionStatusViewModel::fromOrder($submittedOrder, $criteria->selections),
+            bidWindow: $package === null ? null : BidWindowViewModel::fromWindow($this->windowStatus->for($package->period, $package->fleet)),
         );
     }
 

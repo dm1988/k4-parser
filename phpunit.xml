@@ -32,5 +32,7 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="FEATURES_FLIGHT_RELEASE_FOR_ALL_USERS" value="false" force="true"/>
+        <env name="FEATURES_SCHEDULE_EXTRACTOR_DUTY_EXPORT_FOR_ALL_USERS" value="false" force="true"/>
     </php>
 </phpunit>

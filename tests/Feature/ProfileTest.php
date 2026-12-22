@@ -252,6 +252,54 @@ class ProfileTest extends TestCase
         $this->assertSame('CA', $user->refresh()->crew_bid_seat_preference);
     }
 
+    public function test_users_can_save_their_bid_fleet_preference(): void
+    {
+        $user = User::factory()->crewBidsAccess()->create();
+
+        $this->actingAs($user)->patch('/profile', [
+            'name' => $user->name, 'email' => $user->email, 'crew_bid_fleet_preference' => '747',
+        ])->assertSessionHasNoErrors()->assertRedirect('/profile');
+
+        $this->assertSame('747', $user->refresh()->crew_bid_fleet_preference);
+        $this->get('/profile')->assertOk()->assertSee('value="747" selected', false)->assertSeeText('First Officer · B747');
+    }
+
+    public function test_an_unsupported_bid_fleet_does_not_change_the_preference(): void
+    {
+        $user = User::factory()->create(['crew_bid_fleet_preference' => '747']);
+
+        $this->actingAs($user)->from('/profile')->patch('/profile', [
+            'name' => $user->name, 'email' => $user->email, 'crew_bid_fleet_preference' => '737',
+        ])->assertSessionHasErrors('crew_bid_fleet_preference')->assertRedirect('/profile');
+
+        $this->assertSame('747', $user->refresh()->crew_bid_fleet_preference);
+    }
+
+    public function test_users_can_save_and_clear_ordered_default_bid_goals(): void
+    {
+        $user = User::factory()->crewBidsAccess()->create();
+        $profile = ['name' => $user->name, 'email' => $user->email];
+        $this->actingAs($user)->patch('/profile', $profile + ['crew_bid_default_goals' => ['days_off', '', 'credit', '']])
+            ->assertSessionHasNoErrors()->assertRedirect('/profile');
+
+        $this->assertSame(['days_off', 'credit'], $user->fresh()->crew_bid_default_goals);
+        $this->get('/profile')->assertOk()->assertSee('Default bid goals')
+            ->assertSeeInOrder(['value="days_off" selected', 'value="credit" selected'], false);
+
+        $this->patch('/profile', $profile + ['crew_bid_default_goals' => ['', '', '', '']])->assertSessionHasNoErrors();
+        $this->assertSame([], $user->fresh()->crew_bid_default_goals);
+    }
+
+    public function test_invalid_or_repeated_default_bid_goals_are_rejected(): void
+    {
+        $user = User::factory()->create(['crew_bid_default_goals' => ['credit']]);
+        $this->actingAs($user)->from('/profile')->patch('/profile', [
+            'name' => $user->name, 'email' => $user->email, 'crew_bid_default_goals' => ['pay', 'pay', 'invalid'],
+        ])->assertSessionHasErrors(['crew_bid_default_goals.1', 'crew_bid_default_goals.2'])->assertRedirect('/profile');
+
+        $this->assertSame(['credit'], $user->fresh()->crew_bid_default_goals);
+    }
+
     public function test_guests_cannot_save_bid_preferences(): void
     {
         $this->patch('/profile', ['crew_bid_seat_preference' => 'CA'])->assertRedirect('/login');

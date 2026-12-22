@@ -1,16 +1,17 @@
 <?php
 
-namespace App\DTOs;
+namespace App\View\Models;
 
-use App\Models\BidPackage;
-use App\View\Models\CrewBidLineViewModel;
-use App\View\Models\CrewBidSubmissionStatusViewModel;
-use Illuminate\Database\Eloquent\Collection;
+use App\DTOs\BidPackageDraftPreview;
+use App\DTOs\BidPackageSummary;
+use App\DTOs\CrewBidBrowseResult;
+use App\DTOs\SubmittedBidOrder;
 
 final readonly class CrewBidsPageData
 {
     /**
-     * @param  Collection<int, BidPackage>  $packages
+     * @param  array<string, bool>  $packageCoverage
+     * @param  list<BidPackageSummary>  $packages
      * @param  list<CrewBidLineViewModel>  $lineCards
      * @param  array{credit: list<string>, work_pattern: list<string>, airports: list<string>}  $filterSummaries
      * @param  list<array{date: string, day: int, weekday: string}>  $dates
@@ -19,8 +20,9 @@ final readonly class CrewBidsPageData
      * @param  array<string, string>  $goalLabels
      */
     public function __construct(
-        public ?BidPackage $package,
-        public Collection $packages,
+        public ?BidPackageSummary $package,
+        public array $packageCoverage,
+        public array $packages,
         public CrewBidBrowseResult $browse,
         public array $lineCards,
         public int $unselectedMatchCount,
@@ -28,25 +30,28 @@ final readonly class CrewBidsPageData
         public int $activeFilterCount,
         public string $activeFilterSummary,
         public array $dates,
+        public int $calendarOffset,
         public ?string $monthLabel,
         public ?string $packageStartDate,
         public ?string $packageEndDate,
         public array $trips,
-        public ?BidPackage $draft,
-        public ?BidPackage $target,
+        public ?BidPackageDraftPreview $draft,
+        public ?BidPackageSummary $target,
         public array $revisionChanges,
-        public ?BidPackage $latest,
+        public ?BidPackageSummary $latest,
         public string $copyText,
         public ?string $aiPrompt,
         public array $goalLabels,
         public SubmittedBidOrder $submittedOrder,
         public CrewBidSubmissionStatusViewModel $submissionStatus,
+        public ?BidWindowViewModel $bidWindow,
     ) {}
 
     /**
      * @return array{
-     *     package: ?BidPackage,
-     *     packages: Collection<int, BidPackage>,
+     *     package: ?BidPackageSummary,
+     *     packageCoverage: array<string, bool>,
+     *     packages: list<BidPackageSummary>,
      *     lines: list<array<string, mixed>>,
      *     lineCards: list<CrewBidLineViewModel>,
      *     unselectedMatchCount: int,
@@ -58,26 +63,29 @@ final readonly class CrewBidsPageData
      *     activeFilterCount: int,
      *     activeFilterSummary: string,
      *     dates: list<array{date: string, day: int, weekday: string}>,
+     *     calendarOffset: int,
      *     monthLabel: ?string,
      *     packageStartDate: ?string,
      *     packageEndDate: ?string,
      *     trips: array<string, array<string, mixed>>,
      *     total: int,
-     *     draft: ?BidPackage,
-     *     target: ?BidPackage,
+     *     draft: ?BidPackageDraftPreview,
+     *     target: ?BidPackageSummary,
      *     revisionChanges: list<array{id: string, status: string, details: list<string>}>,
-     *     latest: ?BidPackage,
+     *     latest: ?BidPackageSummary,
      *     copyText: string,
      *     aiPrompt: ?string,
      *     goalLabels: array<string, string>,
      *     submittedOrder: SubmittedBidOrder,
-     *     submissionStatus: CrewBidSubmissionStatusViewModel
+     *     submissionStatus: CrewBidSubmissionStatusViewModel,
+     *     bidWindow: ?BidWindowViewModel
      * }
      */
     public function toViewData(): array
     {
         return [
             'package' => $this->package,
+            'packageCoverage' => $this->packageCoverage,
             'packages' => $this->packages,
             'lines' => $this->browse->lines,
             'lineCards' => $this->lineCards,
@@ -90,6 +98,7 @@ final readonly class CrewBidsPageData
             'activeFilterCount' => $this->activeFilterCount,
             'activeFilterSummary' => $this->activeFilterSummary,
             'dates' => $this->dates,
+            'calendarOffset' => $this->calendarOffset,
             'monthLabel' => $this->monthLabel,
             'packageStartDate' => $this->packageStartDate,
             'packageEndDate' => $this->packageEndDate,
@@ -104,6 +113,7 @@ final readonly class CrewBidsPageData
             'goalLabels' => $this->goalLabels,
             'submittedOrder' => $this->submittedOrder,
             'submissionStatus' => $this->submissionStatus,
+            'bidWindow' => $this->bidWindow,
         ];
     }
 }

@@ -14,7 +14,7 @@ use SensitiveParameter;
  */
 class ViewEmployeeBids
 {
-    public function __construct(private BidPortalSession $session, private ReadBidPortalPage $sheets, private ReadEmployeeBidPage $pages) {}
+    public function __construct(private BidPortalSession $session, private ReadBidPortalPage $sheets, private ReadEmployeeBidPage $pages, private BidWindowStatus $window) {}
 
     /** @return EmployeeReport */
     public function read(BidPackage $package, #[SensitiveParameter] string $employee, #[SensitiveParameter] string $password, string $seat, ?string $selected = null, ?string $format = null): array
@@ -270,6 +270,9 @@ class ViewEmployeeBids
     /** @return array{account_matches_input: bool, seat: string, fleet: string, period: string, package_id: int, package_revision: int, window_status: string, update_postback: bool} */
     private function context(#[SensitiveParameter] string $html, #[SensitiveParameter] string $employee): array
     {
-        return $this->sheets->context($html, $employee);
+        $context = $this->sheets->context($html, $employee);
+        $this->window->record($context);
+
+        return $context;
     }
 }

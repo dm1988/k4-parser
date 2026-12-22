@@ -42,42 +42,47 @@ class BidAwardReportResource extends Resource
 
     public static function importAction(): Action
     {
-        return Action::make('importAwards')->label('Upload awards PDF')
+        return Action::make('importAwards')->label('Upload awards PDFs')
             ->authorize(fn (): bool => Gate::allows('manage-crew-bids'))
-            ->modalDescription('Choose the published schedule revision matching the awards and upload the original PDF (12 MB maximum). A corrected report creates a separate selectable revision. Direct K4 retrieval is pending validation when the portal is available.')
+            ->modalDescription('Upload the original B747 and B777 awards PDFs together, up to '.ImportBidAwards::MAX_FILES.' files of 12 MB each. The month and fleet are read from each PDF and matched to its published schedule package. If any file cannot be matched, nothing is imported. A corrected report creates a separate selectable revision.')
             ->schema([
-                Select::make('package_id')->label('Schedule package revision')->required()->searchable()
-                    ->options(fn (): array => BidPackage::query()->whereNotNull('published_at')->whereNull('archived_at')->orderByDesc('period')->orderByDesc('id')->get()
-                        ->mapWithKeys(fn (BidPackage $package): array => [$package->id => $package->period.' · B'.$package->fleet.' · '.$package->source_revision.' (#'.$package->id.')'])->all()),
-                FileUpload::make('awardFile')->label('Awards PDF')->required()->maxSize(12288)
+                FileUpload::make('awardFiles')->label('Awards PDFs')->multiple()->required()->maxFiles(ImportBidAwards::MAX_FILES)->maxSize(12288)
                     ->acceptedFileTypes(['application/pdf'])->rules(['extensions:pdf'])->preventFilePathTampering()
-                    ->disk('local')->visibility('private')->storeFiles(false)->previewable(false),
+                    ->disk('local')->visibility('private')->storeFiles(false)->previewable(false)->showAllValidationMessages(),
+                Select::make('package_ids')->label('Schedule package revisions')->multiple()->searchable()
+                    ->helperText('Only needed when a month and fleet has more than one published revision.')
+                    ->options(fn (): array => BidPackage::query()->whereNotNull('published_at')->whereNull('archived_at')->orderByDesc('period')->orderByDesc('id')->get(['id', 'period', 'fleet', 'source_revision'])
+                        ->mapWithKeys(fn (BidPackage $package): array => [$package->id => $package->period.' · B'.$package->fleet.' · '.$package->source_revision.' (#'.$package->id.')'])->all()),
             ])
             ->action(function (array $data, ImportBidAwards $importer, Action $action, Page $livewire): void {
                 Gate::authorize('manage-crew-bids');
                 $form = $livewire->getSchema((string) $livewire->getMountedActionSchemaName());
-                $file = $data['awardFile'];
+                $files = array_values($data['awardFiles']);
+                $packageIds = array_map(intval(...), array_values($data['package_ids'] ?? []));
                 try {
-                    $report = $importer->handle($file, BidPackage::query()->findOrFail((int) $data['package_id']));
+                    $reports = $importer->handle($files, $packageIds);
                 } catch (ValidationException $exception) {
                     $path = $form->getStatePath();
-                    $form->fill(['package_id' => $data['package_id'], 'awardFile' => null]);
+                    $form->fill(['package_ids' => $packageIds, 'awardFiles' => []]);
                     throw ValidationException::withMessages(collect($exception->errors())->mapWithKeys(fn (array $messages, string $key): array => [$path.'.'.$key => $messages])->all());
                 } catch (AuthorizationException $exception) {
                     throw $exception;
                 } catch (Throwable $exception) {
                     report($exception);
-                    $form->fill(['package_id' => $data['package_id'], 'awardFile' => null]);
-                    Notification::make()->danger()->title('Awards import failed')->body('Existing reports are unchanged. Check the PDF and schedule revision, then retry.')->send();
+                    $form->fill(['package_ids' => $packageIds, 'awardFiles' => []]);
+                    Notification::make()->danger()->title('Awards import failed')->body('Existing reports are unchanged. Check the PDFs, then retry.')->send();
                     $action->halt();
 
                     return;
                 } finally {
-                    if ($file instanceof TemporaryUploadedFile) {
-                        $file->delete();
+                    foreach ($files as $file) {
+                        if ($file instanceof TemporaryUploadedFile) {
+                            $file->delete();
+                        }
                     }
                 }
-                Notification::make()->success()->title('Awards imported')->body($report->period.' · B'.$report->fleet.' · Report #'.$report->id.' is available in the K4 Bids package selector.')->send();
+                Notification::make()->success()->title('Awards imported')
+                    ->body('Available in the K4 Bids package selector: '.$reports->map(fn (BidAwardReport $report): string => $report->period.' · B'.$report->fleet.' · Report #'.$report->id)->implode(', ').'.')->send();
             });
     }
 

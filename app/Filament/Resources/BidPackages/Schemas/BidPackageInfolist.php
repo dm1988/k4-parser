@@ -2,9 +2,11 @@
 
 namespace App\Filament\Resources\BidPackages\Schemas;
 
+use App\Filament\Resources\BidPackages\BidPackageResource;
 use App\Models\BidPackage;
 use App\Services\CrewBids\MonthlyBidList;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
@@ -13,12 +15,18 @@ class BidPackageInfolist
     public static function configure(Schema $schema): Schema
     {
         return $schema->components([
+            Callout::make('This package is not published')
+                ->description('Crew cannot see it and awards cannot be attached until the admin who imported it publishes it.')
+                ->warning()
+                ->visible(fn (BidPackage $record): bool => $record->published_at === null)
+                ->columnSpanFull(),
             Section::make('Package preview')->description('Identity and contents come from the uploaded sources. Published contents stay fixed; import corrections as a new revision. Times are UTC.')
                 ->schema([
                     TextEntry::make('period')->label('Bid month'),
                     TextEntry::make('fleet')->formatStateUsing(fn (string $state): string => 'B'.$state),
                     TextEntry::make('source_revision')->label('Source revision'),
-                    TextEntry::make('status')->state(fn (BidPackage $record): string => $record->archived_at !== null ? 'Archived' : ($record->published_at !== null ? 'Published' : 'Draft'))->badge(),
+                    TextEntry::make('status')->state(fn (BidPackage $record): string => BidPackageResource::status($record))->badge()
+                        ->color(fn (string $state): string => BidPackageResource::statusColor($state)),
                     TextEntry::make('importer.email')->label('Imported by')->placeholder('Deleted user'),
                     TextEntry::make('created_at')->label('Imported at (UTC)')->dateTime(timezone: 'UTC'),
                     TextEntry::make('published_at')->label('Published at (UTC)')->dateTime(timezone: 'UTC')->placeholder('Unpublished'),

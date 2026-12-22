@@ -5,7 +5,6 @@ namespace App\Filament\Resources\BidPackages\Pages;
 use App\Actions\CrewBids\ArchiveBidPackage;
 use App\Actions\CrewBids\DeleteBidPackage;
 use App\Actions\CrewBids\ImportBidPackage;
-use App\Actions\CrewBids\PublishBidPackage;
 use App\Filament\Resources\BidPackages\BidPackageResource;
 use App\Models\BidPackage;
 use Filament\Actions\Action;
@@ -13,7 +12,6 @@ use Filament\Actions\DeleteAction;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Schema;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
 class ViewBidPackage extends ViewRecord
@@ -23,9 +21,11 @@ class ViewBidPackage extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
-            BidPackageResource::importAction(true),
+            BidPackageResource::publishAction(),
+            BidPackageResource::importAction(true)->color('gray'),
             Action::make('importMonthlyList')
                 ->label('Upload monthly bid list')
+                ->color('gray')
                 ->authorize('view')
                 ->modalDescription('Upload the workbook for this package’s bid month. Both fleet sheets will replace any existing monthly lists for that month.')
                 ->schema(fn (Schema $schema): Schema => $schema->model(BidPackage::class)->components([
@@ -43,16 +43,6 @@ class ViewBidPackage extends ViewRecord
                     }
 
                     Notification::make()->success()->title('Monthly bid list imported for both fleets')->send();
-                    $this->redirect(BidPackageResource::getUrl('view', ['record' => $record]));
-                }),
-            Action::make('publish')
-                ->label('Publish shared package')
-                ->authorize('publish')
-                ->requiresConfirmation()
-                ->modalDescription('Publish this preview for eligible crew. Partial coverage remains labelled. Corrections after publication require a new revision. Saved bid lists will not be migrated automatically.')
-                ->action(function (BidPackage $record): void {
-                    app(PublishBidPackage::class)->handle($record->id, (int) Auth::id());
-                    Notification::make()->success()->title('Package published')->send();
                     $this->redirect(BidPackageResource::getUrl('view', ['record' => $record]));
                 }),
             Action::make('archive')

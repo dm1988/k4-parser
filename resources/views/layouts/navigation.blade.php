@@ -43,7 +43,7 @@
                             <span class="flex flex-col gap-1 text-start">
                                 <span>{{ Auth::user()->name }}</span>
                                 @if (Auth::user()->canUseCrewBids())
-                                    <span class="text-xs font-normal text-gray-500 dark:text-gray-400">{{ Auth::user()->crew_bid_seat_preference === 'CA' ? __('Captain') : __('First Officer') }}</span>
+                                    <span class="text-xs font-normal text-gray-500 dark:text-gray-400">{{ Auth::user()->crewBidPositionLabel() }}</span>
                                 @endif
                             </span>
 
@@ -146,7 +146,7 @@
             <div class="px-4">
                 <div class="text-base font-medium text-gray-800 dark:text-gray-100">{{ Auth::user()->name }}</div>
                 @if (Auth::user()->canUseCrewBids())
-                    <div class="text-xs text-gray-500 dark:text-gray-400">{{ Auth::user()->crew_bid_seat_preference === 'CA' ? __('Captain') : __('First Officer') }}</div>
+                    <div class="text-xs text-gray-500 dark:text-gray-400">{{ Auth::user()->crewBidPositionLabel() }}</div>
                 @endif
                 <div class="text-sm font-medium text-gray-500 dark:text-gray-400">{{ Auth::user()->email }}</div>
             </div>

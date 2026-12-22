@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CrewBids\BuildCrewBidsPageData;
 use App\DTOs\CrewBidBrowseCriteria;
-use App\DTOs\CrewBidsPageData;
 use App\Enums\CrewBidSort;
 use App\Livewire\CrewBids;
 use App\Models\BidPackage;
@@ -11,17 +11,19 @@ use App\Models\BidSubmission;
 use App\Models\BidWorkspace;
 use App\Models\User;
 use App\Services\CrewBids\ResolveSubmittedBidOrder;
-use App\View\Models\CrewBidsPageDataFactory;
+use App\View\Models\CrewBidsPageData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\BidsBeforeDeadline;
 use Tests\TestCase;
 
 class CrewBidSubmittedOrderTest extends TestCase
 {
+    use BidsBeforeDeadline;
     use RefreshDatabase;
 
     public function test_submitted_ranks_are_independent_of_draft_ranks_and_sorting_is_read_only(): void
@@ -39,7 +41,7 @@ class CrewBidSubmittedOrderTest extends TestCase
         $this->assertSame([null, 1, 2, null], array_column($data->lineCards, 'rank'));
         $this->assertSame("1. F3\n2. F1", $data->copyText);
         $this->assertStringContainsString("1 3\n2 1", $data->aiPrompt);
-        $this->assertSame('2026-11-15 12:00:00', $data->submittedOrder->checkedAt->utc()->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-10-13 12:00:00', $data->submittedOrder->checkedAt->utc()->format('Y-m-d H:i:s'));
         $this->assertSame($original, $workspace->fresh()->getAttributes());
         $this->assertSame($review, $submission->fresh()->review);
         $this->assertSame('matched', $submission->fresh()->status);
@@ -115,9 +117,9 @@ class CrewBidSubmittedOrderTest extends TestCase
     public function test_livewire_my_bid_list_option_precedes_submitted_order_and_follows_manual_reordering(): void
     {
         $workspace = $this->workspace();
-        $component = Livewire::actingAs(User::findOrFail($workspace->user_id))->test(CrewBids::class)
-            ->assertSeeInOrder(['My Bid List', 'Submitted bid order'])
-            ->set('sort', 'my_bid_list')->assertHasNoErrors()->assertSet('sort', 'my_bid_list');
+        $component = Livewire::actingAs(User::findOrFail($workspace->user_id))->test(CrewBids::class);
+        $component->assertSeeInOrder(['My Bid List', 'Submitted bid order']);
+        $component->set('sort', 'my_bid_list')->assertHasNoErrors()->assertSet('sort', 'my_bid_list');
 
         $this->assertSame(['F3', 'F1', 'F10', 'F20'], array_column($component->viewData('lineCards'), 'id'));
         $this->assertSame(7, $workspace->fresh()->revision);
@@ -178,7 +180,7 @@ class CrewBidSubmittedOrderTest extends TestCase
             'nonmatching report' => [['status' => 'not_matched'], []],
             'unchecked report' => [['reconciled_at' => null], []],
             'no attempt' => [['attempted_at' => null], []],
-            'check predates attempt' => [['reconciled_at' => '2026-11-15 11:00:00'], []],
+            'check predates attempt' => [['reconciled_at' => '2026-10-13 11:00:00'], []],
             'period mismatch' => [[], ['context.period' => '2026-12']],
             'fleet mismatch' => [[], ['context.fleet' => '747']],
             'seat mismatch' => [[], ['context.seat' => 'CA']],
@@ -281,7 +283,7 @@ class CrewBidSubmittedOrderTest extends TestCase
         $component = Livewire::actingAs(User::findOrFail($workspace->user_id))->test(CrewBids::class)
             ->set('sort', 'submitted')->assertHasNoErrors()
             ->assertSee('Submitted #2')->assertSee('Selected #1')
-            ->assertSee('2026-11-15 12:00:00 UTC')->assertSet('selections', ['F3', 'F1']);
+            ->assertSee('2026-10-13 12:00:00 UTC')->assertSet('selections', ['F3', 'F1']);
 
         $this->assertSame(['F10', 'F3', 'F1', 'F20'], array_column($component->viewData('lineCards'), 'id'));
         $this->assertSame(7, $workspace->fresh()->revision);
@@ -306,20 +308,20 @@ class CrewBidSubmittedOrderTest extends TestCase
     public function test_split_list_control_exposes_report_details_without_opening_the_drawer_or_saving(): void
     {
         $workspace = $this->workspace();
-        $submission = $this->matched($workspace, ['reconciled_at' => '2026-11-15 18:59:16']);
+        $submission = $this->matched($workspace, ['reconciled_at' => '2026-10-13 18:59:16']);
 
         $component = Livewire::actingAs(User::findOrFail($workspace->user_id))->test(CrewBids::class)
             ->assertSee('x-ref="listTrigger"', false)->assertSee('x-ref="statusTrigger"', false)
             ->assertSee('aria-controls="bid-status-popover"', false)
             ->assertSee('aria-labelledby="bid-status-title"', false)
             ->assertSee('Differs from last K4 check')->assertDontSee('Matches last K4 check')
-            ->assertSee('Last local save:')->assertSee('2026-11-15 18:59:16 UTC')
+            ->assertSee('Last local save:')->assertSee('2026-10-13 18:59:16 UTC')
             ->assertSet('showList', false);
 
         $html = $component->html();
         $statusPanel = substr($html, strpos($html, 'id="bid-status-popover"'));
         $statusPanel = substr($statusPanel, 0, strpos($statusPanel, '</section>'));
-        $this->assertStringContainsString('2026-11-15 18:59:16 UTC', $statusPanel);
+        $this->assertStringContainsString('2026-10-13 18:59:16 UTC', $statusPanel);
         $this->assertSame(7, $workspace->fresh()->revision);
         $this->assertSame('matched', $submission->fresh()->status);
     }
@@ -335,7 +337,7 @@ class CrewBidSubmittedOrderTest extends TestCase
         $component = Livewire::actingAs(User::findOrFail($workspace->user_id))->test(CrewBids::class);
 
         $component->assertSee('Saved')->assertSee('Matches last K4 check')
-            ->assertSee('This list matches the Kalitta report checked 2026-11-15 12:00:00 UTC.');
+            ->assertSee('This list matches the Kalitta report checked 2026-10-13 12:00:00 UTC.');
         $component->call('move', 'F1', 0)->assertHasNoErrors()
             ->assertSee('Saved')->assertSee('Differs from last K4 check')->assertDontSee('Matches last K4 check')
             ->assertSee('Review your current order before submitting it to Kalitta.');
@@ -388,7 +390,7 @@ class CrewBidSubmittedOrderTest extends TestCase
 
     private function workspace(): BidWorkspace
     {
-        $this->travelTo('2026-11-15 12:00:00');
+        $this->travelTo('2026-10-13 12:00:00');
         $package = BidPackage::factory()->create();
         $payload = $package->payload;
         foreach (['F3', 'F4', 'F10', 'F20'] as $id) {
@@ -420,7 +422,7 @@ class CrewBidSubmittedOrderTest extends TestCase
 
     private function page(BidWorkspace $workspace, string $tab = 'flying', ?int $minimumCredit = null, bool $selectedOnly = false, CrewBidSort $sort = CrewBidSort::Submitted): CrewBidsPageData
     {
-        return app(CrewBidsPageDataFactory::class)->make(BidPackage::findOrFail($workspace->bid_package_id), User::findOrFail($workspace->user_id), new CrewBidBrowseCriteria(
+        return app(BuildCrewBidsPageData::class)->handle(BidPackage::findOrFail($workspace->bid_package_id), User::findOrFail($workspace->user_id), new CrewBidBrowseCriteria(
             seat: $workspace->seat, preferences: $workspace->preferences, selections: $workspace->selections,
             tab: $tab, sort: $sort, minimumCredit: $minimumCredit, selectedOnly: $selectedOnly,
         ));

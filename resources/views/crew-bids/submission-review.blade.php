@@ -33,7 +33,18 @@
                     <x-heroicon-o-exclamation-triangle class="h-7 w-7 shrink-0" aria-hidden="true" />
                     <div class="space-y-1"><p class="text-lg font-semibold">Order differs from your review</p><p>The fresh report contains a different order. Review it in Kalitta, then start a new comparison before another update.</p></div>
                 </div>
-            @elseif ($submission->status === 'unknown')
+            @elseif ($submission->status === 'context_changed')
+                <div role="status" class="space-y-1 rounded-lg bg-amber-50 p-5 text-amber-900 dark:bg-amber-400/10 dark:text-amber-200">
+                    <p class="text-lg font-semibold">Kalitta has a newer bid package</p>
+                    <p>The previous submission outcome remains unknown. Check your current choices in Kalitta, then start a fresh comparison using the current package.</p>
+                </div>
+            @elseif ($sending)
+                <div role="status" class="space-y-1 rounded-lg bg-amber-50 p-5 text-amber-900 dark:bg-amber-400/10 dark:text-amber-200">
+                    <p class="text-lg font-semibold">Submission in progress</p>
+                    <p>Reload this page to check the result. If the request was interrupted, the report check will be available five minutes after the attempt began.</p>
+                </div>
+                <a href="{{ route('crew-bids.submissions.show', $submission) }}" class="inline-flex min-h-11 items-center rounded-lg bg-[#1B365D] px-4 font-semibold text-white focus-visible:ring-2 focus-visible:ring-amber-500">Reload status</a>
+            @elseif (in_array($submission->status, ['sending', 'unknown'], true))
                 <div role="alert" class="flex gap-4 rounded-lg bg-amber-50 p-5 text-amber-900 dark:bg-amber-400/10 dark:text-amber-200">
                     <x-heroicon-o-question-mark-circle class="h-7 w-7 shrink-0" aria-hidden="true" />
                     <div class="space-y-1"><p class="text-lg font-semibold">Submission status unknown</p><p>The update may have reached Kalitta. Check the fresh report before trying another submission.</p></div>

@@ -15,11 +15,13 @@ use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\TestWith;
 use Smalot\PdfParser\Document;
 use Smalot\PdfParser\Parser;
+use Tests\Concerns\BidsBeforeDeadline;
 use Tests\TestCase;
 use ZipArchive;
 
 class BidPackageImportTest extends TestCase
 {
+    use BidsBeforeDeadline;
     use RefreshDatabase;
 
     #[TestWith(['747 Overview', '747'])]

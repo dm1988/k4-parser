@@ -100,6 +100,35 @@
                     <x-input-error class="mt-2" :messages="$errors->get('crew_bid_seat_preference')" />
                 </div>
                 <div>
+                    <x-input-label for="crew_bid_fleet_preference" :value="__('Bid fleet')" />
+                    <select id="crew_bid_fleet_preference" name="crew_bid_fleet_preference" aria-describedby="bid-fleet-help" required
+                        class="mt-1 block min-h-11 w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:focus:border-indigo-600 dark:focus:ring-indigo-600">
+                        <option value="777" @selected(old('crew_bid_fleet_preference', $user->crew_bid_fleet_preference) === '777')>{{ __('B777') }}</option>
+                        <option value="747" @selected(old('crew_bid_fleet_preference', $user->crew_bid_fleet_preference) === '747')>{{ __('B747') }}</option>
+                    </select>
+                    <p id="bid-fleet-help" class="mt-2 text-sm text-gray-600 dark:text-gray-400">{{ __('K4 Bids opens to this fleet and lists only its bid packages and awards. Bid lists you saved for the other fleet are kept.') }}</p>
+                    <x-input-error class="mt-2" :messages="$errors->get('crew_bid_fleet_preference')" />
+                </div>
+                <fieldset class="space-y-2" aria-describedby="default-bid-goals-help">
+                    <legend class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ __('Default bid goals') }}</legend>
+                    <p id="default-bid-goals-help" class="text-sm text-gray-600 dark:text-gray-400">{{ __('New bid lists start with these goals in priority order. You can adjust the goals for an individual bid list in K4 Bids.') }}</p>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        @for ($priority = 0; $priority < count($bidGoalOptions); $priority++)
+                            <div>
+                                <x-input-label for="default-bid-goal-{{ $priority }}" :value="__('Priority :number', ['number' => $priority + 1])" />
+                                <select id="default-bid-goal-{{ $priority }}" name="crew_bid_default_goals[]" class="mt-1 block min-h-11 w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:focus:border-indigo-600">
+                                    <option value="">{{ __('No goal') }}</option>
+                                    @foreach ($bidGoalOptions as $value => $label)
+                                        <option value="{{ $value }}" @selected(old('crew_bid_default_goals.'.$priority, $user->crew_bid_default_goals[$priority] ?? null) === $value)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <x-input-error class="mt-2" :messages="$errors->get('crew_bid_default_goals.'.$priority)" />
+                            </div>
+                        @endfor
+                    </div>
+                    <x-input-error :messages="$errors->get('crew_bid_default_goals')" />
+                </fieldset>
+                <div>
                     <x-input-label for="crew_pay_longevity_date" :value="__('Adjusted pay-longevity date (UTC)')" />
                     <x-text-input id="crew_pay_longevity_date" name="crew_pay_settings[longevity_date]" type="date" class="mt-1 block min-h-11 w-full" :value="old('crew_pay_settings.longevity_date', $user->crew_pay_settings['longevity_date'] ?? '')" aria-describedby="pay-longevity-help" />
                     <p id="pay-longevity-help" class="mt-2 text-sm text-gray-600 dark:text-gray-400">{{ __('Private date used by Estimated pay across packages and seats. Separate from hire date. Leave blank to disable estimates. Annual steps cap at 12; February 29 anniversaries use March 1 in non-leap years, with changes at 0000Z.') }}</p>

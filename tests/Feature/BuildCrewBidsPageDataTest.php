@@ -2,17 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Actions\CrewBids\BuildCrewBidsPageData;
 use App\DTOs\CrewBidBrowseCriteria;
 use App\Enums\CrewBidSort;
 use App\Models\BidPackage;
 use App\Models\BidWorkspace;
 use App\Models\User;
-use App\View\Models\CrewBidsPageDataFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
-class CrewBidsPageDataFactoryTest extends TestCase
+class BuildCrewBidsPageDataTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -27,9 +27,9 @@ class CrewBidsPageDataFactoryTest extends TestCase
         $payload['lines']['F3']['calendar']['2026-11-16'] = ['status' => 'occupied', 'activity' => 'Trip / occupied'];
         $package->update(['payload' => $payload]);
         $user = User::factory()->admin()->create();
-        $criteria = new CrewBidBrowseCriteria(seat: 'FO', preferences: ['goals' => ['credit'], 'days_off' => [], 'start_city' => ''], sort: $sort);
+        $criteria = new CrewBidBrowseCriteria(seat: 'FO', preferences: ['goals' => ['credit'], 'days_off' => [], 'start_city' => '', 'initialized' => false], sort: $sort);
 
-        $data = app(CrewBidsPageDataFactory::class)->make($package, $user, $criteria);
+        $data = app(BuildCrewBidsPageData::class)->handle($package, $user, $criteria);
 
         $this->assertSame($expectedIds, array_column($data->browse->lines, 'id'));
     }
@@ -56,7 +56,7 @@ class CrewBidsPageDataFactoryTest extends TestCase
             preferences: ['goals' => [], 'days_off' => [], 'start_city' => '', 'initialized' => false],
         );
 
-        $data = app(CrewBidsPageDataFactory::class)->make(null, $user, $criteria);
+        $data = app(BuildCrewBidsPageData::class)->handle(null, $user, $criteria);
         $viewData = $data->toViewData();
 
         $this->assertNull($data->package);
@@ -93,7 +93,7 @@ class CrewBidsPageDataFactoryTest extends TestCase
             minimumCredit: 70,
         );
 
-        $data = app(CrewBidsPageDataFactory::class)->make($package, $user, $criteria);
+        $data = app(BuildCrewBidsPageData::class)->handle($package, $user, $criteria);
         $viewData = $data->toViewData();
 
         $this->assertSame(['F3'], array_column($viewData['lines'], 'id'));
@@ -127,7 +127,7 @@ class CrewBidsPageDataFactoryTest extends TestCase
             selections: ['F1', 'Q1'],
         );
 
-        $data = app(CrewBidsPageDataFactory::class)->make($package, $user, $criteria);
+        $data = app(BuildCrewBidsPageData::class)->handle($package, $user, $criteria);
 
         $this->assertNull($data->aiPrompt);
     }
@@ -152,12 +152,44 @@ class CrewBidsPageDataFactoryTest extends TestCase
             preferences: ['goals' => [], 'days_off' => [], 'start_city' => '', 'initialized' => true],
         );
 
-        $data = app(CrewBidsPageDataFactory::class)->make($package, $user, $criteria, $foreignDraft->id, $revision->id);
+        $data = app(BuildCrewBidsPageData::class)->handle($package, $user, $criteria, $foreignDraft->id, $revision->id);
 
-        $this->assertSame([$revision->id, $ownedArchive->id, $package->id], $data->packages->modelKeys());
+        $this->assertSame([$revision->id, $ownedArchive->id, $package->id], array_column($data->packages, 'id'));
         $this->assertSame($revision->id, $data->latest?->id);
         $this->assertSame($revision->id, $data->target?->id);
         $this->assertNull($data->draft);
         $this->assertSame([], $data->revisionChanges);
+    }
+
+    public function test_owned_draft_and_current_package_are_summarized_for_the_page(): void
+    {
+        $user = User::factory()->admin()->create();
+        $package = BidPackage::factory()->create(['archived_at' => now()]);
+        $draft = BidPackage::factory()->create(['imported_by' => $user->id, 'published_at' => null, 'period' => '2026-12', 'source_revision' => 'LINES_5']);
+        $criteria = new CrewBidBrowseCriteria(
+            seat: 'FO',
+            preferences: ['goals' => [], 'days_off' => [], 'start_city' => '', 'initialized' => true],
+        );
+
+        $data = app(BuildCrewBidsPageData::class)->handle($package, $user, $criteria, $draft->id);
+        $summary = $data->package;
+        $preview = $data->draft;
+
+        $this->assertNotNull($summary);
+        $this->assertNotNull($preview);
+        $this->assertSame($package->id, $summary->id);
+        $this->assertSame('2026-11', $summary->period);
+        $this->assertSame('777', $summary->fleet);
+        $this->assertSame('LINES_4 / 94.PUBLISH', $summary->sourceRevision);
+        $this->assertTrue($summary->isArchived);
+        $this->assertSame(['overview' => true, 'lines' => true, 'trips' => false], $data->packageCoverage);
+
+        $this->assertSame($draft->id, $preview->package->id);
+        $this->assertSame('2026-12', $preview->package->period);
+        $this->assertSame('LINES_5', $preview->package->sourceRevision);
+        $this->assertFalse($preview->package->isArchived);
+        $this->assertSame(2, $preview->lineCount);
+        $this->assertSame(0, $preview->tripCount);
+        $this->assertSame(['overview' => true, 'lines' => true, 'trips' => false], $preview->coverage);
     }
 }

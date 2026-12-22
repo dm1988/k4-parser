@@ -1,18 +1,19 @@
 <div wire:key="awards-workspace-{{ $report['id'] }}" class="mx-auto max-w-7xl px-3 py-6 text-slate-900 dark:text-slate-100 sm:px-6" data-bid-awards>
     <header class="sticky top-0 z-30 -mx-3 flex flex-wrap items-center gap-3 border-b border-slate-200 bg-gray-100 px-3 py-3 dark:border-slate-800 dark:bg-gray-950 sm:-mx-6 sm:px-6">
         <h1 class="text-2xl font-bold text-[#1B365D] dark:text-amber-200">K4 Bids</h1>
-        <label for="award-context" class="sr-only">Bid package or awards</label>
-        <select id="award-context" wire:model="contextPackage" wire:change="changeContext" wire:loading.attr="disabled" wire:target="changeContext" class="min-h-11 min-w-0 max-w-full rounded-full border-slate-300 bg-white font-mono text-xs focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-slate-700 dark:bg-slate-900 sm:text-sm">
-            @foreach ($packages as $option)<option value="{{ $option->id }}">{{ $option->period }} · B{{ $option->fleet }} · {{ $option->source_revision }}</option>@endforeach
-            @foreach ($awardReports as $option)<option value="awards:{{ $option->id }}">{{ $option->period }} · B{{ $option->fleet }} · Awards #{{ $option->id }}</option>@endforeach
-        </select>
+        <div class="flex min-w-0 items-center rounded-full border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900">
+            <x-crew-bids.context-select id="award-context" :fleet="$fleet" :groups="$contextGroups" />
+        </div>
         @can('manage-crew-bids')<a href="{{ route('filament.admin.resources.bid-award-reports.index') }}" aria-label="Manage awards" title="Manage awards" class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-slate-400 dark:hover:bg-slate-800"><x-heroicon-o-cog-6-tooth class="h-4 w-4" aria-hidden="true" /></a>@endcan
     </header>
     @if ($notice)<p role="status" class="my-3 text-sm text-slate-600 dark:text-slate-300">{{ $notice }}</p>@endif
     <main class="my-6 space-y-6">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div><h2 class="text-xl font-bold">Your award{{ $awards->lineLabel ? ' · '.$awards->lineLabel : '' }}</h2><p class="mt-1 font-mono text-sm text-slate-600 dark:text-slate-300">{{ $report['period'] }} · B{{ $report['fleet'] }} · UTC</p></div>
-            @if ($awards->result->parsed['calendar_events'] !== [])<a href="{{ route('crew-bids.awards.calendar', ['report' => $report['id']]) }}" class="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#1B365D] px-4 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-amber-500"><x-heroicon-o-calendar-days class="h-5 w-5" aria-hidden="true" />Download duty &amp; flights .ics</a>@endif
+            <div class="flex flex-wrap gap-2">
+                @if ($awards->days !== [])<a href="{{ route('crew-bids.awards.pdf', ['report' => $report['id']]) }}" class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"><x-heroicon-o-document-arrow-down class="h-5 w-5" aria-hidden="true" />Download calendar PDF</a>@endif
+                @if ($awards->result->parsed['calendar_events'] !== [])<a href="{{ route('crew-bids.awards.calendar', ['report' => $report['id']]) }}" class="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#1B365D] px-4 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-amber-500"><x-heroicon-o-calendar-days class="h-5 w-5" aria-hidden="true" />Download duty &amp; flights .ics</a>@endif
+            </div>
         </div>
         @if ($awards->employeeRequired || ! $awards->matched)
             <section class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900" aria-label="Identify your award">
@@ -48,7 +49,7 @@
             @if ($awards->duties !== [])
                 <section aria-label="Awarded duty and work periods"><h3 class="mb-3 font-semibold">Duty and work periods · UTC</h3><ul class="space-y-2">@foreach ($awards->duties as $duty)@if ($duty)<li class="rounded-lg border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-900"><p class="font-semibold">{{ $duty->title }}</p><p class="mt-1 font-mono text-xs">{{ $duty->scheduleLabel }} · {{ $duty->durationLabel }}</p></li>@endif @endforeach</ul></section>
             @endif
-            @if ($awards->flights !== [])<section aria-label="Awarded flights"><h3 class="mb-3 font-semibold">Flights · UTC</h3><div class="grid gap-4 lg:grid-cols-2">@foreach ($awards->flights as $flight)<x-extract.flight-card :model="$flight" />@endforeach</div></section>@endif
+            @if ($flightCards !== [])<section aria-label="Awarded flights"><h3 class="mb-3 font-semibold">Flights · UTC</h3><div class="grid gap-4 lg:grid-cols-2">@foreach ($flightCards as $flightCard)<x-extract.flight-card :model="$flightCard" />@endforeach</div></section>@endif
         @endif
     </main>
 </div>

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Actions\CrewBids\SaveBidWorkspace;
 use App\Livewire\CrewBids;
+use App\Models\BidAwardReport;
 use App\Models\BidPackage;
 use App\Models\BidWorkspace;
 use App\Models\User;
@@ -19,10 +20,12 @@ use Livewire\Component;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\BidsBeforeDeadline;
 use Tests\TestCase;
 
 class CrewBidsTest extends TestCase
 {
+    use BidsBeforeDeadline;
     use RefreshDatabase;
 
     public function test_access_policy_hides_navigation_and_protects_routes(): void
@@ -107,10 +110,66 @@ class CrewBidsTest extends TestCase
         $this->assertSame(['F1'], BidWorkspace::query()->where('user_id', $user->id)->where('seat', 'CA')->sole()->selections);
     }
 
-    public function test_package_changes_keep_the_preferred_seat(): void
+    public function test_saved_fleet_opens_its_own_package_and_lists_only_that_fleet(): void
+    {
+        $user = User::factory()->crewBidsAccess()->create(['crew_bid_fleet_preference' => '747']);
+        $b747 = BidPackage::factory()->create(['fleet' => '747']);
+        $b777 = BidPackage::factory()->create(['period' => '2026-12']);
+        $report = BidAwardReport::factory()->create(['bid_package_id' => $b747->id, 'fleet' => '747']);
+        $otherReport = BidAwardReport::factory()->create(['bid_package_id' => $b777->id, 'period' => '2026-12']);
+        BidWorkspace::factory()->create(['user_id' => $user->id, 'bid_package_id' => $b777->id, 'selections' => ['F1']]);
+        $expected = ['Bid packages' => [$b747->id => 'Nov 2026 bids'], 'Awards' => ['awards:'.$report->id => 'Nov 2026 awards']];
+
+        $page = Livewire::actingAs($user)->test(CrewBids::class)
+            ->assertSet('packageId', $b747->id)->assertSet('selections', []);
+        $page->assertViewHas('contextGroups', $expected);
+        $page->assertSee('Change fleet in bid preferences')
+            ->set('contextPackage', 'awards:'.$report->id)->call('changeContext')
+            ->assertSet('awardReportId', $report->id);
+        $page->assertViewHas('contextGroups', $expected);
+        $page->set('contextPackage', 'awards:'.$otherReport->id)->call('changeContext')->assertNotFound();
+
+        $user->update(['crew_bid_fleet_preference' => '777']);
+        Livewire::actingAs($user)->test(CrewBids::class)->assertSet('packageId', $b777->id)->assertSet('selections', ['F1']);
+    }
+
+    public function test_selector_adds_the_revision_only_when_a_month_has_more_than_one(): void
+    {
+        $older = BidPackage::factory()->create(['source_revision' => 'LINES_4']);
+        $newer = BidPackage::factory()->create(['source_revision' => 'LINES_5']);
+        $december = BidPackage::factory()->create(['period' => '2026-12']);
+        $first = BidAwardReport::factory()->create(['bid_package_id' => $older->id]);
+        $corrected = BidAwardReport::factory()->create(['bid_package_id' => $older->id]);
+
+        Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class)->assertViewHas('contextGroups', [
+            'Bid packages' => [$december->id => 'Dec 2026 bids', $newer->id => 'Nov 2026 bids · LINES_5', $older->id => 'Nov 2026 bids · LINES_4'],
+            'Awards' => ['awards:'.$corrected->id => 'Nov 2026 awards #'.$corrected->id, 'awards:'.$first->id => 'Nov 2026 awards #'.$first->id],
+        ]);
+    }
+
+    public function test_synced_bids_open_their_own_fleet_when_it_differs_from_the_preference(): void
     {
         BidPackage::factory()->create();
-        $next = BidPackage::factory()->create(['period' => '2026-10']);
+        $b747 = BidPackage::factory()->create(['fleet' => '747']);
+        session(['crew_bid_import_context' => ['package_id' => $b747->id, 'seat' => 'FO']]);
+
+        Livewire::actingAs(User::factory()->admin()->create())->test(CrewBids::class)
+            ->assertSet('packageId', $b747->id)->assertSet('fleet', '747')
+            ->assertViewHas('contextGroups', ['Bid packages' => [$b747->id => 'Nov 2026 bids']]);
+    }
+
+    public function test_a_fleet_without_packages_offers_to_change_fleet(): void
+    {
+        BidPackage::factory()->create();
+
+        Livewire::actingAs(User::factory()->crewBidsAccess()->create(['crew_bid_fleet_preference' => '747']))->test(CrewBids::class)
+            ->assertSet('packageId', null)->assertSee('No bid package available yet')->assertSee('Showing B747 only.')->assertSee('Change fleet');
+    }
+
+    public function test_package_changes_keep_the_preferred_seat(): void
+    {
+        $next = BidPackage::factory()->create();
+        BidPackage::factory()->create(['period' => '2026-12']);
 
         Livewire::actingAs(User::factory()->admin()->create(['crew_bid_seat_preference' => 'CA']))->test(CrewBids::class)
             ->set('contextPackage', (string) $next->id)->call('changeContext')
@@ -186,6 +245,23 @@ class CrewBidsTest extends TestCase
 
         $this->assertSame(['R2', 'F1', 'F4', 'F3'], BidWorkspace::query()->where('user_id', $user->id)->sole()->selections);
         $this->assertSame($payload, $package->fresh()->payload);
+    }
+
+    public function test_new_bid_months_use_profile_goals_and_saved_monthly_edits_stay_local(): void
+    {
+        $user = User::factory()->crewBidsAccess()->create(['crew_bid_default_goals' => ['days_off', 'credit']]);
+        $first = BidPackage::factory()->create(['period' => '2026-11']);
+        $page = Livewire::actingAs($user)->test(CrewBids::class)
+            ->assertSet('packageId', $first->id)->assertSet('goals', ['days_off', 'credit']);
+        $page->set('goals', [])->call('toggleDate', '2026-11-05')->assertHasNoErrors();
+        $next = BidPackage::factory()->create(['period' => '2026-12']);
+
+        $page->set('contextPackage', (string) $next->id)->call('changeContext')
+            ->assertSet('goals', ['days_off', 'credit'])->assertSet('daysOff', [])->assertSet('selections', []);
+        $page->set('contextPackage', (string) $first->id)->call('changeContext')
+            ->assertSet('goals', [])->assertSet('daysOff', ['2026-11-05']);
+
+        $this->assertSame(['days_off', 'credit'], $user->fresh()->crew_bid_default_goals);
     }
 
     public function test_preferences_reopen_and_close_after_saving_without_changing_bid_order(): void
@@ -619,7 +695,7 @@ class CrewBidsTest extends TestCase
     public function test_save_timestamp_tracks_confirmed_writes_and_survives_reload_and_save_failure(): void
     {
         $this->travelTo(CarbonImmutable::parse('2026-11-15T12:00:00Z'));
-        $package = BidPackage::factory()->create();
+        $package = BidPackage::factory()->create(['period' => '2026-12']);
         $user = User::factory()->admin()->create();
         $page = Livewire::actingAs($user)->test(CrewBids::class)->assertSet('lastSavedAt', null);
 
@@ -692,6 +768,21 @@ class CrewBidsTest extends TestCase
             'february' => ['2027-02', '2027-02-01', '2027-02-28'],
             'leap february' => ['2028-02', '2028-02-01', '2028-02-29'],
         ];
+    }
+
+    public function test_days_off_calendar_places_january_first_under_friday_in_a_sunday_first_week(): void
+    {
+        BidPackage::factory()->create(['period' => '2027-01']);
+        $page = Livewire::actingAs(User::factory()->crewBidsAccess()->create())->test(CrewBids::class);
+        $document = new \DOMDocument;
+        $document->loadHTML($page->html(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $calendar = new \DOMXPath($document);
+        $grid = '//*[@id="bid-days-off-calendar"]';
+
+        $headings = $calendar->query($grid.'/span[not(@aria-hidden)]');
+        $this->assertSame(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], array_map(fn (\DOMNode $heading): string => $heading->textContent, iterator_to_array($headings)));
+        $this->assertSame('2027-01-01', $calendar->evaluate('string('.$grid.'/*[13]/input/@value)'));
+        $this->assertSame('2027-01-03', $calendar->evaluate('string('.$grid.'/*[15]/input/@value)'));
     }
 
     public function test_switching_bid_packages_resets_date_ranges_to_the_new_package_start(): void

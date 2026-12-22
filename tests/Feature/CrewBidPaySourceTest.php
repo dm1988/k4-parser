@@ -9,12 +9,13 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
+use Tests\Concerns\BidsBeforeDeadline;
 use Tests\TestCase;
 
 class CrewBidPaySourceTest extends TestCase
 {
+    use BidsBeforeDeadline;
     use RefreshDatabase;
 
     public function test_verified_originals_restore_distinct_pay_without_changing_published_payload_or_rankings(): void
@@ -68,15 +69,20 @@ class CrewBidPaySourceTest extends TestCase
         $page = Livewire::actingAs($user)->test(CrewBids::class)->set('sort', 'pay');
 
         $page->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F1', 'F2'])
-            ->assertViewHas('allLines', fn (array $lines): bool => $lines['F1']['pay_estimate']->cents === 1095592)
-            ->assertSee('Estimated line value')->assertSee('$10,955.92')
-            ->set('goals', ['pay'])->call('finishSetup')->assertHasNoErrors()->assertSet('sort', 'best')
-            ->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F1', 'F2'])
-            ->assertSee('Maximize pay: Estimated line value · $10,955.92')
-            ->call('loadPayDetails', 'F1')->assertHasNoErrors();
-        TestResponse::fromBaseResponse(response($page->effects['returns'][0]))
-            ->assertSee('2026-11 · Scheduled gross pay')->assertSee('$10,830.95')->assertSee('2026-12 · Carry-in excess-day payment only')->assertSee('$124.97')
-            ->assertSee('50% of scheduled passenger deadhead')->assertDontSee('A complete total is unavailable');
+            ->assertViewHas('allLines', fn (array $lines): bool => $lines['F1']['pay_estimate']->cents === 1095592);
+        $page->assertSee('Estimated line value')->assertSee('$10,955.92')
+            ->set('goals', ['pay'])->call('finishSetup')->assertHasNoErrors()->assertSet('sort', 'best');
+        $page->assertViewHas('lines', fn (array $lines): bool => array_column($lines, 'id') === ['F1', 'F2']);
+        $page->assertSee('Maximize pay: Estimated line value · $10,955.92')
+            ->call('loadPayDetails', 'F1')->assertHasNoErrors()
+            ->assertReturned(function (string $html): bool {
+                foreach (['2026-11 · Scheduled gross pay', '$10,830.95', '2026-12 · Carry-in excess-day payment only', '$124.97', '50% of scheduled passenger deadhead'] as $text) {
+                    $this->assertStringContainsString($text, $html);
+                }
+                $this->assertStringNotContainsString('A complete total is unavailable', $html);
+
+                return true;
+            });
         $this->assertDatabaseCount('crew_bid_pay_profiles', 0);
     }
 

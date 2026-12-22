@@ -156,6 +156,13 @@ class AdminAuthorizationPolicyTest extends TestCase
         $this->get('/admin')->assertForbidden();
     }
 
+    public function test_admin_panel_links_back_to_the_main_site_dashboard(): void
+    {
+        $this->actingAs($this->makeAdminUser());
+
+        $this->get('/admin')->assertOk()->assertSee('href="'.route('dashboard').'"', false)->assertSee('Return to main');
+    }
+
     public function test_restore_force_delete_and_reorder_policy_abilities_match_resource_rules(): void
     {
         $admin = $this->makeAdminUser();

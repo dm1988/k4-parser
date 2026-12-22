@@ -4,7 +4,6 @@
   - TODO Usage
   - Product and UI rules
   - Tasks
-  - After branch merge tasks
   - Completed tasks
 1. Complete numbered tasks in order
 2. Focus on one task at a time indicated by `Current focus: ` in h2 title
@@ -30,176 +29,118 @@ Optionally add references and constraints.
 
 # Tasks
 
-## Unified upload
+Priority order. Production checks come first because they confirm live fuel and upload behavior. The failing test comes next because it hides K4 Bids save-state regressions. OCR tuning follows. Unified upload is the largest change and is last.
 
-Currently: 2 tabs have 2 different upload points, user has to choose
-Goal: Have one unified upload path. Service will determine if a schedule or flight plan has been uploaded.
+## 1. Verify reserve fuel configuration
 
-Cached results: Keep extract schedule and flight plan brief tabs for now. There's not really a better way to render cached results for now.
+**Goal** — Production fleet records carry the approved reserve fuel values.
 
-## Plan: Pest architecture tests
+**Current implementation** — The reserve fuel migration and `AircraftReserveFuelSeeder` exist but have not been confirmed in production.
 
-### Goal
+**Problem** — Fuel planning depends on reserve values that are not yet verified in production.
 
-Add fast architecture tests for established naming conventions and dependency boundaries. Keep the existing PHPUnit unit and feature classes, and catch structural regressions without booting Laravel, accessing the database, or making network requests.
+**Steps** — Confirm the production fleet records, apply the reserve fuel migration, run `AircraftReserveFuelSeeder`, and verify 777 coverage. Leave the 747 additive unset until approved.
 
-### Current implementation
+## 2. Verify Flight Plan Brief uploads in production
 
-- `composer.json` requires PHPUnit `^12.5.12`; the installed version is 12.5.34. Pest and its architecture plugin are not installed. The existing Composer allowance for `pestphp/pest-plugin` permits plugin execution but does not install Pest.
-- `phpunit.xml` discovers `tests/Unit` and `tests/Feature`. CI runs `php artisan test --compact --parallel`; the installed Collision test command switches to Pest when Pest is available. Sail already supports `vendor/bin/sail pest`.
-- The application has Actions, DTOs, Enums, Mappers, ValueObjects, domain services, infrastructure services, and View Models/Presenters. Existing model-convention and Eloquent-guardrail tests verify runtime behavior; they do not enforce namespace dependencies.
-- Naming has intentional variations: Actions expose `handle()`, DTOs include `Flight`, `DutyEvent`, `AirportResolution`, and the abstract `ExtractedEventDTO`; View Models include a factory and `FlightPlanPageData`. DTOs are not uniformly final/readonly, while current ValueObjects are final/readonly.
+**Goal** — Flight Plan Brief PDF uploads work reliably on an iPad and in a fresh browser session.
 
-### Problem
+**Current implementation** — `public/offline-fuel-worker.js` and the Livewire upload diagnostics (`LIVEWIRE_UPLOAD_DIAGNOSTICS`) were added to find where uploaded files are lost.
 
-Naming and layer boundaries can drift without a test failure. A blanket preset would impose conventions the project does not follow, and overly broad dependency bans would reject legitimate PDF/OCR, airport lookup, and presentation behavior.
+**Problem** — Files were being lost on iPad uploads. The fix has not been checked in production.
 
-`AGENTS.md` currently says all tests must be PHPUnit classes and Pest tests must be converted. Its dependency rule also requires approval before adding packages. This planning task does not authorize installation or change those rules.
-
-### Planning outcome: installation and coexistence
-
-- **Does Pest need to be installed?** Yes, to use Pest's `arch()` API. For this PHPUnit 12 project, evaluate `pestphp/pest:^4`; its architecture plugin is included as a dependency, so a separate architecture-plugin requirement is unnecessary. Generic installation instructions now describe Pest 5; do not adopt that major without reviewing its PHPUnit and PHP requirements. [Pest installation](https://pestphp.com/docs/installation), [Pest 4 dependency metadata](https://github.com/pestphp/pest/blob/4.x/composer.json).
-- **Can it run alongside the existing suite?** Yes. Pest builds on PHPUnit and can run existing PHPUnit classes; conversion is unnecessary. Use Pest for architecture tests and retain current behavioral test classes. Verify discovery and the existing parallel runner after installation. Plain PHPUnit is not the runner for Pest `arch()` files. [PHPUnit migration guide](https://pestphp.com/docs/migrating-from-phpunit-guide).
-- **Version resolution needs review.** The inspected Pest 4 branch restricts its PHPUnit patch version to 12.5.33, below the installed 12.5.34. Released package constraints may differ. Inspect a Composer dry run and review any proposed downgrade or other package changes before installation; PHP/major-version compatibility alone is insufficient.
-- **Prerequisite for implementation:** explicitly authorize the development dependency and a narrow exception permitting Pest architecture tests, while retaining PHPUnit class tests elsewhere. If retaining the current rules is preferred, use PHPUnit classes for these rules instead; naming checks can use reflection, while dependency checks need reliable source analysis. Pest is optional for the architectural goal.
-
-### Proposed implementation
-
-1. Confirm Sail is available. After the prerequisite decisions, resolve a compatible Pest 4 release through Sail with a Composer dry run and review the dependency delta. Preserve the PHPUnit requirement where compatible. Initialize only the necessary Pest configuration; do not convert existing tests or install Drift, browser, or Livewire plugins for static architecture checks.
-2. Put `NamingTest.php` and `LayeringTest.php` under `tests/Unit/Architecture`, which the existing Unit suite already discovers. Keep architecture tests independent of `Tests\TestCase`, `RefreshDatabase`, and global Laravel hooks. Check any generated `tests/Pest.php` configuration so it does not rebind existing tests or boot Laravel for architecture files.
-3. Audit each proposed rule against the current source, then implement the naming and dependency rules below. Use recursive namespace discovery so new classes are covered automatically. Keep exceptions limited to exact classes with a stated reason; report unexpected violations before deciding on production refactors.
-4. Verify source analysis detects actual dependencies, including fully qualified references, type declarations, inheritance, and trait use; avoid import-only regex checks. Static class rules do not prove absence of dynamic container lookups, runtime I/O, or logic inside Blade. Keep behavioral tests and Larastan responsible for their existing concerns.
-5. Confirm architecture files are included by the normal runner and existing CI command. Use the focused architecture command locally; avoid a second CI invocation that runs the same architecture tests twice. Update this entry with implementation outcomes and validation counts.
-
-### Initial rules
-
-| Scope | Rule | Existing allowances |
-| --- | --- | --- |
-| Application declarations | Namespace and declaration names match PSR-4 paths and case. Enums are enums; Models extend Eloquent Model; Controllers extend the application Controller except the base Controller itself. | Reuse current Laravel/Filament structure. |
-| Names | Requests end in `Request`, Policies in `Policy`, Mappers in `Mapper`, and Flight Release Presenters in `Presenter`. Actions expose public `handle()`. ValueObjects remain final/readonly. | Policy concern traits are excluded from the class suffix rule. No universal DTO/View Model suffix, Action suffix, `__invoke()`, or application-wide final/readonly rule. |
-| DTOs, ValueObjects, Enums | No dependencies on Actions, application Models, Services, Http, Livewire, Filament, or View namespaces. | Allow other data types, enums, exceptions, PHP interfaces, Carbon, and Laravel support utilities already in use. |
-| Domain parsing/services, Mappers, Infrastructure | No dependency on Http Controllers/Requests, Livewire, Filament, or View classes. | Services may use Models, lookup clients, cache, logging, PDF/OCR, and framework contracts. Do not ban all framework dependencies. |
-| Flight Plan parsing | Preserve the direction toward data types and extraction helpers; prevent presentation dependencies. | `FlightCrewExtractor` legitimately uses `Schedule\Extractor\CrewListParser`. PDF/text and route extractors have legitimate I/O/cache/lookup dependencies. Do not assume every extractor is pure. |
-| View Models and Presenters | No dependency on Models, extraction Actions, Infrastructure, lookup clients, or document extractors. | Allow DTOs, ValueObjects, Enums, presentation helpers, and the existing `RoutePresenter` dependency on `FlightTypeClassifier`. Actions may build View Models, as `BuildFlightPlanPageData` already does. |
-
-Use targeted expectations rather than blanket presets, strict-types requirements, line-count limits, or an invented repository layer. [Architecture expectations](https://pestphp.com/docs/arch-testing).
-
-### Acceptance and validation for implementation
-
-- Naming and layering violations identify the offending class and rule. Newly added classes are discovered, and a rule fails if its intended scope unexpectedly matches no declarations.
-- Demonstrate failure for a deliberate naming violation and a forbidden dependency, then restore the valid source. Include a fully qualified dependency case to catch checks that only inspect imports. Keep any checker fixtures within the test suite and outside application discovery.
-- Run `vendor/bin/sail pest --compact tests/Unit/Architecture`, then focused existing PHPUnit files through `vendor/bin/sail artisan test --compact`, including a DTO test and an existing Livewire lifecycle test. Verify the normal runner discovers the architecture files and review the parallel runner without running the entire suite at this checkpoint.
-- Run Pint after PHP changes and Larastan once at final integration. Record results here. No packages, test files, configuration, or application code changed during planning; executable validation remains for implementation.
-
-Planning commit message: `docs: plan Pest architecture tests and adoption constraints`
-
-Implementation commit message: `test: enforce application naming and layer boundaries`
-
-## Make OCR resolution configurable
-
-You're currently rendering at 200 DPI.
-That's reasonable for many documents, but flight schedules can contain small text, especially aircraft registrations, flight numbers, and timestamps.
-I would make DPI configurable, with 300 as an option for difficult documents.
-
-## Don't force PSM 6 for every document
-
-Your current command:
-
-```php
-[
-    $tesseract,
-    $imagePath,
-    'stdout',
-    '--psm', '6',
-]
-```
-
-PSM 6 assumes a single uniform block of text.
-That can be effective for flight plan sections, but schedules with multiple columns or complex layouts may benefit from PSM 3 or 4.
-I'd make page segmentation mode configurable per extraction call.
-
-# After branch merge tasks
-
-## Verify reserve fuel configuration
-
-Confirm the production fleet records, apply the reserve fuel migration, run `AircraftReserveFuelSeeder`, and verify 777 coverage. Leave the 747 additive unset until approved.
-
-## Verify Flight Plan Brief uploads in production
+**Steps**
 
 - After deploying `public/offline-fuel-worker.js`, open the fuel calculator online on an iPad. Let the worker activate, reload Flight Plan Brief, and retry the PDF. Confirm one uploaded file, one returned path, and the `completion_received` event. If file loss persists, investigate WebKit before changing upload limits.
 - Rebuild the configuration and route caches and reload PHP-FPM after deployment. Temporarily enable upload diagnostics and refresh configuration. Check the web request’s `php_sapi`, PHP limits, and effective Nginx limit (20M or 30M).
 - In a fresh browser session, verify valid uploads, invalid-file feedback, retry, and repeated uploads. Empty requests should return 422 and completion errors should clear the loading state.
 
+## 3. Fix the Livewire save-state JavaScript test
+
+**Goal** — `tests/JavaScript/crew-bids.test.js` exercises the saved, unsaved and review assertions against the installed Livewire bundle.
+
+**Current implementation** — Lines 7–10 slice `vendor/livewire/livewire/dist/livewire.esm.js` up to `import_alpinejs6.default.magic("wire"`.
+
+**Problem** — The generated variable names change between Livewire builds. The installed build uses `import_alpinejs5`, so the slice includes an ES module export and the VM raises a syntax error before any assertion runs. This is the `reserved dirty alias` failure noted in recent tasks. It was finding P3 of the K4 Bids production readiness review.
+
+**Steps** — Exercise the public behavior without depending on generated variable names. Verify the saved, unsaved and review assertions run.
+
+## 4. Make OCR resolution configurable
+
+**Goal** — Difficult documents can be rendered at 300 DPI.
+
+**Current implementation** — `PdfImagePageTextExtractor` rasterizes Flight Plan PDF pages with `pdftoppm -r 200 -gray`. The OCR page cache key includes `r200-gray-psm6`.
+
+**Problem** — 200 DPI is reasonable for many documents, but small text such as aircraft registrations, flight numbers and timestamps can be misread.
+
+**Constraints** — Include the resolution in the cache key so results from different settings are cached separately.
+
+## 5. Don't force PSM 6 for every document
+
+**Goal** — Page segmentation mode can be set per extraction call.
+
+**Current implementation** — Tesseract runs with `--psm 6` in `ScheduleInputResolver::runOcr()` for schedules and in `PdfImagePageTextExtractor` for Flight Plan pages.
+
+**Problem** — PSM 6 assumes a single uniform block of text. It suits flight plan sections, but schedules with multiple columns or complex layouts may read better with PSM 3 or 4.
+
+**Constraints** — Shares the extractor and cache key with task 4, so do it right after.
+
+## 6. Unified upload
+
+**Goal** — One upload path. The service determines whether a schedule or a flight plan was uploaded.
+
+**Current implementation** — The schedule extractor (`components/extract/form.blade.php`) and Flight Plan Brief (`livewire/flight-plan-brief.blade.php`) each have their own upload, so the user has to choose.
+
+**Problem** — Users must know which tab handles their document before uploading.
+
+**Constraints** — Keep the Extract Schedule and Flight Plan Brief tabs to show cached results. There is no better way to render them yet.
+
 # Completed Tasks
 
-## Completed: Crew bid prediction priority 6 — Monte Carlo forecasting
+Usage: keep only the 5 most recent completed tasks. Add the newest at the top, just below this line.
 
-Outcome (2026-12-16). Added an uncalibrated closing forecast beside the current hold. Known bids stay fixed. Each matched, eligible senior without a bid samples a submitted order from the 10 bidders nearest in seniority. A queued job runs 500 seeded scenarios. Results are cached by a hash of capacities, senior bids, outstanding seniors, the viewer's order and the model version. The forecast shows qualitative bands instead of percentages until it has been calibrated against awards. Scenarios count as unknown when a choice outside the package decides the result. Unresolved senior ranks are reported but not modeled. Late revisions and historical behavior (priority 7) are not modeled yet. Requires the monthly bid list import.
+## Completed: Sunday-first K4 Bids days-off calendar
 
-Commit message `feat: forecast the closing bid hold with Monte Carlo scenarios`
+The days-off picker now matches the awards calendar's Sunday-first week. Dates align with weekday headings and keep their UTC labels.
 
-## Completed: Resolve monthly bid Pint failures
+Commit message `fix: start K4 bid days-off calendars on Sunday`
 
-Pint corrected argument spacing in the monthly bid prediction test. The monthly bid list service already matched Pint’s formatting rules.
+## Completed: K4 Bids default goals
 
-Commit message `style: fix spacing in monthly bid prediction test`
+Profile settings now save the user's ordered default goals for new bid lists, including lists created by Sync from K4. Existing lists retain their saved goals. Days off and start city stay with each list. Apply the user default goals migration during deployment.
 
-## Completed: Resolve Larastan warning in the remember-token setter
+Commit message `feat: save default K4 bid goals in user profiles`
 
-Documented that `User::setRememberToken()` accepts mixed input because the device token provider can pass non-string values to Laravel’s fallback. The setter still clears the token for empty or invalid values.
+## Completed: K4 Bids production readiness fixes (P1–P2)
 
-Commit message `fix: document accepted remember-token values for Larastan`
+Outcome (2026-12-21). Both P1 and both P2 findings from the production readiness review are fixed. P3 moved to Tasks.
 
-## Completed: Monthly bid list uploads and portal import
+- **Unresolved bids blocked future months.** An uncertain submission now blocks further submissions for the affected month. After rollover, the original attempt remains in the audit trail and the next month can proceed. If Kalitta publishes a newer revision within the same month, use **Check portal report only** on the old attempt. The app records the context change and leaves the original outcome unknown. Check the current choices in Kalitta before starting a fresh comparison.
+- **A status check could clear the guard during a send.** The app records the send as active before contacting Kalitta. Reconciliation waits until the send finishes or five minutes have elapsed after an interruption. The recovery check is read-only, and conditional updates prevent a late response from replacing a reconciled result.
+- **Sync could overwrite a draft after reading a closed window.** Sync keeps the draft and records the submitted order when the live report says Closed, including when an older Open cache entry survives a failed write.
+- **A slow shared refresh could replace newer personal confirmation.** Shared refreshes now record when the read began. The closed-window page prefers the personal check when reads overlap and warns if a shared order may predate a submission. Existing snapshots with no start time remain available as a fallback.
 
-Outcome (2026-12-16). The package upload dialog accepts the monthly workbook alongside the package documents. Admins can also upload it from an existing package. Both worksheet headings must match the package month, and the two rosters save together. Filament shows import status by month and fleet. The portal imports any missing rosters when the workbook is available, including for packages already imported.
+132 focused PHP tests passed, including the rollover, concurrent send, interrupted send, cache failure and overlapping refresh scenarios. Pint and Larastan passed. No live portal operations were performed. Apply the shared snapshot timestamp migration during deployment.
 
-Commit message `feat: import monthly bid lists from package uploads and CrewBids`
+Commit message `fix: harden K4 Bids submission recovery and sync`
 
-## Completed: Crew bid prediction priorities 1–5
+## Completed: Bids: Bid window closed - try sandbox mode
 
-Outcome (2026-12-16). Added monthly roster import, senior coverage, current hold and fallback warnings, and encrypted 90-day history with change explanations. The dated pilot list still governs allocation. Unmatched and conflicting monthly ranks remain unresolved. Import each fleet with `vendor/bin/sail artisan crew-bids:import-monthly-list "storage/app/private/Bid_Packages/January 2027 Bid List.xlsx" 2027-01 777 --no-interaction`. Add `--dry-run` to preview counts.
+Outcome (2026-12-21). K4 Bids and the submission page show whether the bid window is open, closed or not confirmed. The status comes from the Bid Sheet and is saved per month and fleet each time a user's signed-in K4 check, shared refresh or submission reads it. Without a usable check, the app uses the contract deadline (2100Z on the 16th of the prior month) and labels it as such. Open checks do not outlive that deadline, and an older Closed check from before it counts as not confirmed. While it is closed, K4 Bids hides the lines, preferences and My bid list, and the server rejects changes to them. Submitted bids are listed on the page under the closed notice, from the user's own K4 check or, for a verified employee number, a newer shared refresh. Unless the window is open, users can start a sandbox with a copy of their list and practice submitting. Practice changes are not saved or sent; pay adjustments still save. The K4 sync page is also blocked while the window is closed; if Kalitta reports the close during a sync, the submitted bids are recorded and the saved list is kept. Submission still checks the live status.
 
-Commit message `feat: show monthly bid coverage, current holds, fallback risk and projection changes`
+The status lives in the cache, so clearing the cache falls back to the contract deadline until the next check. The portal was unreachable during this work, so the status has only been tested against saved Bid Sheet fixtures. The notice was checked in Chrome at two widths in both themes; the full page has not been checked in a browser. The bid and architecture tests, Pint, Larastan and the build passed. The `reserved dirty alias` JavaScript test still fails as before.
 
-## Completed: Document January 2027 bid prediction movement
+Commit message `feat: show the bid window status and add a bid sandbox`
 
-Outcome (2026-12-16). Recorded the F37 to F19 projection change, receipt comparison and proposed forecasting improvements in `docs/BID_PREDICTION_PERFORMANCE.md`. The January award remains unconfirmed.
+## Completed: Restore a passing full test suite
 
-Commit message `docs: record January 777 FO prediction movement and forecasting plan`
+(2026-12-20) The full suite had 13 failures on `main`.
 
-## Completed: General subscription model
+- `phpunit.xml` now sets `FEATURES_FLIGHT_RELEASE_FOR_ALL_USERS` and `FEATURES_SCHEDULE_EXTRACTOR_DUTY_EXPORT_FOR_ALL_USERS` to `false`. A local `.env` set the first to `true`, which opened the Flight Plan Brief to every user and broke four authorization tests.
+- `UserModelTest` now lists the `crew_bid_fleet_preference` fillable attribute.
+- An unavailable awards selection in K4 Bids now aborts with 404 instead of throwing `ModelNotFoundException`, so Livewire tests see the 404 that real requests already return.
+- The Sail image dated from 2026-07-27, before Poppler was added to `docker/8.4/Dockerfile`. Rebuilding it with `vendor/bin/sail build laravel.test` and recreating the container provided `pdftotext` and `pdftoppm`. That fixed the six award PDF tests and the image-only OCR test.
 
-- [x] Documented the proposed paid service and interactive free preview in [Subscription model](docs/SUBSCRIPTION_MODEL.md).
-- Commit message: `docs: outline the K4 Parser subscription and free preview`
-Usage: append most recent completed items to the top, just below this line. Retain up to 5 completed H2 tasks.
+The full parallel suite passed: 2,046 tests passed and 15 were skipped. Pint passed and Larastan reported no errors.
 
-## Completed: Record K4 Bids usage
-
-(2026-12-15) The app counts K4 Bids page loads and workspace saves per user and UTC day. The admin dashboard shows active users, opens, saves and K4 submissions for the last 30 days. Line choices and preferences are not recorded, and a failed count never blocks a save. Counting starts at deployment, while K4 submissions come from existing records.
-
-Run the `create_crew_bid_usages_table` migration when deploying. Sail passed seven new tests and the related bid tests that can run locally. Three award PDF tests need `pdftotext`, which the container lacks. The count was checked on MySQL. Pint passed, and Larastan reported only the existing `User.php` finding.
-
-Commit message: `feat: record K4 Bids usage for admins`
-
-## Completed: Stop iPhone swipes from reordering My bid list
-
-(2026-12-15) Livewire checks for drag handles once, so a list that started empty made whole rows draggable and blocked scrolling. The list now names its handle, and touch needs a 250 ms hold on the handle before a drag starts. Move, Up, Down, Position, Remove and the handle are at least 44 by 44 px, and touch devices show a short hint.
-
-Simulated iPhone touches in headless Chrome reproduced the reorder and confirmed the fix on the rendered drawer. It has not been tested on a physical iPhone. Sail passed 128 focused tests, and Pint and the frontend build passed. The `reserved dirty alias` JavaScript test still fails as before.
-
-Commit message: `fix: keep iPhone swipes from reordering the bid list`
-
-## Completed: Make bulk add reflect unselected matches
-
-(2026-12-15) The header and My bid list actions show how many matching lines are not yet selected. They are disabled and show All N matches already added when nothing is left to add, or No matches to add when the filters return nothing. Phone widths show a shorter visible label with the full text for screen readers. Existing choices keep their order.
-
-Sail passed the focused crew-bid tests, and Pint and the frontend build passed. Larastan reported the existing `User.php` line 180 finding. The JavaScript test for the `reserved dirty alias` still fails while loading the installed Livewire bundle. The layout has not been checked in a browser.
-
-Commit message: `feat: show unselected match counts on bulk add`
-
-## Completed: Show hold projections in My bid list
-
-(2026-12-15) My bid list labels the Likely hold and Projected unavailable choices. Browser cards show a visible Projected unavailable label instead of dimming. Bid order and prediction logic are unchanged. The layout has not been checked in a browser.
-
-Commit message: `feat: label hold projections in the bid list and line browser`
+Commit message: `fix: isolate test feature flags and return 404 for unavailable award reports`

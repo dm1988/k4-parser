@@ -21,6 +21,8 @@ class UserModelTest extends TestCase
             'airline_icao_code',
             'flight_tracker_preference',
             'crew_bid_seat_preference',
+            'crew_bid_fleet_preference',
+            'crew_bid_default_goals',
             'crew_bids_access',
             'crew_pay_settings',
             'email_verified_at',
