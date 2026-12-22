@@ -4,7 +4,6 @@
   - TODO Usage
   - Product and UI rules
   - Tasks
-  - After branch merge tasks
   - Completed tasks
 1. Complete numbered tasks in order
 2. Focus on one task at a time indicated by `Current focus: ` in h2 title
@@ -29,83 +28,76 @@ Optionally add references and constraints.
 - Every interactive control needs keyboard access, visible focus, an accessible name, and a useful loading/empty/error state.
 
 # Tasks
-## K4 Bids production readiness review (2026-12-21)
 
-**Outcome** — Both P1 and both P2 findings are fixed. P3 remains open.
+Priority order. Production checks come first because they confirm live fuel and upload behavior. The failing test comes next because it hides K4 Bids save-state regressions. OCR tuning follows. Unified upload is the largest change and is last.
 
-**P1 resolved — Unresolved bids blocked future months.** An uncertain submission now blocks further submissions for the affected month. After rollover, the original attempt remains in the audit trail and the next month can proceed. If Kalitta publishes a newer revision within the same month, use **Check portal report only** on the old attempt. The app records the context change and leaves the original outcome unknown. Check the current choices in Kalitta before starting a fresh comparison.
+## 1. Verify reserve fuel configuration
 
-**P1 resolved — A status check could clear the guard during a send.** The app records the send as active before contacting Kalitta. Reconciliation waits until the send finishes or five minutes have elapsed after an interruption. The recovery check is read-only, and conditional updates prevent a late response from replacing a reconciled result.
+**Goal** — Production fleet records carry the approved reserve fuel values.
 
-**P2 resolved — Sync could overwrite a draft after reading a closed window.** Sync keeps the draft and records the submitted order when the live report says Closed, including when an older Open cache entry survives a failed write.
+**Current implementation** — The reserve fuel migration and `AircraftReserveFuelSeeder` exist but have not been confirmed in production.
 
-**P2 resolved — A slow shared refresh could replace newer personal confirmation.** Shared refreshes now record when the read began. The closed-window page prefers the personal check when reads overlap and warns if a shared order may predate a submission. Existing snapshots with no start time remain available as a fallback.
+**Problem** — Fuel planning depends on reserve values that are not yet verified in production.
 
-**P3 — The Livewire save-state test fails before its assertions.** `tests/JavaScript/crew-bids.test.js:7–10` slices the vendor bundle using `import_alpinejs6`. The installed build uses `import_alpinejs5`, so the slice includes an ES module export and the VM raises a syntax error. Exercise the public behavior without depending on generated variable names. Verify the saved, unsaved and review assertions run.
+**Steps** — Confirm the production fleet records, apply the reserve fuel migration, run `AircraftReserveFuelSeeder`, and verify 777 coverage. Leave the 747 additive unset until approved.
 
-**Verification** — 132 focused PHP tests passed, including the rollover, concurrent send, interrupted send, cache failure and overlapping refresh scenarios. Pint and Larastan passed. No live portal operations were performed.
+## 2. Verify Flight Plan Brief uploads in production
 
-**Deployment** — Apply the shared snapshot timestamp migration with this change.
+**Goal** — Flight Plan Brief PDF uploads work reliably on an iPad and in a fresh browser session.
 
-Commit message `fix: harden K4 Bids submission recovery and sync`
+**Current implementation** — `public/offline-fuel-worker.js` and the Livewire upload diagnostics (`LIVEWIRE_UPLOAD_DIAGNOSTICS`) were added to find where uploaded files are lost.
 
-## Unified upload
+**Problem** — Files were being lost on iPad uploads. The fix has not been checked in production.
 
-Currently: 2 tabs have 2 different upload points, user has to choose
-Goal: Have one unified upload path. Service will determine if a schedule or flight plan has been uploaded.
-
-Cached results: Keep extract schedule and flight plan brief tabs for now. There's not really a better way to render cached results for now.
-
-## Make OCR resolution configurable
-
-You're currently rendering at 200 DPI.
-That's reasonable for many documents, but flight schedules can contain small text, especially aircraft registrations, flight numbers, and timestamps.
-I would make DPI configurable, with 300 as an option for difficult documents.
-
-## Don't force PSM 6 for every document
-
-Your current command:
-
-```php
-[
-    $tesseract,
-    $imagePath,
-    'stdout',
-    '--psm', '6',
-]
-```
-
-PSM 6 assumes a single uniform block of text.
-That can be effective for flight plan sections, but schedules with multiple columns or complex layouts may benefit from PSM 3 or 4.
-I'd make page segmentation mode configurable per extraction call.
-
-# After branch merge tasks
-
-## Verify reserve fuel configuration
-
-Confirm the production fleet records, apply the reserve fuel migration, run `AircraftReserveFuelSeeder`, and verify 777 coverage. Leave the 747 additive unset until approved.
-
-## Verify Flight Plan Brief uploads in production
+**Steps**
 
 - After deploying `public/offline-fuel-worker.js`, open the fuel calculator online on an iPad. Let the worker activate, reload Flight Plan Brief, and retry the PDF. Confirm one uploaded file, one returned path, and the `completion_received` event. If file loss persists, investigate WebKit before changing upload limits.
 - Rebuild the configuration and route caches and reload PHP-FPM after deployment. Temporarily enable upload diagnostics and refresh configuration. Check the web request’s `php_sapi`, PHP limits, and effective Nginx limit (20M or 30M).
 - In a fresh browser session, verify valid uploads, invalid-file feedback, retry, and repeated uploads. Empty requests should return 422 and completion errors should clear the loading state.
 
+## 3. Fix the Livewire save-state JavaScript test
+
+**Goal** — `tests/JavaScript/crew-bids.test.js` exercises the saved, unsaved and review assertions against the installed Livewire bundle.
+
+**Current implementation** — Lines 7–10 slice `vendor/livewire/livewire/dist/livewire.esm.js` up to `import_alpinejs6.default.magic("wire"`.
+
+**Problem** — The generated variable names change between Livewire builds. The installed build uses `import_alpinejs5`, so the slice includes an ES module export and the VM raises a syntax error before any assertion runs. This is the `reserved dirty alias` failure noted in recent tasks. It was finding P3 of the K4 Bids production readiness review.
+
+**Steps** — Exercise the public behavior without depending on generated variable names. Verify the saved, unsaved and review assertions run.
+
+## 4. Make OCR resolution configurable
+
+**Goal** — Difficult documents can be rendered at 300 DPI.
+
+**Current implementation** — `PdfImagePageTextExtractor` rasterizes Flight Plan PDF pages with `pdftoppm -r 200 -gray`. The OCR page cache key includes `r200-gray-psm6`.
+
+**Problem** — 200 DPI is reasonable for many documents, but small text such as aircraft registrations, flight numbers and timestamps can be misread.
+
+**Constraints** — Include the resolution in the cache key so results from different settings are cached separately.
+
+## 5. Don't force PSM 6 for every document
+
+**Goal** — Page segmentation mode can be set per extraction call.
+
+**Current implementation** — Tesseract runs with `--psm 6` in `ScheduleInputResolver::runOcr()` for schedules and in `PdfImagePageTextExtractor` for Flight Plan pages.
+
+**Problem** — PSM 6 assumes a single uniform block of text. It suits flight plan sections, but schedules with multiple columns or complex layouts may read better with PSM 3 or 4.
+
+**Constraints** — Shares the extractor and cache key with task 4, so do it right after.
+
+## 6. Unified upload
+
+**Goal** — One upload path. The service determines whether a schedule or a flight plan was uploaded.
+
+**Current implementation** — The schedule extractor (`components/extract/form.blade.php`) and Flight Plan Brief (`livewire/flight-plan-brief.blade.php`) each have their own upload, so the user has to choose.
+
+**Problem** — Users must know which tab handles their document before uploading.
+
+**Constraints** — Keep the Extract Schedule and Flight Plan Brief tabs to show cached results. There is no better way to render them yet.
+
 # Completed Tasks
-Usage: only keep 5 most recent completed tasks. Newest completed tasks go to top of list.
-## Completed: Bids: Bid window closed - try sandbox mode
 
-Outcome (2026-12-21). K4 Bids and the submission page show whether the bid window is open, closed or not confirmed. The status comes from the Bid Sheet and is saved per month and fleet each time a user's signed-in K4 check, shared refresh or submission reads it. Without a usable check, the app uses the contract deadline (2100Z on the 16th of the prior month) and labels it as such. Open checks do not outlive that deadline, and an older Closed check from before it counts as not confirmed. While it is closed, K4 Bids hides the lines, preferences and My bid list, and the server rejects changes to them. Submitted bids are listed on the page under the closed notice, from the user's own K4 check or, for a verified employee number, a newer shared refresh. Unless the window is open, users can start a sandbox with a copy of their list and practice submitting. Practice changes are not saved or sent; pay adjustments still save. The K4 sync page is also blocked while the window is closed; if Kalitta reports the close during a sync, the submitted bids are recorded and the saved list is kept. Submission still checks the live status.
-
-The status lives in the cache, so clearing the cache falls back to the contract deadline until the next check. The portal was unreachable during this work, so the status has only been tested against saved Bid Sheet fixtures. The notice was checked in Chrome at two widths in both themes; the full page has not been checked in a browser. The bid and architecture tests, Pint, Larastan and the build passed. The `reserved dirty alias` JavaScript test still fails as before.
-
-Commit message `feat: show the bid window status and add a bid sandbox`
-
-## Completed: K4 Bids default goals
-
-Profile settings now save the user's ordered default goals for new bid lists, including lists created by Sync from K4. Existing lists retain their saved goals. Days off and start city stay with each list. Apply the user default goals migration during deployment.
-
-Commit message `feat: save default K4 bid goals in user profiles`
+Usage: keep only the 5 most recent completed tasks. Add the newest at the top, just below this line.
 
 ## Completed: Sunday-first K4 Bids days-off calendar
 
@@ -113,53 +105,32 @@ The days-off picker now matches the awards calendar's Sunday-first week. Dates a
 
 Commit message `fix: start K4 bid days-off calendars on Sunday`
 
-## Completed: Clean up merged branches
+## Completed: K4 Bids default goals
 
-Outcome (2026-12-19). Deleted nine merged local branches and 14 merged branches on GitHub. The pay-audit documentation branch had merged into `pilot-flight-lifecycle`. Pruned 14 additional tracking references for branches that were already absent from GitHub. Verified the remaining refs against GitHub and retained the branches involved in open pull requests.
+Profile settings now save the user's ordered default goals for new bid lists, including lists created by Sync from K4. Existing lists retain their saved goals. Days off and start city stay with each list. Apply the user default goals migration during deployment.
 
-Commit message `docs: record merged branch cleanup`
+Commit message `feat: save default K4 bid goals in user profiles`
 
-## Completed: Crew bid prediction priority 6 — Monte Carlo forecasting
+## Completed: K4 Bids production readiness fixes (P1–P2)
 
-Outcome (2026-12-16). Added an uncalibrated closing forecast beside the current hold. Known bids stay fixed. Each matched, eligible senior without a bid samples a submitted order from the 10 bidders nearest in seniority. A queued job runs 500 seeded scenarios. Results are cached by a hash of capacities, senior bids, outstanding seniors, the viewer's order and the model version. The forecast shows qualitative bands instead of percentages until it has been calibrated against awards. Scenarios count as unknown when a choice outside the package decides the result. Unresolved senior ranks are reported but not modeled. Late revisions and historical behavior (priority 7) are not modeled yet. Requires the monthly bid list import.
+Outcome (2026-12-21). Both P1 and both P2 findings from the production readiness review are fixed. P3 moved to Tasks.
 
-Commit message `feat: forecast the closing bid hold with Monte Carlo scenarios`
+- **Unresolved bids blocked future months.** An uncertain submission now blocks further submissions for the affected month. After rollover, the original attempt remains in the audit trail and the next month can proceed. If Kalitta publishes a newer revision within the same month, use **Check portal report only** on the old attempt. The app records the context change and leaves the original outcome unknown. Check the current choices in Kalitta before starting a fresh comparison.
+- **A status check could clear the guard during a send.** The app records the send as active before contacting Kalitta. Reconciliation waits until the send finishes or five minutes have elapsed after an interruption. The recovery check is read-only, and conditional updates prevent a late response from replacing a reconciled result.
+- **Sync could overwrite a draft after reading a closed window.** Sync keeps the draft and records the submitted order when the live report says Closed, including when an older Open cache entry survives a failed write.
+- **A slow shared refresh could replace newer personal confirmation.** Shared refreshes now record when the read began. The closed-window page prefers the personal check when reads overlap and warns if a shared order may predate a submission. Existing snapshots with no start time remain available as a fallback.
 
-## Completed: Resolve monthly bid Pint failures
+132 focused PHP tests passed, including the rollover, concurrent send, interrupted send, cache failure and overlapping refresh scenarios. Pint and Larastan passed. No live portal operations were performed. Apply the shared snapshot timestamp migration during deployment.
 
-Pint corrected argument spacing in the monthly bid prediction test. The monthly bid list service already matched Pint’s formatting rules.
+Commit message `fix: harden K4 Bids submission recovery and sync`
 
-Commit message `style: fix spacing in monthly bid prediction test`
+## Completed: Bids: Bid window closed - try sandbox mode
 
-## Completed: Resolve Larastan warning in the remember-token setter
+Outcome (2026-12-21). K4 Bids and the submission page show whether the bid window is open, closed or not confirmed. The status comes from the Bid Sheet and is saved per month and fleet each time a user's signed-in K4 check, shared refresh or submission reads it. Without a usable check, the app uses the contract deadline (2100Z on the 16th of the prior month) and labels it as such. Open checks do not outlive that deadline, and an older Closed check from before it counts as not confirmed. While it is closed, K4 Bids hides the lines, preferences and My bid list, and the server rejects changes to them. Submitted bids are listed on the page under the closed notice, from the user's own K4 check or, for a verified employee number, a newer shared refresh. Unless the window is open, users can start a sandbox with a copy of their list and practice submitting. Practice changes are not saved or sent; pay adjustments still save. The K4 sync page is also blocked while the window is closed; if Kalitta reports the close during a sync, the submitted bids are recorded and the saved list is kept. Submission still checks the live status.
 
-Documented that `User::setRememberToken()` accepts mixed input because the device token provider can pass non-string values to Laravel’s fallback. The setter still clears the token for empty or invalid values.
+The status lives in the cache, so clearing the cache falls back to the contract deadline until the next check. The portal was unreachable during this work, so the status has only been tested against saved Bid Sheet fixtures. The notice was checked in Chrome at two widths in both themes; the full page has not been checked in a browser. The bid and architecture tests, Pint, Larastan and the build passed. The `reserved dirty alias` JavaScript test still fails as before.
 
-Commit message `fix: document accepted remember-token values for Larastan`
-
-## Completed: Monthly bid list uploads and portal import
-
-Outcome (2026-12-16). The package upload dialog accepts the monthly workbook alongside the package documents. Admins can also upload it from an existing package. Both worksheet headings must match the package month, and the two rosters save together. Filament shows import status by month and fleet. The portal imports any missing rosters when the workbook is available, including for packages already imported.
-
-Commit message `feat: import monthly bid lists from package uploads and CrewBids`
-
-## Completed: Crew bid prediction priorities 1–5
-
-Outcome (2026-12-16). Added monthly roster import, senior coverage, current hold and fallback warnings, and encrypted 90-day history with change explanations. The dated pilot list still governs allocation. Unmatched and conflicting monthly ranks remain unresolved. Import each fleet with `vendor/bin/sail artisan crew-bids:import-monthly-list "storage/app/private/Bid_Packages/January 2027 Bid List.xlsx" 2027-01 777 --no-interaction`. Add `--dry-run` to preview counts.
-
-Commit message `feat: show monthly bid coverage, current holds, fallback risk and projection changes`
-
-## Completed: Document January 2027 bid prediction movement
-
-Outcome (2026-12-16). Recorded the F37 to F19 projection change, receipt comparison and proposed forecasting improvements in `docs/BID_PREDICTION_PERFORMANCE.md`. The January award remains unconfirmed.
-
-Commit message `docs: record January 777 FO prediction movement and forecasting plan`
-
-## Completed: General subscription model
-
-- [x] Documented the proposed paid service and interactive free preview in [Subscription model](docs/SUBSCRIPTION_MODEL.md).
-- Commit message: `docs: outline the K4 Parser subscription and free preview`
-Usage: append most recent completed items to the top, just below this line. Retain up to 5 completed H2 tasks.
+Commit message `feat: show the bid window status and add a bid sandbox`
 
 ## Completed: Restore a passing full test suite
 
@@ -173,46 +144,3 @@ Usage: append most recent completed items to the top, just below this line. Reta
 The full parallel suite passed: 2,046 tests passed and 15 were skipped. Pint passed and Larastan reported no errors.
 
 Commit message: `fix: isolate test feature flags and return 404 for unavailable award reports`
-
-## Completed: Architecture tests for naming and layer boundaries
-
-(2026-12-19) Added PHPUnit architecture tests in `tests/Unit/Architecture` instead of Pest. Installing Pest 4 would have added 13 dev packages and downgraded PHPUnit from 12.5.37 to 12.5.33, so it was declined. A test-only reader uses `nikic/php-parser`, which PHPUnit's code coverage already requires, to parse `app/` without booting Laravel. It resolves fully qualified names, types, inheritance, traits, attributes, `::class` references and class imports. Imports also cover types that appear only in docblocks.
-
-- Naming: PSR-4 path and case, enums, Eloquent models, controllers, the Request, Policy, Mapper and Presenter suffixes, public `handle()` on Actions, and final readonly ValueObjects.
-- Layering: DTOs, ValueObjects and Enums; Services and Mappers; Flight Plan extractors; and View Models and Presenters. Each rule fails if its scope matches nothing, and no exceptions remain.
-- Fixed the existing violations without changing behavior:
-  - `CrewBidsPageDataFactory` is now the `BuildCrewBidsPageData` Action.
-  - `CrewBidsPageData` moved to `App\View\Models` and carries `BidPackageSummary` and `BidPackageDraftPreview` DTOs from the new `BidPackageMapper` instead of `BidPackage` models.
-  - The Blade views read the DTO fields and link to packages by ID.
-  - `CrewBidContextOptions` takes package summaries and award report periods.
-  - The submitted bid comparison queries moved to the `BuildSubmittedBidComparison` Action. `SubmittedBidComparisonViewModel::fromSubmitted()` now only calculates the rows.
-  - `AwardedBidSchedule` and `BidAwardsPageData` return `Flight` DTOs, and the Livewire component builds the flight cards.
-  - `CrewBidLineId` is readonly.
-
-Temporary probes for a misnamed Mapper, a fully qualified `\App\Models\User` in a DTO, a mutable ValueObject and a namespace case mismatch each failed with the class and rule named, and were then removed. Sail ran the 18 architecture tests, normally and in parallel, together with the 38 crew-bid feature files. Of the 742 tests, 729 passed. The 7 failures and errors were the same before the change: five award upload tests, one award PDF test that needs `pdftotext`, and `CrewBidsTest::test_saved_fleet_opens_its_own_package_and_lists_only_that_fleet`, which also fails alone. A root-owned `livewire-tmp` folder left over from 2026-12-14 was deleted so the upload tests could run. The flight card and ValueObject tests passed. The pre-commit hook runs Larastan on whole staged files, which exposed older errors in the touched crew-bid tests. Those were fixed: missing `initialized` preference keys, Livewire assertion chains split where Larastan loses the type, and the submitted-bid queue fake. `ParseBidAwards` now documents its awards keys as `int|string`, because PHP stores numeric crew IDs as integer keys. Pint passed and Larastan reported no errors. The pages have not been checked in a browser.
-
-Commit messages: `test: enforce application naming and layer boundaries`, `refactor: keep crew-bid page assembly within layer boundaries`
-
-## Completed: Record K4 Bids usage
-
-(2026-12-15) The app counts K4 Bids page loads and workspace saves per user and UTC day. The admin dashboard shows active users, opens, saves and K4 submissions for the last 30 days. Line choices and preferences are not recorded, and a failed count never blocks a save. Counting starts at deployment, while K4 submissions come from existing records.
-
-Run the `create_crew_bid_usages_table` migration when deploying. Sail passed seven new tests and the related bid tests that can run locally. Three award PDF tests need `pdftotext`, which the container lacks. The count was checked on MySQL. Pint passed, and Larastan reported only the existing `User.php` finding.
-
-Commit message: `feat: record K4 Bids usage for admins`
-
-## Completed: Stop iPhone swipes from reordering My bid list
-
-(2026-12-15) Livewire checks for drag handles once, so a list that started empty made whole rows draggable and blocked scrolling. The list now names its handle, and touch needs a 250 ms hold on the handle before a drag starts. Move, Up, Down, Position, Remove and the handle are at least 44 by 44 px, and touch devices show a short hint.
-
-Simulated iPhone touches in headless Chrome reproduced the reorder and confirmed the fix on the rendered drawer. It has not been tested on a physical iPhone. Sail passed 128 focused tests, and Pint and the frontend build passed. The `reserved dirty alias` JavaScript test still fails as before.
-
-Commit message: `fix: keep iPhone swipes from reordering the bid list`
-
-## Completed: Make bulk add reflect unselected matches
-
-(2026-12-15) The header and My bid list actions show how many matching lines are not yet selected. They are disabled and show All N matches already added when nothing is left to add, or No matches to add when the filters return nothing. Phone widths show a shorter visible label with the full text for screen readers. Existing choices keep their order.
-
-Sail passed the focused crew-bid tests, and Pint and the frontend build passed. Larastan reported the existing `User.php` line 180 finding. The JavaScript test for the `reserved dirty alias` still fails while loading the installed Livewire bundle. The layout has not been checked in a browser.
-
-Commit message: `feat: show unselected match counts on bulk add`
