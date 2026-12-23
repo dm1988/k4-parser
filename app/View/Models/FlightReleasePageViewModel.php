@@ -482,8 +482,17 @@ readonly class FlightReleasePageViewModel
      */
     public function overviewUnsupportedIndicators(): array
     {
+        $raimSummary = $this->weatherRaimSummary();
         $indicators = [
-            ['label' => 'Weather / RAIM', 'availability' => $this->availabilityFor(FlightPlanTask::Weather)],
+            [
+                'label' => 'Weather',
+                'availability' => $this->weatherPresenter->hasAirportReports()
+                    ? FlightPlanTaskAvailability::Available
+                    : FlightPlanTaskAvailability::NotPresent,
+            ],
+            $raimSummary === null
+                ? ['label' => 'RAIM', 'availability' => FlightPlanTaskAvailability::NotPresent]
+                : ['label' => 'RAIM', 'availability' => FlightPlanTaskAvailability::Available, 'statusLabel' => $raimSummary, 'tone' => TaskTone::Neutral],
         ];
 
         if ($this->etopsApplicability() === EtopsApplicability::ConfirmedNonEtops) {
@@ -504,7 +513,7 @@ readonly class FlightReleasePageViewModel
     }
 
     /**
-     * @return list<array{role: string, airport: ?string, metars: list<string>, tafs: list<string>}>
+     * @return list<array{role: string, airport: ?string, metars: list<string>, tafs: list<string>, earlierTafs: list<string>}>
      */
     public function weatherAirportGroups(): array
     {
@@ -514,6 +523,11 @@ readonly class FlightReleasePageViewModel
     public function weatherRaim(): ?string
     {
         return $this->weatherPresenter->raim();
+    }
+
+    public function weatherRaimSummary(): ?string
+    {
+        return $this->weatherPresenter->raimSummary();
     }
 
     public function hasMaintenanceSection(): bool

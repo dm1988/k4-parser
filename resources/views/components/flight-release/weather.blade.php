@@ -39,6 +39,19 @@
                         @empty
                             <p class="rounded-lg border border-dashed border-[#1B365D]/15 p-3 text-sm text-[#4A5568] dark:border-slate-700 dark:text-slate-400">No TAF report was present.</p>
                         @endforelse
+
+                        @if ($airportWeather['earlierTafs'] !== [])
+                            <details class="group flex min-w-0 flex-col gap-2">
+                                <summary class="w-fit cursor-pointer rounded text-xs font-semibold text-[#4A5568] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-400">
+                                    Earlier {{ \Illuminate\Support\Str::plural('TAF', count($airportWeather['earlierTafs'])) }} ({{ count($airportWeather['earlierTafs']) }}) · superseded by the latest issue above
+                                </summary>
+                                <div class="mt-2 flex min-w-0 flex-col gap-2">
+                                    @foreach ($airportWeather['earlierTafs'] as $taf)
+                                        <pre class="min-w-0 whitespace-pre-wrap break-words rounded-lg border border-dashed border-[#1B365D]/15 p-3 font-mono text-xs leading-5 text-[#4A5568] dark:border-slate-700 dark:text-slate-400">{{ $taf }}</pre>
+                                    @endforeach
+                                </div>
+                            </details>
+                        @endif
                     </section>
                 </article>
             @endforeach
@@ -52,6 +65,9 @@
         </div>
 
         @if ($model->weatherRaim())
+            @if ($model->weatherRaimSummary())
+                <p class="text-sm font-semibold text-[#0B0E14] dark:text-slate-100">{{ $model->weatherRaimSummary() }}. Check this window against your departure and arrival times.</p>
+            @endif
             <pre class="min-w-0 whitespace-pre-wrap break-words rounded-lg border border-[#1B365D]/10 bg-[#F8F9FA] p-4 font-mono text-xs leading-5 text-[#0B0E14] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">{{ $model->weatherRaim() }}</pre>
         @else
             <p class="rounded-lg border border-dashed border-[#1B365D]/15 bg-[#F8F9FA] p-4 text-sm font-medium text-[#4A5568] dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400">No supported RAIM status block was present in this release.</p>
