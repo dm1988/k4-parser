@@ -32,7 +32,7 @@ enum FlightPlanTask: string
             self::FlightInit => 'Flight Init',
             self::Fms => 'FMS',
             self::SlotTimes => 'Slot Times',
-            self::FuelScore => 'Fuel Score',
+            self::FuelScore => 'Fuel',
             self::Etops => 'ETOPS',
             self::Weather => 'Weather',
             self::WeightAndBalance => 'Weight & Balance',
@@ -52,7 +52,7 @@ enum FlightPlanTask: string
             self::FlightInit => 'ACARS Initialize Flight',
             self::Fms => 'Program FMS',
             self::SlotTimes => 'Review Slot Times',
-            self::FuelScore => 'Score Fuel',
+            self::FuelScore => 'Review Fuel',
             self::Etops => 'Review ETOPS',
             self::Weather => 'Check Weather Briefing',
             self::WeightAndBalance => 'Verify Weight & Balance',
@@ -129,10 +129,5 @@ enum FlightPlanTask: string
     public function requiresAirports(): bool
     {
         return in_array($this, [self::JeppPdPro, self::Fms], true);
-    }
-
-    public function absenceIsGood(): bool
-    {
-        return $this === self::ReviewMelCdl;
     }
 }

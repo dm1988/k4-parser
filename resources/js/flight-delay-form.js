@@ -1,3 +1,69 @@
+import { isValidOffTime } from './waypoint-fuel-monitor.js';
+
+const incompleteMessage = 'Complete the UTC time as HHMM, or clear it.';
+const isValidUtcDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value)
+    && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+const isIncomplete = (field) => field.validity?.badInput === true || field.dataset?.incomplete === 'true';
+
+/**
+ * One UTC timestamp entered as a date plus a 24-hour HHMM time, stored as Y-m-d\TH:i.
+ */
+export function createDelayTimestamp(field, defaultDate) {
+    return {
+        date: defaultDate,
+        time: '',
+
+        init() {
+            const announceChange = () => this.$nextTick(() => this.$dispatch('delay-timestamp-input'));
+
+            this.sync(this.$wire.inputs[field] ?? '');
+            this.$watch('date', announceChange);
+            this.$watch('time', announceChange);
+            this.$wire.$watch(`inputs.${field}`, (value) => {
+                if (value !== this.value()) {
+                    this.sync(value ?? '');
+                }
+            });
+        },
+
+        sync(value) {
+            const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/.exec(value);
+            this.date = match ? match[1] : defaultDate;
+            this.time = match ? `${match[2]}${match[3]}` : '';
+        },
+
+        error() {
+            if (this.time.trim() === '') {
+                return '';
+            }
+
+            if (!isValidOffTime(this.time.trim())) {
+                return 'Enter the time as four-digit UTC (0000–2359).';
+            }
+
+            return isValidUtcDate(this.date) ? '' : 'Enter the UTC date.';
+        },
+
+        value() {
+            const time = this.time.trim();
+
+            if (time === '') {
+                return '';
+            }
+
+            return this.error() === '' ? `${this.date}T${time.slice(0, 2)}:${time.slice(2)}` : null;
+        },
+
+        push() {
+            const value = this.value();
+
+            if (value !== null && value !== (this.$wire.inputs[field] ?? '')) {
+                this.$wire.set(`inputs.${field}`, value);
+            }
+        },
+    };
+}
+
 export function createFlightDelayForm({ documentObject = document, windowObject = window } = {}) {
     return {
         busy: false,
@@ -13,7 +79,7 @@ export function createFlightDelayForm({ documentObject = document, windowObject 
         get dirty() {
             void this.editVersion;
             const saved = this.$wire.savedInputs;
-            return this.fields.some((field) => field.validity?.badInput
+            return this.fields.some((field) => isIncomplete(field)
                 || field.value !== (saved[field.dataset.delayInput] ?? ''));
         },
 
@@ -42,15 +108,15 @@ export function createFlightDelayForm({ documentObject = document, windowObject 
             this.clientError = '';
             if (event.target.validity?.badInput) {
                 event.stopImmediatePropagation();
-                this.clientError = 'Complete the UTC date and time, or clear the field.';
+                this.clientError = incompleteMessage;
             }
         },
 
         validateClient(event) {
-            if (this.fields.some((field) => field.validity?.badInput)) {
+            if (this.fields.some(isIncomplete)) {
                 event?.preventDefault();
                 event?.stopImmediatePropagation();
-                this.clientError = 'Complete the UTC date and time, or clear the field.';
+                this.clientError = incompleteMessage;
                 return false;
             }
             return true;
@@ -131,5 +197,6 @@ export function createFlightDelayForm({ documentObject = document, windowObject 
 export default function initializeFlightDelayForm() {
     document.addEventListener('alpine:init', () => {
         window.Alpine.data('flightDelayForm', () => createFlightDelayForm());
+        window.Alpine.data('delayTimestamp', createDelayTimestamp);
     });
 }

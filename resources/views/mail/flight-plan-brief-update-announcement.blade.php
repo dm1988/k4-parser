@@ -20,7 +20,7 @@ Upload your flight release PDF, and the brief sorts it into the tasks you work t
 - **Overview:** route, ramp fuel, MEL / CDL status, ETOPS time, and weight alerts at a glance.
 - **Aircraft:** MEL / CDL items from the release, Maintenance Log details, and Weight & Balance with planned weights against structural limits.
 - **Cockpit setup:** Flight Init values for ACARS, the FMS route with runways, SID, and STAR, and Jepp PD-Pro airports and coordinates.
-- **En route:** Fuel Score waypoint tracking that works offline, ETOPS alternates and equal-time points, and METAR, TAF, and RAIM from the release.
+- **En route:** Fuel waypoint tracking that works offline, ETOPS alternates and equal-time points, and METAR, TAF, and RAIM from the release.
 - **Paperwork:** Envelope flight details and crew list, approved Slot Times, dispatcher Notes, and Delay reporting.
 
 <x-mail::image :src="asset('images/email/01-overview.png')" alt="Flight header showing the flight number, aircraft type, tail, route, and block time." :width="320" />

@@ -89,26 +89,26 @@ final readonly class WeightBalancePresenter
         return $this->operationalAlertTone()?->overviewCardClasses();
     }
 
+    /**
+     * Accounts for every counted alert, most severe first, for example "2 near limit, 2 heavy".
+     */
     public function operationalAlertSummary(): ?string
     {
-        $heavyCount = $this->comparisonToneCount(WeightBalanceComparisonTone::Heavy);
-        $cautionCount = $this->comparisonToneCount(WeightBalanceComparisonTone::Caution);
-        $exceededCount = $this->comparisonToneCount(WeightBalanceComparisonTone::Exceeded);
         $summaryParts = [];
 
-        if ($heavyCount > 0) {
-            $summaryParts[] = 'Heavy weight operation';
+        foreach ([
+            'over limit' => WeightBalanceComparisonTone::Exceeded,
+            'near limit' => WeightBalanceComparisonTone::Caution,
+            'heavy' => WeightBalanceComparisonTone::Heavy,
+        ] as $condition => $tone) {
+            $count = $this->comparisonToneCount($tone);
+
+            if ($count > 0) {
+                $summaryParts[] = $count.' '.$condition;
+            }
         }
 
-        if ($cautionCount > 0) {
-            $summaryParts[] = $this->conditionCountLabel($cautionCount, 'caution');
-        }
-
-        if ($exceededCount > 0) {
-            $summaryParts[] = $this->conditionCountLabel($exceededCount, 'exceeded');
-        }
-
-        return $summaryParts === [] ? null : implode(' · ', $summaryParts);
+        return $summaryParts === [] ? null : implode(', ', $summaryParts);
     }
 
     public function operationalAlertTone(): ?WeightBalanceComparisonTone
@@ -152,11 +152,6 @@ final readonly class WeightBalancePresenter
             $this->comparisonTones(),
             static fn (WeightBalanceComparisonTone $tone): bool => $tone === $comparisonTone,
         ));
-    }
-
-    private function conditionCountLabel(int $count, string $condition): string
-    {
-        return $count.' '.$condition.' '.($count === 1 ? 'item' : 'items');
     }
 
     private function field(

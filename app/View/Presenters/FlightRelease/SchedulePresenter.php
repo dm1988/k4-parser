@@ -11,57 +11,66 @@ use Illuminate\Support\Number;
 
 final readonly class SchedulePresenter
 {
+    private const string OVERVIEW_DATE_TIME_FORMAT = 'M j, Y · Hi\Z';
+
+    private const string DATE_FORMAT = 'M j, Y';
+
+    private const string TIME_FORMAT = 'Hi';
+
     private const int CLOSE_WINDOW_MINUTES = 10;
 
     public function __construct(private ?FlightPlanPageData $pageData) {}
 
+    /** Returns the departure time as stored on the release. */
     public function etdUtc(): ?string
     {
         return $this->pageData?->flightPlan->schedule->etdUtc;
     }
 
+    public function departureUtc(): ?CarbonImmutable
+    {
+        return $this->parseUtc($this->etdUtc());
+    }
+
+    public function overviewEtdUtc(): ?string
+    {
+        return $this->departureUtc()?->format(self::OVERVIEW_DATE_TIME_FORMAT);
+    }
+
+    public function departureDate(?string $fallbackDate): ?string
+    {
+        return $this->departureUtc()?->format(self::DATE_FORMAT) ?? $fallbackDate;
+    }
+
+    public function departureTime(): ?string
+    {
+        return $this->departureUtc()?->format(self::TIME_FORMAT);
+    }
+
+    /** Returns the arrival time as stored on the release. */
     public function etaUtc(): ?string
     {
         return $this->pageData?->flightPlan->schedule->etaUtc;
     }
 
-    public function overviewEtdUtc(): ?string
+    public function arrivalUtc(): ?CarbonImmutable
     {
-        return $this->formatUtcPart($this->etdUtc(), 'M j, Y · Hi\Z');
+        return $this->parseUtc($this->etaUtc());
     }
 
     public function overviewEtaUtc(): ?string
     {
-        return $this->formatUtcPart($this->etaUtc(), 'M j, Y · Hi\Z');
-    }
-
-    public function departureDate(?string $fallbackDate): ?string
-    {
-        return $this->formatUtcPart($this->etdUtc(), 'M j, Y') ?? $fallbackDate;
-    }
-
-    public function departureTime(): ?string
-    {
-        return $this->formatUtcPart($this->etdUtc(), 'Hi');
+        return $this->arrivalUtc()?->format(self::OVERVIEW_DATE_TIME_FORMAT);
     }
 
     public function arrivalDate(): ?string
     {
-        return $this->formatUtcPart($this->etaUtc(), 'M j, Y');
+        return $this->arrivalUtc()?->format(self::DATE_FORMAT);
     }
 
     public function arrivalTime(): ?string
     {
-        return $this->formatUtcPart($this->etaUtc(), 'Hi');
-    }
-
-    public function overviewSlotSummary(): ?string
-    {
-        $slotCount = $this->overviewSlotCount();
-
-        return $slotCount === null
-            ? null
-            : $slotCount.' '.$this->overviewSlotLabel();
+        return $this->arrivalUtc()?->format(self::TIME_FORMAT);
     }
 
     public function overviewSlotCount(): ?int
@@ -74,6 +83,26 @@ final readonly class SchedulePresenter
     public function overviewSlotLabel(): string
     {
         return $this->overviewSlotCount() === 1 ? 'approved slot time' : 'approved slot times';
+    }
+
+    public function overviewSlotSummary(): ?string
+    {
+        $slotCount = $this->overviewSlotCount();
+
+        return $slotCount === null ? null : $slotCount.' '.$this->overviewSlotLabel();
+    }
+
+    /**
+     * Each approved slot as the airport and UTC time, such as "VHHH 0225Z".
+     *
+     * @return list<string>
+     */
+    public function overviewSlotTimes(): array
+    {
+        return array_map(
+            static fn (SlotTimeData $slot): string => $slot->airport->value.' '.$slot->instantUtc->format('Hi').'Z',
+            $this->pageData?->flightPlan->schedule->slots ?? [],
+        );
     }
 
     /** @return list<string> */
@@ -107,9 +136,9 @@ final readonly class SchedulePresenter
     private function slotTime(SlotTimeData $slot): array
     {
         $tolerance = $slot->toleranceMinutes;
-        $plannedValue = match ($slot->direction) {
-            SlotDirection::Departure => $this->etdUtc(),
-            SlotDirection::Arrival => $this->etaUtc(),
+        $plannedInstant = match ($slot->direction) {
+            SlotDirection::Departure => $this->departureUtc(),
+            SlotDirection::Arrival => $this->arrivalUtc(),
             default => null,
         };
         $comparisonHeading = $slot->direction->comparisonHeading();
@@ -117,7 +146,7 @@ final readonly class SchedulePresenter
         $bufferBasis = $plannedTimeLabel === null
             ? 'A confirmed slot direction is required to calculate the buffer.'
             : 'Planned '.$plannedTimeLabel.' minus the earliest '.$slot->direction->value.' window time (UTC). Negative values are before the window.';
-        $comparison = $this->slotComparison($slot, $this->parseUtc($plannedValue), $plannedTimeLabel);
+        $comparison = $this->slotComparison($slot, $plannedInstant, $plannedTimeLabel);
 
         return [
             'direction' => $slot->direction->label(),
@@ -199,11 +228,7 @@ final readonly class SchedulePresenter
         return ['alert' => null, 'alertDetail' => null];
     }
 
-    private function formatUtcPart(?string $value, string $format): ?string
-    {
-        return $this->parseUtc($value)?->format($format);
-    }
-
+    /** Some saved releases contain unzoned times, so require an explicit UTC suffix. */
     private function parseUtc(?string $value): ?CarbonImmutable
     {
         if ($value === null || preg_match('/(?:Z|\+00:00)\z/', $value) !== 1) {

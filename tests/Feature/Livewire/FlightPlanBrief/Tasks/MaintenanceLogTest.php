@@ -3,6 +3,7 @@
 namespace Tests\Feature\Livewire\FlightPlanBrief\Tasks;
 
 use App\Enums\FlightPlanTask;
+use App\Enums\TaskTone;
 use App\Livewire\FlightPlanBrief;
 use App\Models\User;
 use App\Services\FlightPlan\Extractor\ExtractFlightPlanData;
@@ -209,7 +210,7 @@ class MaintenanceLogTest extends FlightPlanBriefTestCase
             ->assertSeeText('Source-listed operations procedure.')
             ->assertSeeText('No airworthiness determination')
             ->assertSeeText('does not determine dispatchability')
-            ->assertSeeText('remain private to this extraction result');
+            ->assertDontSeeText('Source evidence protected');
 
         $this->assertSame($flightPlanKey, $component->get('flightPlanKey'));
     }
@@ -241,15 +242,21 @@ class MaintenanceLogTest extends FlightPlanBriefTestCase
             ->assertSeeHtml('aria-label="Review MEL / CDL: 0 items"')
             ->assertSeeHtml('rounded-full bg-emerald-100 px-1.5')
             ->assertDontSeeHtml('bg-emerald-500 dark:bg-emerald-400')
-            ->assertSeeText('No active MEL/CDL restrictions')
+            ->assertSeeText('The maintenance section lists no MEL/CDL restrictions.')
             ->assertSeeHtml('text-emerald-600 dark:text-emerald-400')
             ->assertDontSeeText('Review MEL / CDL Details')
             ->call('selectTask', FlightPlanTask::MaintenanceLog->value)
-            ->assertSeeText('No maintenance items listed')
+            ->assertSeeText('None listed')
+            ->assertSeeText('The maintenance section is present and lists no MEL, CDL, NEF, or DMI items.')
             ->assertSeeText('0 source-listed items')
             ->assertSeeText('ETOPS flight')
             ->assertSeeText('No')
-            ->assertDontSeeText('Maintenance Log data was not found');
+            ->assertDontSeeText('Maintenance Log data was not found')
+            ->call('selectTask', FlightPlanTask::ReviewMelCdl->value)
+            ->assertSeeText('None listed')
+            ->assertSeeText('The maintenance section is present and lists no MEL, CDL, NEF, or DMI items.')
+            ->assertSeeHtml(TaskTone::Success->badgeColor())
+            ->assertDontSeeText('Review MEL / CDL data was not found');
     }
 
     public function test_maintenance_log_exposes_shared_context_when_the_item_section_is_absent(): void
@@ -296,6 +303,10 @@ class MaintenanceLogTest extends FlightPlanBriefTestCase
         Livewire::actingAs(User::factory()->admin()->create())
             ->test(FlightPlanBrief::class)
             ->set('flightRelease', UploadedFile::fake()->create('flight-release.pdf', 120, 'application/pdf'))
+            ->assertSeeText('Not present in this release.')
+            ->assertSeeText('No maintenance section was found, so MEL/CDL status is unknown.')
+            ->assertDontSeeText('The maintenance section lists no MEL/CDL restrictions.')
+            ->assertDontSeeHtml('aria-label="Review MEL / CDL: 0 items"')
             ->call('selectTask', FlightPlanTask::MaintenanceLog->value)
             ->assertSeeText('Flight details')
             ->assertSeeText('May 25, 2026')
@@ -309,8 +320,50 @@ class MaintenanceLogTest extends FlightPlanBriefTestCase
             ->assertSeeText('Estimated ramp fuel (1,000 LB)')
             ->assertSeeText('216.8')
             ->assertSeeText('Alex Morgan')
-            ->assertSeeText('No maintenance section found')
+            ->assertSeeText('Maintenance section not present in this release')
+            ->assertSeeText('MEL, CDL, NEF, and DMI status is unknown. No value or status has been inferred.')
             ->assertDontSeeText('Maintenance Log data was not found')
-            ->assertDontSeeText('No maintenance items listed');
+            ->assertDontSeeText('None listed')
+            ->call('selectTask', FlightPlanTask::ReviewMelCdl->value)
+            ->assertSeeText('Review MEL / CDL data was not found in the confirmed release fields. No value or status has been inferred.')
+            ->assertDontSeeText('None listed');
+    }
+
+    public function test_a_dispatcher_note_that_mentions_maintenance_is_shown_on_overview_and_maintenance_views_with_a_link_to_notes(): void
+    {
+        Storage::fake('user_flight_releases');
+
+        $this->mock(ExtractFlightPlanData::class, function (MockInterface $mock): void {
+            $this->expectOnce($mock, 'extractFile')
+                ->andReturn($this->parsedFlightPlan(
+                    maintenance: [
+                        'section_present' => true,
+                        'items' => [],
+                    ],
+                    dispatcherNotes: [
+                        "AIRCRAFT REPETITIVE MAINTENANCE ITEMS:\nSTATIC FEEDBACK IN FLIGHT INTERPHONE",
+                        'MAINTAIN FL350 UNTIL ADVISED',
+                    ],
+                ));
+        });
+
+        Livewire::actingAs(User::factory()->admin()->create())
+            ->test(FlightPlanBrief::class)
+            ->set('flightRelease', UploadedFile::fake()->create('flight-release.pdf', 120, 'application/pdf'))
+            ->assertSeeText('Maintenance in notes')
+            ->assertSeeText('STATIC FEEDBACK IN FLIGHT INTERPHONE')
+            ->assertDontSeeHtml('line-clamp')
+            ->assertSeeHtml('aria-label="View in Notes"')
+            ->call('selectTask', FlightPlanTask::MaintenanceLog->value)
+            ->assertSeeText('None listed')
+            ->assertSeeText('A dispatcher note mentions maintenance')
+            ->assertSeeText('From Notes. The release does not list it as maintenance items.')
+            ->assertSeeText('STATIC FEEDBACK IN FLIGHT INTERPHONE')
+            ->assertDontSeeText('MAINTAIN FL350 UNTIL ADVISED')
+            ->call('selectTask', FlightPlanTask::ReviewMelCdl->value)
+            ->assertSeeText('STATIC FEEDBACK IN FLIGHT INTERPHONE')
+            ->call('selectTask', FlightPlanTask::Notes->value)
+            ->assertSet('activeTask', FlightPlanTask::Notes->value)
+            ->assertSeeText('MAINTAIN FL350 UNTIL ADVISED');
     }
 }

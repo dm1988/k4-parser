@@ -39,7 +39,7 @@ final readonly class FuelPresenter
 
     public function alternateBurn(): ?string
     {
-        return $this->pageData?->flightPlan->fuelPlan?->alternate?->format();
+        return $this->formatFuel($this->pageData?->flightPlan->fuelPlan?->alternate);
     }
 
     public function fmsReserve(): ?string
@@ -81,24 +81,29 @@ final readonly class FuelPresenter
         ];
     }
 
-    /** @return list<array{identifier: string, displayLabel: string, kind: string, legDurationMinutes: ?int, cumulativeDurationMinutes: ?int, remainingFuel: ?string}> */
+    /** @return list<array{identifier: string, displayLabel: string, kind: string, legDurationMinutes: ?int, cumulativeDurationMinutes: ?int, remainingFuel: ?string, remainingFuelCalculated: bool}> */
     public function waypoints(): array
     {
         return array_map(
-            fn (WaypointData $waypoint): array => [
-                'identifier' => $waypoint->identifier,
-                'displayLabel' => $waypoint->label(),
-                'kind' => $waypoint->kind->value,
-                'legDurationMinutes' => $waypoint->legDurationMinutes,
-                'cumulativeDurationMinutes' => $waypoint->cumulativeDurationMinutes,
-                'remainingFuel' => $this->formatWaypointFuel($waypoint->remainingFuel),
-            ],
+            function (WaypointData $waypoint): array {
+                $calculatedRemainingFuel = $this->calculatedRemainingFuel($waypoint);
+
+                return [
+                    'identifier' => $waypoint->identifier,
+                    'displayLabel' => $waypoint->label(),
+                    'kind' => $waypoint->kind->value,
+                    'legDurationMinutes' => $waypoint->legDurationMinutes,
+                    'cumulativeDurationMinutes' => $waypoint->cumulativeDurationMinutes,
+                    'remainingFuel' => $this->formatFuel($waypoint->remainingFuel ?? $calculatedRemainingFuel),
+                    'remainingFuelCalculated' => $calculatedRemainingFuel !== null,
+                ];
+            },
             $this->pageData?->flightPlan->waypoints ?? [],
         );
     }
 
     /**
-     * @return array{fuelUnit: ?string, takeoffFuel: array{amount: float, unit: 'kg'|'lb'}|null, estimatedLandingFuel: array{amount: float, unit: 'kg'|'lb'}|null, waypoints: list<array{identifier: string, displayLabel: string, kind: string, coordinate: ?string, tbo: ?string, legDurationMinutes: ?int, cumulativeDurationMinutes: ?int, remainingFuel: array{amount: float, unit: 'kg'|'lb'}|null}>}
+     * @return array{fuelUnit: ?string, takeoffFuel: array{amount: float, unit: 'kg'|'lb'}|null, estimatedLandingFuel: array{amount: float, unit: 'kg'|'lb'}|null, waypoints: list<array{identifier: string, displayLabel: string, kind: string, coordinate: ?string, tbo: ?string, legDurationMinutes: ?int, cumulativeDurationMinutes: ?int, remainingFuel: array{amount: float, unit: 'kg'|'lb'}|null, calculatedRemainingFuel: array{amount: float, unit: 'kg'|'lb'}|null}>}
      */
     public function calculatorData(): array
     {
@@ -129,10 +134,29 @@ final readonly class FuelPresenter
                     'legDurationMinutes' => $waypoint->legDurationMinutes,
                     'cumulativeDurationMinutes' => $waypoint->cumulativeDurationMinutes,
                     'remainingFuel' => $waypoint->remainingFuel?->toArray(),
+                    'calculatedRemainingFuel' => $this->calculatedRemainingFuel($waypoint)?->toArray(),
                 ],
                 $waypoints,
             ),
         ];
+    }
+
+    /**
+     * Remaining fuel for a waypoint the release lists with planned burn (TBO) but no remaining fuel:
+     * takeoff fuel minus that burn, rounded to the 100-unit precision the release uses.
+     */
+    private function calculatedRemainingFuel(WaypointData $waypoint): ?FuelQuantity
+    {
+        $takeoffFuel = $this->pageData?->flightPlan->fuelPlan?->takeoff;
+
+        if ($waypoint->remainingFuel !== null || $takeoffFuel === null
+            || $waypoint->tbo === null || preg_match('/^\d{4}$/', $waypoint->tbo) !== 1) {
+            return null;
+        }
+
+        $remainingFuel = round(($takeoffFuel->amount - ((int) $waypoint->tbo * 100)) / 100) * 100;
+
+        return $remainingFuel >= 0 ? new FuelQuantity($remainingFuel, $takeoffFuel->unit) : null;
     }
 
     /** @return array{label: string, value: ?string, unit: ?string} */
@@ -151,7 +175,7 @@ final readonly class FuelPresenter
         ];
     }
 
-    private function formatWaypointFuel(?FuelQuantity $quantity): ?string
+    private function formatFuel(?FuelQuantity $quantity): ?string
     {
         if ($quantity === null) {
             return null;

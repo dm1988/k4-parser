@@ -5,13 +5,16 @@ namespace Tests\Unit\View\Models;
 use App\Actions\FlightPlan\BuildFlightPlanPageData;
 use App\Enums\FlightPlanTask;
 use App\Enums\FlightPlanTaskAvailability;
+use App\Enums\MaintenanceListingStatus;
 use App\Enums\OperationsSpecification;
 use App\Enums\RouteTokenType;
 use App\Enums\TaskTone;
 use App\View\Models\FlightRelease\WeightBalanceFieldViewModel;
 use App\View\Models\FlightReleasePageViewModel;
 use App\View\Models\FlightReleasePageViewModelFactory;
+use App\View\Presenters\FlightRelease\FuelPresenter;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -33,6 +36,8 @@ class FlightReleasePageViewModelTest extends TestCase
         $this->assertSame('', $viewModel->route());
         $this->assertSame([], $viewModel->taskAvailability());
         $this->assertNull($viewModel->flightNumber());
+        $this->assertSame('', $viewModel->stickyFlightSummary());
+        $this->assertSame('Weather', $viewModel->pageTitle(FlightPlanTask::Weather));
         $this->assertNull($viewModel->flightDate());
         $this->assertNull($viewModel->envelopeDate());
         $this->assertSame(OperationsSpecification::Unknown, $viewModel->operationsSpecification());
@@ -181,7 +186,7 @@ class FlightReleasePageViewModelTest extends TestCase
 
         $this->assertSame('62930', $viewModel->recallNumber());
         $this->assertSame('5,549 NM', $viewModel->fmsDistanceToDestination());
-        $this->assertSame('5,600 LB', $viewModel->fmsAlternateBurn());
+        $this->assertSame('5.6 k lbs', $viewModel->fmsAlternateBurn());
         $this->assertSame('13.6 k lbs', $viewModel->fmsReserveFuel());
         $this->assertSame([
             ['label' => 'AC Type', 'value' => 'B777-200F'],
@@ -189,7 +194,7 @@ class FlightReleasePageViewModelTest extends TestCase
             ['label' => 'Recall Number', 'value' => '62930'],
             ['label' => 'Alternate', 'value' => 'KRSW'],
             ['label' => 'Distance to Destination', 'value' => '5,549 NM'],
-            ['label' => 'Alternate airport burn', 'value' => '5,600 LB'],
+            ['label' => 'Alternate airport burn', 'value' => '5.6 k lbs'],
             ['label' => 'FMS reserve fuel', 'value' => '13.6 k lbs', 'emptyText' => 'Unavailable for this saved release'],
             ['label' => 'FMS initial altitude', 'value' => 'FL290'],
             ['label' => 'Cost Index', 'value' => '200'],
@@ -319,6 +324,7 @@ class FlightReleasePageViewModelTest extends TestCase
                 'legDurationMinutes' => 5,
                 'cumulativeDurationMinutes' => 11,
                 'remainingFuel' => '147.7 k lbs',
+                'remainingFuelCalculated' => false,
             ],
             [
                 'identifier' => 'FIX01',
@@ -327,6 +333,7 @@ class FlightReleasePageViewModelTest extends TestCase
                 'legDurationMinutes' => null,
                 'cumulativeDurationMinutes' => null,
                 'remainingFuel' => null,
+                'remainingFuelCalculated' => false,
             ],
         ], $this->viewModel($payload)->fuelScoreWaypoints());
     }
@@ -359,6 +366,104 @@ class FlightReleasePageViewModelTest extends TestCase
         $this->assertStringContainsString('>N50W095</th>', $html);
         $this->assertStringContainsString('>CZEG (FIR)</th>', $html);
         $this->assertStringNotContainsString('>-CZEG</th>', $html);
+    }
+
+    #[Test]
+    public function it_calculates_remaining_fuel_only_where_the_release_lists_planned_burn_without_it(): void
+    {
+        $payload = $this->resultPayload();
+        $payload['flight_plan_data']['fuelPlan'] = [
+            'takeoff' => ['amount' => 160552.0, 'unit' => 'lb'],
+        ];
+        $payload['flight_plan_data']['waypoints'] = [
+            ['identifier' => 'TOC', 'coordinate' => null, 'kind' => 'toc', 'legDurationMinutes' => 17, 'cumulativeDurationMinutes' => 17, 'remainingFuel' => ['amount' => 147900.0, 'unit' => 'lb'], 'tbo' => '0127'],
+            ['identifier' => 'JOH', 'coordinate' => 'N61 00.0 W146 00.0', 'legDurationMinutes' => 2, 'cumulativeDurationMinutes' => 19, 'remainingFuel' => null, 'tbo' => '0134'],
+            ['identifier' => '-CZEG', 'coordinate' => 'N60 00.0 W141 00.0', 'displayLabel' => 'CZEG (FIR)', 'kind' => 'fir', 'legDurationMinutes' => null, 'cumulativeDurationMinutes' => 53, 'remainingFuel' => null, 'tbo' => null],
+            ['identifier' => 'BEYOND', 'coordinate' => 'N59 00.0 W139 00.0', 'legDurationMinutes' => 9, 'cumulativeDurationMinutes' => 62, 'remainingFuel' => null, 'tbo' => '1700'],
+        ];
+        $model = $this->viewModel($payload);
+        $pageData = app(BuildFlightPlanPageData::class)->handle($payload);
+
+        $this->assertSame(
+            [['147.9 k lbs', false], ['147.2 k lbs', true], [null, false], [null, false]],
+            array_map(static fn (array $waypoint): array => [$waypoint['remainingFuel'], $waypoint['remainingFuelCalculated']], $model->fuelScoreWaypoints()),
+        );
+
+        $calculator = (new FuelPresenter($pageData))->calculatorData();
+        $this->assertSame(
+            [null, ['amount' => 147200.0, 'unit' => 'lb'], null, null],
+            array_column($calculator['waypoints'], 'calculatedRemainingFuel'),
+        );
+        $this->assertNull($calculator['waypoints'][1]['remainingFuel']);
+
+        $html = Blade::render('<x-flight-release.fuel-score :model="$model" />', ['model' => $model]);
+        $this->assertStringContainsString('Show FIR crossings (1)', $html);
+        $this->assertMatchesRegularExpression('/<tr\s+hidden\s+x-bind:hidden="! showFirCrossings"[^>]*>\s*<th[^>]*>CZEG \(FIR\)<\/th>/', $html);
+        $this->assertMatchesRegularExpression('/147\.2 k lbs\s*<span[^>]*>calc<\/span>/', $html);
+        $this->assertStringContainsString('takeoff fuel minus the release\'s planned burn (TBO)', $html);
+        $this->assertStringContainsString('max-sm:hidden sm:px-3" scope="col">Leg</th>', $html);
+        $this->assertStringNotContainsString('Not present in this release', Str::after($html, 'id="fuel-waypoint-heading"'));
+    }
+
+    #[Test]
+    public function it_sets_earlier_tafs_aside_by_issue_time_and_states_the_raim_window(): void
+    {
+        $payload = $this->resultPayload();
+        $payload['flight_plan_data']['weather'] = [
+            'departure' => ['airport' => 'PANC', 'metars' => [], 'tafs' => [
+                'TAF PANC 120549Z 1206/1312 33010KT P6SM SCT020',
+                'TAF PANC 112334Z 1200/1306 33009KT P6SM SCT050',
+            ]],
+            'destination' => ['airport' => 'KMIA', 'metars' => [], 'tafs' => [
+                'TAF KMIA 302340Z 3100/0106 VRB04KT P6SM FEW030',
+                'TAF AMD KMIA 010015Z 0100/0206 VRB04KT P6SM FEW030',
+            ]],
+            'alternate' => ['airport' => 'KRSW', 'metars' => [], 'tafs' => [
+                'TAF KRSW 120520Z 1206/1306 04004KT P6SM SKC',
+                'Unreadable TAF text',
+            ]],
+            'raim' => 'PASSED RAIM REQUIREMENTS FOR PRIMARY NAVIGATION VALID FROM 1000Z TO 1220Z',
+        ];
+        $viewModel = $this->viewModel($payload);
+        $groups = array_map(static fn (array $group): array => [
+            ...$group,
+            'tafs' => array_map(static fn (array $taf): string => implode('', array_column($taf['segments'], 'text')), $group['tafs']),
+            'earlierTafs' => array_map(static fn (array $taf): string => implode('', array_column($taf['segments'], 'text')), $group['earlierTafs']),
+        ], $viewModel->weatherAirportGroups());
+
+        $this->assertSame(['TAF PANC 120549Z 1206/1312 33010KT P6SM SCT020'], $groups[0]['tafs']);
+        $this->assertSame(['TAF PANC 112334Z 1200/1306 33009KT P6SM SCT050'], $groups[0]['earlierTafs']);
+        $this->assertSame(['TAF AMD KMIA 010015Z 0100/0206 VRB04KT P6SM FEW030'], $groups[1]['tafs']);
+        $this->assertSame(['TAF KMIA 302340Z 3100/0106 VRB04KT P6SM FEW030'], $groups[1]['earlierTafs']);
+        $this->assertSame(['TAF KRSW 120520Z 1206/1306 04004KT P6SM SKC', 'Unreadable TAF text'], $groups[2]['tafs']);
+        $this->assertSame([], $groups[2]['earlierTafs']);
+
+        $this->assertSame('Passed, valid 1000Z–1220Z', $viewModel->weatherRaimSummary());
+        $this->assertContains(
+            ['label' => 'RAIM', 'availability' => FlightPlanTaskAvailability::Available, 'statusLabel' => 'Passed, valid 1000Z–1220Z', 'tone' => TaskTone::Neutral],
+            $viewModel->overviewUnsupportedIndicators(),
+        );
+        $this->assertContains(['label' => 'Weather', 'availability' => FlightPlanTaskAvailability::Available], $viewModel->overviewUnsupportedIndicators());
+    }
+
+    #[Test]
+    public function it_says_when_no_taf_covers_the_scheduled_time(): void
+    {
+        $payload = $this->resultPayload();
+        $payload['flight_plan_data']['identity']['flightDate'] = '2026-12-12';
+        $payload['flight_plan_data']['schedule']['etdUtc'] = '2026-12-12T10:20:00+00:00';
+        $payload['flight_plan_data']['schedule']['etaUtc'] = '2026-12-12T18:01:00+00:00';
+        $payload['flight_plan_data']['weather'] = [
+            'departure' => ['airport' => 'PANC', 'metars' => [], 'tafs' => ['TAF PANC 121140Z 1212/1318 33010KT P6SM SCT020']],
+            'destination' => ['airport' => 'KMIA', 'metars' => [], 'tafs' => ['TAF KMIA 12052 unreadable']],
+            'alternate' => ['airport' => 'KRSW', 'metars' => [], 'tafs' => []],
+            'raim' => null,
+        ];
+
+        $this->assertSame(
+            [['Departure 1020Z', 'No TAF covers 1020Z'], ['Arrival 1801Z', 'No readable TAF covers 1801Z'], ['Alternate, based on arrival 1801Z', null]],
+            array_map(static fn (array $group): array => [$group['referenceLabel'], $group['tafNotice']], $this->viewModel($payload)->weatherAirportGroups()),
+        );
     }
 
     #[Test]
@@ -399,6 +504,8 @@ class FlightReleasePageViewModelTest extends TestCase
         $viewModel = $this->viewModel($payload);
 
         $this->assertSame('CKS241', $viewModel->flightNumber());
+        $this->assertSame('CKS241 · PANC → KMIA', $viewModel->stickyFlightSummary());
+        $this->assertSame('Weather · CKS241', $viewModel->pageTitle(FlightPlanTask::Weather));
         $this->assertSame('May 25, 2026', $viewModel->flightDate());
         $this->assertSame('5/25/2026', $viewModel->envelopeDate());
         $this->assertSame('B777-200F', $viewModel->aircraftType());
@@ -471,6 +578,7 @@ class FlightReleasePageViewModelTest extends TestCase
             'taxiLabel' => null,
         ], $viewModel->overviewRampFuel());
         $this->assertSame('2 approved slot times', $viewModel->overviewSlotSummary());
+        $this->assertSame(['PANC 1845Z', 'KMIA 0230Z'], $viewModel->overviewSlotTimes());
         $this->assertSame(2, $viewModel->overviewSlotCount());
         $this->assertSame([], $viewModel->overviewSlotAlerts());
         $this->assertNull($viewModel->overviewSlotCardClasses());
@@ -502,7 +610,8 @@ class FlightReleasePageViewModelTest extends TestCase
         $this->assertSame(1, $viewModel->overviewEtpCount());
         $this->assertSame('180 min', $viewModel->overviewEtopsTime());
         $this->assertSame([
-            ['label' => 'Weather / RAIM', 'availability' => FlightPlanTaskAvailability::NotPresent],
+            ['label' => 'Weather', 'availability' => FlightPlanTaskAvailability::NotPresent],
+            ['label' => 'RAIM', 'availability' => FlightPlanTaskAvailability::NotPresent],
         ], $viewModel->overviewUnsupportedIndicators());
     }
 
@@ -585,7 +694,7 @@ class FlightReleasePageViewModelTest extends TestCase
             $this->assertNull($slot['plannedPosition']);
             $this->assertNull($slot['comparison']);
             $detail = $this->renderWorkspace($viewModel, FlightPlanTask::SlotTimes);
-            $this->assertStringContainsString('Unable to calculate', $detail);
+            $this->assertStringContainsString($tolerance === null ? 'No slot window listed in the release' : 'Unable to calculate', $detail);
             $this->assertStringNotContainsString('Do not depart early', $detail);
         }
 
@@ -650,6 +759,33 @@ class FlightReleasePageViewModelTest extends TestCase
         $this->assertStringContainsString('0 min', $detail);
         $this->assertStringContainsString('Do not depart early', $detail);
         $this->assertStringContainsString('Planned ETD equals the earliest approved departure time (UTC).', $detail);
+    }
+
+    #[Test]
+    public function it_says_no_slot_window_is_listed_and_shows_the_slot_airport_and_time_on_overview(): void
+    {
+        $payload = $this->resultPayload();
+        $payload['flight_plan_data']['schedule'] = [
+            'etdUtc' => '2026-12-03T02:25:00+00:00',
+            'slotSourceText' => 'APPROVED SLOT TIMES: VHHH: 0225Z',
+            'slots' => [[
+                'direction' => 'unspecified',
+                'airport' => 'VHHH',
+                'instantUtc' => '2026-12-03T02:25:00+00:00',
+                'sourceTime' => '0225Z',
+                'toleranceMinutes' => null,
+            ]],
+        ];
+        $model = $this->viewModel($payload);
+
+        $this->assertSame(['VHHH 0225Z'], $model->overviewSlotTimes());
+        $this->assertStringContainsString('<li>VHHH 0225Z</li>', Blade::render('<x-flight-release.overview :model="$model" />', ['model' => $model]));
+
+        $detail = $this->renderWorkspace($model, FlightPlanTask::SlotTimes);
+        $this->assertStringContainsString('No slot window listed in the release', $detail);
+        $this->assertStringNotContainsString('Unable to calculate', $detail);
+        $this->assertStringNotContainsString('A confirmed slot direction is required', $detail);
+        $this->assertStringNotContainsString('Buffer from earliest slot time', $detail);
     }
 
     #[Test]
@@ -758,7 +894,7 @@ class FlightReleasePageViewModelTest extends TestCase
             'border-slate-200 border-l-4 border-l-sky-600 bg-sky-500/5 dark:border-slate-700 dark:border-l-sky-400 dark:bg-sky-400/10',
             $heavyViewModel->overviewWeightBalanceAlertCardClasses(),
         );
-        $this->assertSame('Heavy weight operation', $heavyViewModel->overviewWeightBalanceAlertSummary());
+        $this->assertSame('1 heavy', $heavyViewModel->overviewWeightBalanceAlertSummary());
         $this->assertStringContainsString(
             'wire:key="flight-plan-overview-card-weight_and_balance"',
             $this->renderWorkspace($heavyViewModel, FlightPlanTask::Overview),
@@ -880,6 +1016,52 @@ class FlightReleasePageViewModelTest extends TestCase
         $this->assertSame(0, $missingSectionViewModel->overviewMelCdlItemCount());
         $this->assertFalse($missingSectionViewModel->hasOverviewMelCdlItems());
         $this->assertNotContains('Maintenance', array_column($missingSectionViewModel->overviewUnsupportedIndicators(), 'label'));
+
+        $this->assertSame(MaintenanceListingStatus::NoneListed, $emptyViewModel->overviewMelCdlStatus());
+        $this->assertSame(MaintenanceListingStatus::NoneListed, $emptyViewModel->maintenanceItemStatus());
+        $this->assertSame(MaintenanceListingStatus::NotPresent, $missingSectionViewModel->overviewMelCdlStatus());
+        $this->assertSame(MaintenanceListingStatus::NotPresent, $missingSectionViewModel->maintenanceItemStatus());
+        $this->assertNull($missingSectionViewModel->taskCounter(FlightPlanTask::ReviewMelCdl));
+        $this->assertSame(FlightPlanTaskAvailability::NotPresent, $missingSectionViewModel->availabilityFor(FlightPlanTask::ReviewMelCdl));
+        $this->assertSame(
+            'border-amber-500/30 border-l-4 border-l-amber-500 bg-amber-500/5 backdrop-blur dark:border-amber-400/30 dark:border-l-amber-400 dark:bg-amber-400/10',
+            $missingSectionViewModel->overviewMelCdlCardClasses(),
+        );
+    }
+
+    #[Test]
+    public function it_surfaces_dispatcher_notes_that_mention_maintenance_terms_but_not_other_notes(): void
+    {
+        $payload = $this->resultPayload();
+        $payload['flight_plan_data']['dispatcherNotes'] = array_map(
+            static fn (string $text): array => ['text' => $text],
+            [
+                "AIRCRAFT REPETITIVE MAINTENANCE ITEMS:\nSTATIC FEEDBACK IN FLIGHT INTERPHONE",
+                'MAINTAIN FL350 UNTIL ADVISED',
+                '#2 PACK INOP',
+                'CONTACT MX CONTROL BEFORE DEPARTURE',
+                'MEL 21-51-01 APPLIES',
+                'ALTERNATE YMML MELBOURNE',
+                'FUEL BURN INCLUDES 0.5% PENALTY FOR PERISHABLES',
+                'AIRCRAFT REPETITIVE MAINTENANCE ITEMS: N/A',
+                'AIRCRAFT REPETITIVE MAINTENANCE ITEMS: NA',
+                'AIRCRAFT REPETITIVE MAINTENANCE ITEMS: nil.',
+                'AIRCRAFT REPETITIVE MAINTENANCE ITEMS: NONE',
+                'AIRCRAFT REPETITIVE MAINTENANCE ITEMS:',
+                'OPEN MEL ITEMS: MEL 21-1 PACK',
+            ],
+        );
+
+        $viewModel = $this->viewModel($payload);
+
+        $this->assertSame([
+            "AIRCRAFT REPETITIVE MAINTENANCE ITEMS:\nSTATIC FEEDBACK IN FLIGHT INTERPHONE",
+            '#2 PACK INOP',
+            'CONTACT MX CONTROL BEFORE DEPARTURE',
+            'MEL 21-51-01 APPLIES',
+            'OPEN MEL ITEMS: MEL 21-1 PACK',
+        ], $viewModel->maintenanceRelatedNotes());
+        $this->assertCount(13, $viewModel->dispatcherNotes());
     }
 
     #[Test]
@@ -1074,11 +1256,13 @@ class FlightReleasePageViewModelTest extends TestCase
                 'airport' => 'PANC',
                 'metars' => ['METAR PANC 250553Z 22006KT 10SM FEW060 14/06 A2991'],
                 'tafs' => ['TAF PANC 250521Z 2506/2612 28006KT P6SM BKN070'],
+                'earlierTafs' => [],
             ],
             'destination' => [
                 'airport' => 'KMIA',
                 'metars' => ['METAR KMIA 250553Z 00000KT 10SM SCT250 25/22 A3003'],
                 'tafs' => [],
+                'earlierTafs' => [],
             ],
             'alternate' => null,
             'raim' => 'PASSED RAIM REQUIREMENTS FOR PRIMARY NAVIGATION VALID FROM 1020Z TO 1240Z',
@@ -1087,25 +1271,18 @@ class FlightReleasePageViewModelTest extends TestCase
         $viewModel = $this->viewModel($payload);
 
         $this->assertSame([
-            [
-                'role' => 'Departure',
-                'airport' => 'PANC',
-                'metars' => ['METAR PANC 250553Z 22006KT 10SM FEW060 14/06 A2991'],
-                'tafs' => ['TAF PANC 250521Z 2506/2612 28006KT P6SM BKN070'],
-            ],
-            [
-                'role' => 'Destination',
-                'airport' => 'KMIA',
-                'metars' => ['METAR KMIA 250553Z 00000KT 10SM SCT250 25/22 A3003'],
-                'tafs' => [],
-            ],
-            [
-                'role' => 'Alternate',
-                'airport' => 'KRSW',
-                'metars' => [],
-                'tafs' => [],
-            ],
-        ], $viewModel->weatherAirportGroups());
+            ['Departure', 'PANC', 'Departure time not listed', ['METAR PANC 250553Z 22006KT 10SM FEW060 14/06 A2991'], [[['text' => 'TAF PANC 250521Z 2506/2612 28006KT P6SM BKN070', 'emphasis' => null, 'kind' => null, 'label' => null]]], [], null],
+            ['Destination', 'KMIA', 'Arrival time not listed', ['METAR KMIA 250553Z 00000KT 10SM SCT250 25/22 A3003'], [], [], null],
+            ['Alternate', 'KRSW', 'Alternate, arrival time not listed', [], [], [], null],
+        ], array_map(static fn (array $group): array => [
+            $group['role'],
+            $group['airport'],
+            $group['referenceLabel'],
+            $group['metars'],
+            array_column($group['tafs'], 'segments'),
+            $group['earlierTafs'],
+            $group['tafNotice'],
+        ], $viewModel->weatherAirportGroups()));
         $this->assertSame(
             'PASSED RAIM REQUIREMENTS FOR PRIMARY NAVIGATION VALID FROM 1020Z TO 1240Z',
             $viewModel->weatherRaim(),

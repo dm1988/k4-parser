@@ -254,7 +254,7 @@ class OverviewTest extends FlightPlanBriefTestCase
             ->assertSeeText('ETOPS time: Not present in this release')
             ->assertSeeText('Program FMS')
             ->assertSeeText('Review Slot Times')
-            ->assertSeeText('Score Fuel')
+            ->assertSeeText('Review Fuel')
             ->assertSeeText('Review ETOPS')
             ->assertSeeHtml('title="OpSpec B44 Authorized"')
             ->assertSeeHtml('wire:key="flight-plan-task-nav-fuel_score-b44"')
@@ -264,9 +264,10 @@ class OverviewTest extends FlightPlanBriefTestCase
             ->assertSeeHtml('id="overview-gendec-card"')
             ->assertSeeText('GENDEC found in flight plan.')
             ->assertDontSeeText('Flight plan filing')
-            ->assertSeeText('Weather / RAIM')
+            ->assertSeeText('Weather')
+            ->assertSeeText('RAIM')
             ->assertSeeText('MEL / CDL restrictions')
-            ->assertSeeText('No active MEL/CDL restrictions')
+            ->assertSeeText('No maintenance section was found, so MEL/CDL status is unknown.')
             ->assertDontSeeText('On plan')
             ->assertDontSeeText('Dispatchable');
 
@@ -280,7 +281,7 @@ class OverviewTest extends FlightPlanBriefTestCase
         );
         $this->assertStringNotContainsString('Departure', $routeOverviewCard[0]);
         $this->assertSame(1, preg_match('/<article[^>]*wire:key="flight-plan-overview-card-fuel_score"[^>]*>.*?<\/article>/s', $component->html(), $fuelOverviewCard));
-        $this->assertStringContainsString('aria-label="Score Fuel"', $fuelOverviewCard[0]);
+        $this->assertStringContainsString('aria-label="Review Fuel"', $fuelOverviewCard[0]);
         $this->assertStringContainsString('Ramp Fuel', $fuelOverviewCard[0]);
         $this->assertStringContainsString('2.0k lbs taxi fuel', $fuelOverviewCard[0]);
         $this->assertStringContainsString('aria-label="Ramp fuel: 120,000 pounds"', $fuelOverviewCard[0]);
@@ -361,7 +362,7 @@ class OverviewTest extends FlightPlanBriefTestCase
             ->assertSeeText('Taxi')
             ->assertSeeText('Not present in this release')
             ->assertDontSeeText('No score or status inferred')
-            ->assertSeeText('does not calculate a fuel score')
+            ->assertSeeText('This view does not determine compliance or assess dispatchability.')
             ->assertSeeText('Waypoint fuel')
             ->assertSeeText('Open offline fuel calculator')
             ->assertSeeHtml('target="_blank" rel="noopener noreferrer"')
@@ -408,7 +409,8 @@ class OverviewTest extends FlightPlanBriefTestCase
             ->assertSeeText('Not present in this release')
             ->assertSeeText('No alternate airport listed.')
             ->assertSeeText('GENDEC')
-            ->assertSeeText('Weather / RAIM')
+            ->assertSeeText('Weather')
+            ->assertSeeText('RAIM')
             ->assertSeeHtml('bg-red-100 text-red-900 dark:bg-red-400/15 dark:text-red-200')
             ->assertDontSeeText('Non ETOPS')
             ->assertDontSeeHtml('wire:key="flight-plan-overview-card-etops"')

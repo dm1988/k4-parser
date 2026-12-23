@@ -4,7 +4,7 @@
     <section aria-labelledby="maintenance-flight-context-heading" class="flex min-w-0 flex-col gap-3">
         <div class="flex flex-wrap items-end justify-between gap-2">
             <div>
-                <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Log sheet context</p>
+                <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Log sheet context</p>
                 <h3 id="maintenance-flight-context-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">Flight details <x-flight-release.planning-qualifier :show="$model->isPreliminary()" /></h3>
             </div>
             <p class="text-xs font-semibold text-[#4A5568] dark:text-slate-400">Source release fields only</p>
@@ -24,7 +24,7 @@
 
     <section aria-labelledby="maintenance-crew-heading" class="flex min-w-0 flex-col gap-3">
         <div>
-            <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Confirmed crew section</p>
+            <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Confirmed crew section</p>
             <h3 id="maintenance-crew-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">Crew list</h3>
         </div>
 
@@ -56,31 +56,22 @@
 
     <section aria-labelledby="maintenance-items-heading" class="flex min-w-0 flex-col gap-3">
         <div>
-            <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Maintenance log</p>
+            <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Maintenance log</p>
             <h3 id="maintenance-items-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">Source-listed items</h3>
         </div>
 
-        @if (! $model->hasMaintenanceSection())
-            <x-flight-release.empty-state
-                title="No maintenance section found"
-                message="Flight and crew context remains available from confirmed shared release fields. No MEL, CDL, or DMI items were found."
-                icon="document-magnifying-glass"
-                class="min-h-44 rounded-lg bg-[#F8F9FA] dark:bg-slate-800/60"
-            />
-        @elseif ($model->maintenanceItems() === [])
-            <x-flight-release.empty-state
-                title="No maintenance items listed"
-                message="The confirmed maintenance section is present and contains no supported MEL, CDL, NEF, or DMI items."
-                icon="clipboard-document-check"
-                class="min-h-44 rounded-lg bg-[#F8F9FA] dark:bg-slate-800/60"
-            />
-        @else
+        @if ($model->maintenanceItemStatus() === \App\Enums\MaintenanceListingStatus::Listed)
             <x-flight-release.maintenance-items
                 :items="$model->maintenanceItems()"
                 id-prefix="maintenance-item-number"
             />
+        @else
+            <x-flight-release.maintenance-listing-empty-state
+                :status="$model->maintenanceItemStatus()"
+                class="min-h-44 rounded-lg bg-[#F8F9FA] dark:bg-slate-800/60"
+            />
         @endif
-    </section>
 
-    <x-flight-release.source-evidence message="Maintenance source fragments and control evidence remain private to this extraction result and are not included in the Livewire snapshot." />
+        <x-flight-release.maintenance-related-notes :notes="$model->maintenanceRelatedNotes()" />
+    </section>
 </div>

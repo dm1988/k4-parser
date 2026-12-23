@@ -292,6 +292,55 @@ TEXT;
         $this->assertStringContainsString('TOD 007 02.54 0400 0505', $result['source_fragments']['computed_flight_plan_waypoints']);
     }
 
+    public function test_it_keeps_the_etops_entry_and_exit_rows_from_cks0241vhhh_text(): void
+    {
+        $waypoints = (new WaypointExtractor)->extract($this->fixture('cks0241vhhh-computed.txt'))['data'];
+        $identifiers = array_column($waypoints, 'identifier');
+        $boundaries = array_values(array_filter($waypoints, static fn (array $waypoint): bool => in_array($waypoint['identifier'], ['EENT', 'EEXP'], true)));
+
+        $this->assertSame([
+            ['coordinate' => 'N43 17.7 E152 01.1', 'identifier' => 'EENT', 'display_label' => 'EENT', 'kind' => 'fix', 'time' => '021', 'total_time' => '04.18', 'remaining_fuel' => '1026', 'tbo' => '0950'],
+            ['coordinate' => 'N56 48.1 W175 58.2', 'identifier' => 'EEXP', 'display_label' => 'EEXP', 'kind' => 'fix', 'time' => '024', 'total_time' => '07.12', 'remaining_fuel' => '0511', 'tbo' => '1464'],
+        ], $boundaries);
+        $this->assertSame(['POXED', 'EENT', 'PUGAL'], array_slice($identifiers, (int) array_search('POXED', $identifiers, true), 3));
+        $this->assertSame(['POOFF', 'EEXP', 'PINTT'], array_slice($identifiers, (int) array_search('POOFF', $identifiers, true), 3));
+    }
+
+    #[DataProvider('navigationLogFixtures')]
+    public function test_every_leg_time_matches_the_change_in_cumulative_time(string $fixture): void
+    {
+        $waypoints = (new WaypointExtractor)->extract($this->fixture($fixture))['data'];
+        $previous = ['identifier' => 'departure', 'minutes' => 0];
+        $gaps = [];
+
+        foreach ($waypoints as $waypoint) {
+            if ($waypoint['kind'] === 'fir' || $waypoint['time'] === null || $waypoint['total_time'] === null) {
+                continue;
+            }
+
+            [$hours, $minutes] = array_map('intval', explode('.', $waypoint['total_time']));
+            $cumulative = ($hours * 60) + $minutes;
+
+            if ($cumulative - $previous['minutes'] !== (int) $waypoint['time']) {
+                $gaps[] = sprintf('%s to %s: leg %d min, cumulative +%d min', $previous['identifier'], $waypoint['identifier'], (int) $waypoint['time'], $cumulative - $previous['minutes']);
+            }
+
+            $previous = ['identifier' => $waypoint['identifier'], 'minutes' => $cumulative];
+        }
+
+        $this->assertNotSame([], $waypoints);
+        $this->assertSame([], $gaps, 'Rows are missing where a leg time does not match the change in cumulative time.');
+    }
+
+    /** @return array<string, array{string}> */
+    public static function navigationLogFixtures(): array
+    {
+        return [
+            'CKS0241 VHHH-PANC' => ['cks0241vhhh-computed.txt'],
+            'CKS024201 RJGG' => ['cks024201rjgg-computed.txt'],
+        ];
+    }
+
     public function test_it_does_not_split_fix_identifiers_ending_with_phase_marker_letters(): void
     {
         $text = <<<'TEXT'

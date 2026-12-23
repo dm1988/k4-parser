@@ -5,18 +5,35 @@
     'showPlanningIndicators' => true,
 ])
 
-<div {{ $attributes->merge(['class' => 'min-w-0']) }}>
+@php
+    $flightSummary = $model->stickyFlightSummary();
+@endphp
+
+<div {{ $attributes->merge(['class' => 'min-w-0 max-lg:sticky max-lg:top-0 max-lg:z-30 lg:border-r lg:border-[#1B365D]/10 lg:dark:border-slate-700']) }}>
     <nav
-        class="hidden h-full min-w-0 border-r border-[#1B365D]/10 bg-white dark:border-slate-700 dark:bg-slate-900 lg:block"
+        class="hidden min-w-0 bg-white dark:bg-slate-900 lg:sticky lg:top-0 lg:block lg:max-h-dvh lg:overflow-y-auto"
         aria-labelledby="flight-plan-task-navigation-heading"
     >
-        <div class="border-b border-[#1B365D]/10 bg-[#F8F9FA] px-4 py-3 dark:border-slate-700 dark:bg-slate-800">
+        <div class="flex min-h-11 items-center justify-between gap-2 border-b border-[#1B365D]/10 bg-[#F8F9FA] px-4 py-2 dark:border-slate-700 dark:bg-slate-800">
             <h2
                 id="flight-plan-task-navigation-heading"
                 class="text-xs font-bold uppercase tracking-[0.18em] text-[#1B365D] dark:text-slate-200"
             >
                 Task
             </h2>
+
+            @if ($flightSummary !== '')
+                <button
+                    type="button"
+                    hidden
+                    x-bind:hidden="releaseHeaderInView"
+                    x-on:click="$dispatch('scroll-to-release-summary')"
+                    class="min-w-0 truncate rounded font-mono text-xs font-bold text-[#1B365D] hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200"
+                    aria-label="{{ $flightSummary }}, back to release summary"
+                >
+                    {{ $flightSummary }}
+                </button>
+            @endif
         </div>
 
         <div class="flex flex-col gap-1 p-3">
@@ -38,14 +55,28 @@
     >
         <div class="flex items-center gap-3 border-b border-[#1B365D]/10 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
             <div class="min-w-0 flex-1">
-                <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#C5A059]">Active Task</p>
+                <p class="truncate text-xs font-bold uppercase tracking-[0.18em] text-[#C5A059]">
+                    <span x-bind:hidden="! releaseHeaderInView">Active Task</span>
+                    @if ($flightSummary !== '')
+                        <button
+                            type="button"
+                            hidden
+                            x-bind:hidden="releaseHeaderInView"
+                            x-on:click="$dispatch('scroll-to-release-summary')"
+                            class="rounded font-mono normal-case tracking-normal text-[#1B365D] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-300"
+                            aria-label="{{ $flightSummary }}, back to release summary"
+                        >
+                            {{ $flightSummary }}
+                        </button>
+                    @endif
+                </p>
                 <p class="truncate text-base font-bold text-[#1B365D] dark:text-slate-100">{{ $activeTask->label() }}</p>
             </div>
 
             <button
                 x-ref="trigger"
                 type="button"
-                class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#1B365D]/15 text-[#1B365D] transition hover:bg-[#1B365D]/7 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] focus-visible:ring-offset-2 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800 dark:focus-visible:ring-offset-slate-900"
+                class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#1B365D]/15 text-[#1B365D] transition hover:bg-[#1B365D]/7 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] focus-visible:ring-offset-2 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800 dark:focus-visible:ring-offset-slate-900"
                 aria-label="Open task menu"
                 aria-controls="flight-plan-mobile-task-menu"
                 aria-expanded="false"
@@ -76,7 +107,7 @@
         >
             <div class="flex items-center gap-3 border-b border-[#1B365D]/10 bg-[#F8F9FA] px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
                 <div class="min-w-0 flex-1">
-                    <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#C5A059]">Active Task</p>
+                    <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#C5A059]">Active Task</p>
                     <h2
                         id="flight-plan-mobile-task-menu-heading"
                         class="truncate text-base font-bold text-[#1B365D] dark:text-slate-100"
@@ -87,7 +118,7 @@
 
                 <button
                     type="button"
-                    class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#1B365D]/15 text-[#1B365D] transition hover:bg-[#1B365D]/7 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] focus-visible:ring-offset-2 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800 dark:focus-visible:ring-offset-slate-900"
+                    class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#1B365D]/15 text-[#1B365D] transition hover:bg-[#1B365D]/7 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] focus-visible:ring-offset-2 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800 dark:focus-visible:ring-offset-slate-900"
                     aria-label="Close task menu"
                     x-on:click="dismissMenu"
                 >

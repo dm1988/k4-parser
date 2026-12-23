@@ -34,6 +34,12 @@ class FlightDelayFormTest extends TestCase
             ->assertDontSeeText('2026-10-25T23:30:00+00:00')
             ->assertSeeHtml('wire:model.live.debounce.500ms="inputs.notes"')
             ->assertSeeHtml('aria-label="Set logbook received to now in UTC"')
+            ->assertSeeHtml("delayTimestamp('logbook_received_at', '2026-10-25')")
+            ->assertSeeHtml('placeholder="HHMM"')
+            ->assertDontSeeHtml('datetime-local')
+            ->assertSeeTextInOrder(['Event timeline (UTC)', 'Other event (UTC)', 'Other event label', 'Other event details', 'Report notes'])
+            ->assertDontSeeText('Delay timeline')
+            ->assertDontSeeText('Additional facts')
             ->assertSeeText('No observations recorded yet');
 
         $this->assertDatabaseCount('flight_delays', 0);
@@ -324,6 +330,23 @@ class FlightDelayFormTest extends TestCase
         Config::set('features.flight_release.for_all_users', false);
         $denied->call('generateReport')->assertForbidden();
         $this->assertDatabaseCount('flight_delays', 0);
+    }
+
+    public function test_legacy_text_appears_only_on_reports_that_saved_it(): void
+    {
+        $user = User::factory()->admin()->create();
+        $brief = $this->brief($user);
+        $user->flightDelays()->create([
+            'flight_plan_key' => $brief->result_key,
+            'flight_context' => ['flight_number' => 'CKS241', 'flight_date' => '2026-10-25'],
+            'delay_timeline' => 'Loader late at 2310z',
+        ]);
+
+        Livewire::actingAs($user)->test(FlightDelayForm::class, ['flightPlanKey' => $brief->result_key])
+            ->assertSeeText('Delay timeline')
+            ->assertSeeHtml('wire:model.live.debounce.500ms="inputs.delay_timeline"')
+            ->assertDontSeeText('Additional facts')
+            ->assertSet('inputs.delay_timeline', 'Loader late at 2310z');
     }
 
     private function brief(User $user): FlightPlanResult

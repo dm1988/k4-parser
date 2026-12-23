@@ -18,31 +18,36 @@
         @endforeach
     </dl>
 
-    <form wire:submit="savePending" x-on:input.capture="inspectInput($event)" x-on:submit.capture="validateClient($event)" class="flex flex-col gap-5">
+    <form wire:submit="savePending" x-on:input.capture="inspectInput($event)" x-on:delay-timestamp-input="editVersion++" x-on:submit.capture="validateClient($event)" class="flex flex-col gap-5">
+        <fieldset class="grid gap-4 sm:grid-cols-2">
+            <legend class="mb-3 text-sm font-bold text-[#1B365D] dark:text-slate-100">Delay</legend>
+            @foreach ($durationFields as $field => $label)
+                <x-flight-release.delay-timestamp :field="$field" :label="$label" :default-date="$defaultDate" />
+            @endforeach
+            <p class="text-xs text-[#4A5568] dark:text-slate-400 sm:col-span-2">Duration uses only the entered delay start/end interval. Missing times are not inferred from events or scheduled departure.</p>
+            <x-flight-release.delay-text-field field="delay_cause" :label="$textFields['delay_cause']" class="sm:col-span-2" />
+        </fieldset>
+
         <fieldset class="grid gap-4 sm:grid-cols-2">
             <legend class="mb-3 text-sm font-bold text-[#1B365D] dark:text-slate-100">Event timeline (UTC)</legend>
             @foreach ($events as $field => $label)
-                <x-flight-release.delay-timestamp :field="$field" :label="$label" />
+                <x-flight-release.delay-timestamp :field="$field" :label="$label" :default-date="$defaultDate" />
             @endforeach
+            <div class="grid gap-4 rounded-lg border border-[#1B365D]/10 p-3 dark:border-slate-700 sm:col-span-2 sm:grid-cols-2">
+                <x-flight-release.delay-timestamp field="other_at" label="Other event" :default-date="$defaultDate" />
+                <x-flight-release.delay-text-field field="other_label" :label="$textFields['other_label']" :single-line="true" />
+                <x-flight-release.delay-text-field field="other_details" :label="$textFields['other_details']" :rows="2" class="sm:col-span-2" />
+            </div>
         </fieldset>
 
-        <fieldset class="grid gap-4 sm:grid-cols-2">
-            <legend class="mb-3 text-sm font-bold text-[#1B365D] dark:text-slate-100">Delay duration (UTC)</legend>
-            @foreach ($durationFields as $field => $label)
-                <x-flight-release.delay-timestamp :field="$field" :label="$label" />
+        <fieldset class="flex flex-col gap-4">
+            <legend class="mb-3 text-sm font-bold text-[#1B365D] dark:text-slate-100">Report notes</legend>
+            <x-flight-release.delay-text-field field="actions_taken" :label="$textFields['actions_taken']" />
+            <x-flight-release.delay-text-field field="notes" :label="$textFields['notes']" hint="Anything else to include in the report, such as a narrative of what happened." :rows="4" />
+            @foreach ($legacyTextFields as $field)
+                <x-flight-release.delay-text-field :field="$field" :label="$textFields[$field]" hint="Saved with this report. New reports use Notes instead." />
             @endforeach
-            <p class="text-xs text-[#4A5568] dark:text-slate-400 sm:col-span-2">Duration uses only the entered delay start/end interval. Missing times are not inferred from events or scheduled departure.</p>
         </fieldset>
-
-        <div class="grid gap-4 sm:grid-cols-2">
-            @foreach ($textFields as $field => $label)
-                <div class="flex flex-col gap-1" wire:key="delay-field-{{ $field }}">
-                    <label for="delay-{{ $field }}" class="text-sm font-semibold text-[#1B365D] dark:text-slate-200">{{ $label }}</label>
-                    <textarea id="delay-{{ $field }}" data-delay-input="{{ $field }}" wire:model.live.debounce.500ms="inputs.{{ $field }}" rows="3" maxlength="{{ $field === 'other_label' ? 160 : 10000 }}" aria-describedby="delay-{{ $field }}-error" class="w-full rounded-lg border-slate-300 bg-white text-sm text-[#0B0E14] focus:border-[#C5A059] focus:ring-[#C5A059] dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"></textarea>
-                    <p id="delay-{{ $field }}-error" class="text-sm text-red-700 dark:text-red-300" role="status">@error('inputs.'.$field) {{ $message }} @enderror</p>
-                </div>
-            @endforeach
-        </div>
 
         <div class="flex flex-col gap-2" aria-live="polite">
             <p x-show="clientError" x-text="clientError" class="text-sm font-semibold text-red-700 dark:text-red-300"></p>

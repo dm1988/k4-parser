@@ -5,7 +5,7 @@
 ])
 
 <div {{ $attributes->merge(['class' => 'min-w-0']) }}>
-    <label for="{{ $id }}" class="block text-[10px] font-bold uppercase tracking-[0.14em] text-[#4A5568] dark:text-slate-400">
+    <label for="{{ $id }}" class="block text-xs font-bold uppercase tracking-[0.14em] text-[#4A5568] dark:text-slate-400">
         {{ $label }}
     </label>
 
@@ -30,6 +30,6 @@
         id="{{ $id }}-status"
         role="status"
         aria-live="polite"
-        class="min-h-4 text-[11px] text-[#4A5568] opacity-0 transition-opacity duration-300 dark:text-slate-400"
+        class="min-h-4 text-xs text-[#4A5568] opacity-0 transition-opacity duration-300 dark:text-slate-400"
     ></p>
 </div>

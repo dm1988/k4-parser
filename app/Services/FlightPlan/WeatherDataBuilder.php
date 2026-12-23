@@ -42,12 +42,44 @@ class WeatherDataBuilder
         try {
             return new AirportWeatherData(
                 airport: new AirportCode($source['airport']),
-                metars: $this->strings($source['metars'] ?? null),
-                tafs: $this->strings($source['tafs'] ?? null),
+                metars: $this->withoutTruncatedRepeats($this->strings($source['metars'] ?? null)),
+                tafs: $this->withoutTruncatedRepeats($this->strings($source['tafs'] ?? null)),
             );
         } catch (InvalidArgumentException) {
             return null;
         }
+    }
+
+    /**
+     * Drops repeated reports: a copy the release lists again without its trailing remarks, and a
+     * METAR and SPECI with the same station, time and conditions. The version with remarks is kept,
+     * otherwise the first one listed.
+     *
+     * @param  list<string>  $reports
+     * @return list<string>
+     */
+    private function withoutTruncatedRepeats(array $reports): array
+    {
+        $bodies = array_map(
+            static fn (string $report): string => (string) preg_replace('/^(?:METAR|SPECI)\s+/', '', $report),
+            $reports,
+        );
+
+        return array_values(array_filter(
+            $reports,
+            static function (int $index) use ($bodies): bool {
+                foreach ($bodies as $otherIndex => $other) {
+                    $isLongerCopy = str_starts_with($other, $bodies[$index].' ') || str_starts_with($other, $bodies[$index]."\n");
+
+                    if ($isLongerCopy || ($other === $bodies[$index] && $otherIndex < $index)) {
+                        return false;
+                    }
+                }
+
+                return true;
+            },
+            ARRAY_FILTER_USE_KEY,
+        ));
     }
 
     /** @return list<string> */

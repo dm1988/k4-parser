@@ -22,7 +22,7 @@
             <div class="flex min-w-0 items-baseline gap-1 font-mono text-xs text-[#64748b] dark:text-slate-400">
                 <span class="sr-only">Employee number:</span>
                 @if ($member['employeeNumber'])
-                    <span aria-hidden="true" class="shrink-0 text-[10px]">#</span>
+                    <span aria-hidden="true" class="shrink-0 text-xs">#</span>
                     <span class="min-w-0">{{ $member['employeeNumber'] }}</span>
                 @else
                     <span>Not confirmed</span>
@@ -35,7 +35,7 @@
         @endif
 
         @if ($member['highMins'])
-            <span class="mt-1 inline-flex w-fit max-w-full items-center gap-1 rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-amber-900 dark:bg-amber-400/15 dark:text-amber-200">
+            <span class="mt-1 inline-flex w-fit max-w-full items-center gap-1 rounded-full bg-amber-100 px-2 py-1 text-xs font-bold uppercase tracking-[0.12em] text-amber-900 dark:bg-amber-400/15 dark:text-amber-200">
                 <x-heroicon-o-exclamation-triangle aria-hidden="true" class="h-3.5 w-3.5 shrink-0" />
                 <span class="min-w-0 [overflow-wrap:anywhere]">High mins</span>
             </span>

@@ -343,7 +343,7 @@ class BuildFlightPlanPageDataTest extends TestCase
 
         $this->assertNotNull($confirmedEmptyPageData);
         $this->assertSame(FlightPlanTaskAvailability::Available, $confirmedEmptyPageData->availabilityFor(FlightPlanTask::FlightInit));
-        $this->assertSame(FlightPlanTaskAvailability::NotPresent, $confirmedEmptyPageData->availabilityFor(FlightPlanTask::ReviewMelCdl));
+        $this->assertSame(FlightPlanTaskAvailability::Available, $confirmedEmptyPageData->availabilityFor(FlightPlanTask::ReviewMelCdl));
         $this->assertSame(FlightPlanTaskAvailability::Available, $confirmedEmptyPageData->availabilityFor(FlightPlanTask::MaintenanceLog));
         $this->assertSame(FlightPlanTaskAvailability::NotPresent, $confirmedEmptyPageData->availabilityFor(FlightPlanTask::Etops));
     }

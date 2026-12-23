@@ -129,4 +129,39 @@ class SubdomainDataBuilderTest extends TestCase
         ]);
         $this->assertSame($serialized, json_decode(json_encode($rehydrated, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR));
     }
+
+    public function test_weather_drops_a_report_repeated_without_its_remarks_in_new_and_saved_briefs(): void
+    {
+        $full = 'METAR PANC 120553Z 33009G15KT 10SM FEW007 OVC110 M05/M06 A2943 RMK AO2 SLP968';
+        $earlier = 'METAR PANC 120453Z 33008KT 10SM FEW007 OVC110 M05/M06 A2944 RMK AO2 SLP970';
+        $taf = "TAF PANC 120549Z 1206/1312 33010KT P6SM SCT020 OVC120\nFM120800 33010KT P6SM BKN090";
+        $source = ['departure' => [
+            'airport' => 'PANC',
+            'metars' => ['METAR PANC 120553Z 33009G15KT 10SM FEW007 OVC110 M05/M06 A2943', $full, $earlier, $full],
+            'tafs' => ['TAF PANC 120549Z 1206/1312 33010KT P6SM SCT020 OVC120', $taf],
+        ]];
+        $builder = app(WeatherDataBuilder::class);
+
+        foreach ([$builder->fromExtracted($source), $builder->fromSerialized($source)] as $weather) {
+            $this->assertNotNull($weather?->departure);
+            $this->assertSame([$full, $earlier], $weather->departure->metars);
+            $this->assertSame([$taf], $weather->departure->tafs);
+        }
+    }
+
+    public function test_weather_shows_a_metar_and_speci_with_the_same_station_time_and_conditions_once(): void
+    {
+        $speci = 'SPECI PAED 022315Z 05005KT 10SM BKN009 M02/M04 A2927 RMK AO2A SLP910';
+        $differentConditions = 'SPECI PAED 022315Z 05005KT 3SM BR BKN009 M02/M04 A2927';
+        $source = ['alternate' => [
+            'airport' => 'PAED',
+            'metars' => ['METAR PAED 022315Z 05005KT 10SM BKN009 M02/M04 A2927', $speci, $differentConditions, 'METAR PAED 022315Z 05005KT 3SM BR BKN009 M02/M04 A2927'],
+        ]];
+        $builder = app(WeatherDataBuilder::class);
+
+        foreach ([$builder->fromExtracted($source), $builder->fromSerialized($source)] as $weather) {
+            $this->assertNotNull($weather?->alternate);
+            $this->assertSame([$speci, $differentConditions], $weather->alternate->metars);
+        }
+    }
 }

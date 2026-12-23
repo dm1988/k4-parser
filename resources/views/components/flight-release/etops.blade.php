@@ -4,7 +4,7 @@
     <section aria-labelledby="etops-source-heading" class="flex min-w-0 flex-col gap-3">
         <div class="flex flex-wrap items-end justify-between gap-2">
             <div>
-                <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Source release fields</p>
+                <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Source release fields</p>
                 <h3 id="etops-source-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">ETOPS source data <x-flight-release.planning-qualifier :show="$model->isPreliminary()" /></h3>
             </div>
             <p class="text-xs font-semibold text-[#4A5568] dark:text-slate-400">No operational status inferred</p>
@@ -12,13 +12,14 @@
 
         <dl class="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <x-flight-release.metric label="Source applicability" :value="$model->etopsApplicabilityLabel()" :mono="false" />
+            <x-flight-release.metric label="ETOPS time" :value="$model->overviewEtopsTime()" empty-text="Not listed in the release" />
             <x-flight-release.metric label="Confirmed points" :value="$model->overviewEtopsSummary()" empty-text="Not present" />
         </dl>
     </section>
 
     <section aria-labelledby="etops-boundary-heading" class="flex min-w-0 flex-col gap-3">
         <div>
-            <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Route boundary</p>
+            <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Route boundary</p>
             <h3 id="etops-boundary-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">Boundary points <x-flight-release.planning-qualifier :show="$model->isPreliminary()" /></h3>
         </div>
 
@@ -39,7 +40,7 @@
 
     <section aria-labelledby="etops-critical-points-heading" class="flex min-w-0 flex-col gap-3">
         <div>
-            <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Source sequence</p>
+            <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Source sequence</p>
             <h3 id="etops-critical-points-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">Equal-time points <x-flight-release.planning-qualifier :show="$model->isPreliminary()" /></h3>
         </div>
 
@@ -51,7 +52,7 @@
                     <li class="min-w-0 overflow-hidden rounded-xl border border-[#1B365D]/10 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
                         <header class="flex items-center justify-between gap-3 border-b border-[#1B365D]/10 bg-[#F8F9FA] px-4 py-3 dark:border-slate-700 dark:bg-slate-800">
                             <h4 class="font-mono text-sm font-bold text-[#1B365D] dark:text-sky-300">{{ $etp['label'] }}</h4>
-                            <span class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#4A5568] dark:text-slate-400">Point {{ $loop->iteration }}</span>
+                            <span class="text-xs font-bold uppercase tracking-[0.14em] text-[#4A5568] dark:text-slate-400">Point {{ $loop->iteration }}</span>
                         </header>
                         <div class="flex min-w-0 flex-col gap-3 p-4">
                             <x-flight-release.copy-field
@@ -73,7 +74,7 @@
 
     <section aria-labelledby="etops-alternates-heading" class="flex min-w-0 flex-col gap-3">
         <div>
-            <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Point pairings</p>
+            <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Point pairings</p>
             <h3 id="etops-alternates-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">ETOPS alternates <x-flight-release.planning-qualifier :show="$model->isPreliminary()" /></h3>
         </div>
 
@@ -90,7 +91,7 @@
 
     <section aria-labelledby="etops-scenarios-heading" class="flex min-w-0 flex-col gap-3">
         <div>
-            <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Confirmed scenario text</p>
+            <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Confirmed scenario text</p>
             <h3 id="etops-scenarios-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">Source scenarios <x-flight-release.planning-qualifier :show="$model->isPreliminary()" /></h3>
         </div>
 
@@ -109,7 +110,7 @@
             </ul>
         @endif
 
-        <p class="text-xs leading-5 text-[#4A5568] dark:text-slate-400">Diversion calculations, critical fuel values, and source remarks are not shown until supported typed values are present.</p>
+        <p class="text-xs leading-5 text-[#4A5568] dark:text-slate-400">This page doesn't show diversion times, critical fuel or scenario remarks yet. Check them in the release.</p>
     </section>
 
     <aside class="rounded-lg border border-amber-300/70 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-100">
@@ -121,6 +122,4 @@
             </div>
         </div>
     </aside>
-
-    <x-flight-release.source-evidence message="ETOPS source fragments and control evidence remain private to this extraction result and are not included in the Livewire snapshot." />
 </div>

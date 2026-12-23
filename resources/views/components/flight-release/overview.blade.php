@@ -39,13 +39,37 @@
                         Review the source-listed MEL/CDL items and associated limitations.
                     </p>
                 </div>
-            @else
+            @elseif ($model->overviewMelCdlStatus() === \App\Enums\MaintenanceListingStatus::NoneListed)
                 <div class="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2.5 text-sm font-medium text-[#4A5568] dark:bg-slate-800 dark:text-slate-300">
                     <x-heroicon-o-check-circle class="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                    <span>No active MEL/CDL restrictions</span>
+                    <span><span class="font-bold">None listed.</span> The maintenance section lists no MEL/CDL restrictions.</span>
                 </div>
+            @else
+                <p class="flex items-start gap-2 text-sm font-medium leading-5 text-amber-900 dark:text-amber-200">
+                    <x-heroicon-o-exclamation-triangle class="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span><span class="font-bold">Not present in this release.</span> No maintenance section was found, so MEL/CDL status is unknown.</span>
+                </p>
             @endif
         </x-flight-release.overview-card>
+
+        @if (($maintenanceNotes = $model->maintenanceRelatedNotes()) !== [])
+            <x-flight-release.overview-card
+                :task="\App\Enums\FlightPlanTask::Notes"
+                title="Maintenance in notes"
+                icon="clipboard-document-list"
+                :availability="$model->availabilityFor(\App\Enums\FlightPlanTask::Notes)"
+                :show-status="false"
+                surface-classes="border-amber-500/30 border-l-4 border-l-amber-500 bg-amber-500/5 backdrop-blur dark:border-amber-400/30 dark:border-l-amber-400 dark:bg-amber-400/10"
+                action-label="View in Notes"
+            >
+                <div class="flex flex-col gap-2">
+                    <p class="text-xs font-medium leading-5 text-amber-900 dark:text-amber-200">
+                        {{ count($maintenanceNotes) === 1 ? 'A dispatcher note mentions' : count($maintenanceNotes).' dispatcher notes mention' }} maintenance. Not listed by the release as maintenance items.
+                    </p>
+                    <p class="whitespace-pre-wrap break-words text-sm leading-6 text-[#0B0E14] dark:text-slate-100">{{ $maintenanceNotes[0] }}</p>
+                </div>
+            </x-flight-release.overview-card>
+        @endif
 
         @if ($model->showOverviewWeightAndFuel() && $model->hasOverviewWeightBalanceAlerts())
             <x-flight-release.overview-card
@@ -79,6 +103,11 @@
                         :label="$model->overviewSlotLabel()"
                         :accessible-label="$model->overviewSlotSummary()"
                     />
+                    <ul class="flex flex-wrap gap-x-4 gap-y-1 font-mono text-sm font-semibold text-[#1B365D] dark:text-slate-100">
+                        @foreach ($model->overviewSlotTimes() as $slotTime)
+                            <li>{{ $slotTime }}</li>
+                        @endforeach
+                    </ul>
                     @foreach ($model->overviewSlotAlerts() as $alert)
                         <p class="flex items-start gap-2 text-sm font-medium text-amber-800 dark:text-amber-200">
                             <x-heroicon-o-exclamation-triangle class="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -173,15 +202,15 @@
 
         <div class="grid grid-cols-1 gap-px bg-[#1B365D]/10 dark:bg-slate-700 sm:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(0,1fr))]">
             @foreach ($model->overviewUnsupportedIndicators() as $indicator)
-                <div class="flex items-center justify-between gap-3 bg-white px-4 py-3 dark:bg-slate-900">
-                    <span class="text-sm font-semibold text-[#0B0E14] dark:text-slate-100">{{ $indicator['label'] }}</span>
+                <div class="flex min-w-0 items-center justify-between gap-3 bg-white px-4 py-3 dark:bg-slate-900">
+                    <span class="shrink-0 text-sm font-semibold text-[#0B0E14] dark:text-slate-100">{{ $indicator['label'] }}</span>
                     <x-flight-release.status
                         :availability="$indicator['availability']"
                         :label="$indicator['statusLabel'] ?? null"
                         :compact="true"
                         :show-available="true"
-                        :absence-is-good="$indicator['absenceIsGood'] ?? false"
                         :tone="$indicator['tone'] ?? null"
+                        :wrap="true"
                     />
                 </div>
             @endforeach

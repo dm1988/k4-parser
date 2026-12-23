@@ -313,11 +313,13 @@ class FlightPlanBrief extends Component
     {
         $viewModel = $this->currentViewModel();
         $user = auth()->user();
+        $activeTask = FlightPlanTask::from($this->activeTask);
+        $isResultsView = $viewModel->hasFlightPlan() && ! $this->showReplacementUpload;
 
         return view('livewire.flight-plan-brief', [
-            'activeTaskCase' => FlightPlanTask::from($this->activeTask),
+            'activeTaskCase' => $activeTask,
             'model' => $viewModel,
-            'isResultsView' => $viewModel->hasFlightPlan() && ! $this->showReplacementUpload,
+            'isResultsView' => $isResultsView,
             'tasks' => $viewModel->tasks(),
             'hasDelayHistory' => $user instanceof User && $this->canAccessFlightRelease($user)
                 && $user->flightDelays()->exists(),
@@ -325,7 +327,7 @@ class FlightPlanBrief extends Component
                 ? null
                 : route('flight-release.fuel-score', ['flightPlanKey' => $this->flightPlanKey]),
             'bugReportAddress' => (string) config('mail.admin_address', ''),
-        ]);
+        ])->title($isResultsView ? $viewModel->pageTitle($activeTask) : 'Flight Plan Brief');
     }
 
     private function currentViewModel(): FlightReleasePageViewModel

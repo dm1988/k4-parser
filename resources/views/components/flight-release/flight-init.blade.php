@@ -4,7 +4,7 @@
     <section aria-labelledby="flight-init-fields-heading" class="flex min-w-0 flex-col gap-3">
         <div class="flex flex-wrap items-end justify-between gap-2">
             <div>
-                <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">ACARS reference</p>
+                <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">ACARS reference</p>
                 <h3 id="flight-init-fields-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">Initialization fields <x-flight-release.planning-qualifier :show="$model->isPreliminary()" /></h3>
             </div>
             <p class="text-xs font-semibold text-[#4A5568] dark:text-slate-400">Confirmed values only</p>
@@ -28,7 +28,7 @@
 
     <section aria-labelledby="flight-init-crew-heading" class="flex min-w-0 flex-col gap-3">
         <div>
-            <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Confirmed crew</p>
+            <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Confirmed crew</p>
             <h3 id="flight-init-crew-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">Crew list</h3>
         </div>
 
@@ -42,6 +42,4 @@
             </ul>
         @endif
     </section>
-
-    <x-flight-release.source-evidence message="Flight Init source fragments remain private to this extraction result and are not included in the Livewire snapshot." />
 </div>

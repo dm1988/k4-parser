@@ -17,16 +17,18 @@ class FlightReleasePageViewModelFactory
 {
     public function make(?FlightPlanPageData $pageData): FlightReleasePageViewModel
     {
+        $schedulePresenter = new SchedulePresenter($pageData);
+
         return new FlightReleasePageViewModel(
             pageData: $pageData,
             etopsPresenter: new EtopsPresenter($pageData),
-            schedulePresenter: new SchedulePresenter($pageData),
+            schedulePresenter: $schedulePresenter,
             fuelPresenter: new FuelPresenter($pageData),
             routePresenter: new RoutePresenter($pageData),
             flightInitPresenter: new FlightInitPresenter($pageData),
             maintenancePresenter: new MaintenancePresenter($pageData),
             crewPresenter: new CrewPresenter($pageData),
-            weatherPresenter: new WeatherPresenter($pageData),
+            weatherPresenter: new WeatherPresenter($pageData, $schedulePresenter),
             takeoffLandingReportPresenter: new TakeoffLandingReportPresenter($pageData),
             weightBalancePresenter: new WeightBalancePresenter($pageData),
         );

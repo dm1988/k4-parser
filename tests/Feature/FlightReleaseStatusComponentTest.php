@@ -50,21 +50,21 @@ class FlightReleaseStatusComponentTest extends TestCase
         $this->assertStringContainsString(FlightPlanTaskAvailability::Available->badgeColor(), $visibleHtml);
     }
 
-    public function test_absence_is_good_uses_success_for_missing_and_warning_for_present(): void
+    public function test_missing_data_is_never_shown_as_success_and_an_available_status_with_a_tone_is_shown(): void
     {
         $missingHtml = Blade::render(
-            '<x-flight-release.status :availability="$availability" :absence-is-good="true" />',
+            '<x-flight-release.status :availability="$availability" />',
             ['availability' => FlightPlanTaskAvailability::NotPresent],
         );
-        $presentHtml = Blade::render(
-            '<x-flight-release.status :availability="$availability" :absence-is-good="true" />',
-            ['availability' => FlightPlanTaskAvailability::Available],
+        $noneListedHtml = Blade::render(
+            '<x-flight-release.status :availability="$availability" label="None listed" :tone="$tone" />',
+            ['availability' => FlightPlanTaskAvailability::Available, 'tone' => TaskTone::Success],
         );
 
         $this->assertStringContainsString('Not present', $missingHtml);
-        $this->assertStringContainsString(TaskTone::Success->badgeColor(), $missingHtml);
-        $this->assertStringContainsString('Available', $presentHtml);
-        $this->assertStringContainsString(TaskTone::Warning->badgeColor(), $presentHtml);
+        $this->assertStringContainsString(TaskTone::Danger->badgeColor(), $missingHtml);
+        $this->assertStringContainsString('None listed', $noneListedHtml);
+        $this->assertStringContainsString(TaskTone::Success->badgeColor(), $noneListedHtml);
     }
 
     public function test_an_explicit_tone_overrides_the_availability_tone(): void

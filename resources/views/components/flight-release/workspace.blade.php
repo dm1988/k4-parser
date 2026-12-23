@@ -6,12 +6,23 @@
     'flightPlanKey' => null,
 ])
 
-@php($availability = $model->availabilityFor($activeTask))
+@php
+    $availability = $model->availabilityFor($activeTask);
+    $listingStatus = $activeTask === \App\Enums\FlightPlanTask::ReviewMelCdl && $availability === \App\Enums\FlightPlanTaskAvailability::Available
+        ? $model->maintenanceItemStatus()
+        : null;
+@endphp
 
-<div {{ $attributes->merge(['class' => 'flex min-w-0 flex-col gap-4']) }}>
-    <x-flight-release.release-header id="release-summary" class="scroll-mt-6" :model="$model" />
+<div {{ $attributes->merge(['class' => 'flex min-w-0 flex-col gap-4']) }} x-data="{ releaseHeaderInView: true }">
+    <x-flight-release.release-header
+        id="release-summary"
+        class="scroll-mt-6"
+        :model="$model"
+        x-intersect:enter="releaseHeaderInView = true"
+        x-intersect:leave="releaseHeaderInView = false"
+    />
 
-    <div class="min-w-0 overflow-hidden rounded-xl border border-[#1B365D]/10 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <div class="min-w-0 overflow-clip rounded-xl border border-[#1B365D]/10 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
         <x-flight-release.task-navigator
             :tasks="$tasks"
             :active-task="$activeTask"
@@ -30,7 +41,8 @@
                 :title="$activeTask->label()"
                 :icon="$activeTask->icon()"
                 :availability="$availability"
-                :absence-is-good="$activeTask->absenceIsGood()"
+                :status-label="$listingStatus?->label()"
+                :status-tone="$listingStatus?->tone()"
                 :preliminary="$model->hasPreliminaryPlanningData($activeTask)"
                 hide-title-on-mobile
             />
@@ -51,7 +63,7 @@
                 @case($availability === \App\Enums\FlightPlanTaskAvailability::NotSupported)
                     <x-flight-release.empty-state
                         title="Not supported yet"
-                        :message="$activeTask->label().' requires confirmed fixtures and typed extraction before it can be displayed safely.'"
+                        :message="$activeTask->label().' is not yet available for this kind of release.'"
                         icon="wrench-screwdriver"
                     />
                     @break

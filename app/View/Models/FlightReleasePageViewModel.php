@@ -7,6 +7,7 @@ use App\Enums\EtopsApplicability;
 use App\Enums\FlightPlanTask;
 use App\Enums\FlightPlanTaskAvailability;
 use App\Enums\FlightType;
+use App\Enums\MaintenanceListingStatus;
 use App\Enums\OperationsSpecification;
 use App\Enums\ReleaseStatus;
 use App\Enums\RouteTokenType;
@@ -139,7 +140,9 @@ readonly class FlightReleasePageViewModel
     public function taskCounter(FlightPlanTask $task): ?int
     {
         return match ($task) {
-            FlightPlanTask::ReviewMelCdl => $this->maintenanceItemCount(),
+            FlightPlanTask::ReviewMelCdl => $this->maintenanceItemStatus() === MaintenanceListingStatus::NotPresent
+                ? null
+                : $this->maintenanceItemCount(),
             FlightPlanTask::SlotTimes => count($this->slotTimes()),
             FlightPlanTask::Etops => count($this->etps()),
             FlightPlanTask::WeightAndBalance => $this->weightBalancePresenter->operationalAlertCount() ?: null,
@@ -175,6 +178,33 @@ readonly class FlightReleasePageViewModel
     public function flightNumber(): ?string
     {
         return $this->pageData?->flightPlan->identity->flightNumber;
+    }
+
+    /**
+     * The flight number and route on one line, for the sticky task bar once the release header scrolls away.
+     */
+    public function stickyFlightSummary(): string
+    {
+        $route = implode(' → ', array_filter(
+            [$this->departure(), $this->destination()],
+            fn (string $airport): bool => $airport !== '',
+        ));
+
+        return implode(' · ', array_filter(
+            [$this->flightNumber(), $route],
+            fn (?string $part): bool => $part !== null && $part !== '',
+        ));
+    }
+
+    /**
+     * The browser tab title for a task page: the task, then the flight number when the release has one.
+     */
+    public function pageTitle(FlightPlanTask $task): string
+    {
+        return implode(' · ', array_filter(
+            [$task->label(), $this->flightNumber()],
+            fn (?string $part): bool => $part !== null && $part !== '',
+        ));
     }
 
     public function flightDate(): ?string
@@ -313,6 +343,12 @@ readonly class FlightReleasePageViewModel
     }
 
     /** @return list<string> */
+    public function overviewSlotTimes(): array
+    {
+        return $this->schedulePresenter->overviewSlotTimes();
+    }
+
+    /** @return list<string> */
     public function overviewSlotAlerts(): array
     {
         return $this->schedulePresenter->overviewSlotAlerts();
@@ -383,7 +419,7 @@ readonly class FlightReleasePageViewModel
     }
 
     /**
-     * @return list<array{identifier: string, legDurationMinutes: ?int, cumulativeDurationMinutes: ?int, remainingFuel: ?string}>
+     * @return list<array{identifier: string, displayLabel: string, kind: string, legDurationMinutes: ?int, cumulativeDurationMinutes: ?int, remainingFuel: ?string, remainingFuelCalculated: bool}>
      */
     public function fuelScoreWaypoints(): array
     {
@@ -448,12 +484,21 @@ readonly class FlightReleasePageViewModel
     }
 
     /**
-     * @return list<array{label: string, availability: FlightPlanTaskAvailability, statusLabel?: string, absenceIsGood?: bool, tone?: TaskTone}>
+     * @return list<array{label: string, availability: FlightPlanTaskAvailability, statusLabel?: string, tone?: TaskTone}>
      */
     public function overviewUnsupportedIndicators(): array
     {
+        $raimSummary = $this->weatherRaimSummary();
         $indicators = [
-            ['label' => 'Weather / RAIM', 'availability' => $this->availabilityFor(FlightPlanTask::Weather)],
+            [
+                'label' => 'Weather',
+                'availability' => $this->weatherPresenter->hasAirportReports()
+                    ? FlightPlanTaskAvailability::Available
+                    : FlightPlanTaskAvailability::NotPresent,
+            ],
+            $raimSummary === null
+                ? ['label' => 'RAIM', 'availability' => FlightPlanTaskAvailability::NotPresent]
+                : ['label' => 'RAIM', 'availability' => FlightPlanTaskAvailability::Available, 'statusLabel' => $raimSummary, 'tone' => TaskTone::Neutral],
         ];
 
         if ($this->etopsApplicability() === EtopsApplicability::ConfirmedNonEtops) {
@@ -474,7 +519,7 @@ readonly class FlightReleasePageViewModel
     }
 
     /**
-     * @return list<array{role: string, airport: ?string, metars: list<string>, tafs: list<string>}>
+     * @return list<array{role: string, airport: ?string, referenceLabel: string, metars: list<string>, tafs: list<array{segments: list<array{text: string, emphasis: ?string, label: ?string}>}>, earlierTafs: list<array{segments: list<array{text: string, emphasis: ?string, label: ?string}>}>, earlierTafsInEffect: bool, tafNotice: ?string}>
      */
     public function weatherAirportGroups(): array
     {
@@ -484,6 +529,11 @@ readonly class FlightReleasePageViewModel
     public function weatherRaim(): ?string
     {
         return $this->weatherPresenter->raim();
+    }
+
+    public function weatherRaimSummary(): ?string
+    {
+        return $this->weatherPresenter->raimSummary();
     }
 
     public function hasMaintenanceSection(): bool
@@ -514,6 +564,22 @@ readonly class FlightReleasePageViewModel
     public function maintenanceItemCount(): int
     {
         return $this->maintenancePresenter->itemCount();
+    }
+
+    public function maintenanceItemStatus(): MaintenanceListingStatus
+    {
+        return $this->maintenancePresenter->itemStatus();
+    }
+
+    public function overviewMelCdlStatus(): MaintenanceListingStatus
+    {
+        return $this->maintenancePresenter->melCdlStatus();
+    }
+
+    /** @return list<string> */
+    public function maintenanceRelatedNotes(): array
+    {
+        return $this->maintenancePresenter->relatedNotes();
     }
 
     public function overviewMelCdlItemCount(): int

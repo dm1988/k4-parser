@@ -22,6 +22,7 @@ class FlightPlanResult extends Model
         return $this->belongsTo(User::class);
     }
 
+    /** @return array{payload: 'encrypted:array'} */
     protected function casts(): array
     {
         return [

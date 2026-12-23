@@ -55,7 +55,7 @@ class OfflineFuelScoreTest extends TestCase
         $this->actingAs($owner)
             ->get(route('flight-release.fuel-score', ['flightPlanKey' => $key]))
             ->assertOk()
-            ->assertSeeText('Offline fuel calculator')
+            ->assertSee('<title>Offline fuel calculator · CKS241 · '.config('app.name').'</title>', false)
             ->assertSeeText('CKS241')
             ->assertSeeText('Inputs are saved on this device for this flight and restored after switching apps, refreshing, or reopening the calculator.')
             ->assertSeeText('Once offline recovery is ready')
@@ -65,6 +65,13 @@ class OfflineFuelScoreTest extends TestCase
             ->assertHeader('X-Offline-Fuel-Key', $key)
             ->assertSeeText('Browser storage is unavailable.')
             ->assertSeeHtml('x-show="draftUnavailable"')
+            ->assertSeeInOrder(['Reset inputs</button>', 'id="fuel-score-off-time"', 'id="fuel-score-starting-fob"'], escape: false)
+            ->assertSeeHtml(':disabled="!hasInputs()"')
+            ->assertSeeHtml('x-on:click="undoReset()" :hidden="!canUndoReset()"')
+            ->assertSeeHtml('aria-describedby="fuel-score-off-time-error"')
+            ->assertSeeHtml(':hidden="!offTimeReason()" x-text="offTimeReason()"')
+            ->assertSeeHtml(':hidden="!startingFobWarning()" x-text="startingFobWarning()"')
+            ->assertSeeHtml(':hidden="!actualFobWarning(waypoint)" x-text="actualFobWarning(waypoint)"')
             ->assertViewHas('draftScope', [
                 'ownerId' => (string) $owner->getKey(),
                 'flightPlanKey' => $key,
@@ -73,44 +80,51 @@ class OfflineFuelScoreTest extends TestCase
             ->assertSeeHtml('<span>Starting FOB at takeoff (<span x-text="fuelUnit?.toUpperCase() ?? \'unit unavailable\'"></span>)</span>')
             ->assertSeeText('ATA (UTC, HHMM)')
             ->assertSeeText('ETA vs ATA')
-            ->assertSeeHtml('x-show="hasValidAta(waypoint)"')
+            ->assertSeeHtml(':hidden="!hasValidAta(waypoint)"')
             ->assertSeeText('AFOB')
             ->assertSeeText('TBO (source, cumulative)')
             ->assertDontSeeText('Planned FOB (FRMG)')
             ->assertSeeText('85.5 = 85,500 LB')
             ->assertSeeText('Actual burn (ABO, cumulative)')
             ->assertSeeText('Cumulative burn vs TBO')
-            ->assertSeeHtml('x-text="fuelLabel(actualBurn(waypoint))"')
-            ->assertSeeHtml('x-text="varianceLabel(burnVariance(waypoint))"')
+            ->assertSeeHtml('x-text="fobVarianceLabel(waypoint)"')
+            ->assertSeeHtml('x-text="actualBurnLabel(waypoint)"')
+            ->assertSeeHtml('x-text="burnVarianceLabel(waypoint)"')
             ->assertSeeText('Fuel on board')
-            ->assertSeeText('Collapsed rows show planned FOB from the release.')
+            ->assertSeeText('Collapsed rows show planned FOB from the release; calc marks one worked out from takeoff fuel and TBO')
+            ->assertSeeText('ETAs count from the latest ATA you enter, otherwise from Off time.')
             ->assertSeeText('Estimated fuel at destination')
             ->assertDontSeeText('Calculated FOB')
             ->assertSeeInOrder([
                 '>Waypoint</th>',
                 '>ETA</th>',
                 '>T/TME</th>',
-                '>Fuel on board</th>',
-                '>Estimated fuel at destination</th>',
+                '>Fuel on board<span class="sm:hidden"',
+                '<span class="sr-only">Estimated fuel at destination</span></th>',
             ], escape: false)
-            ->assertSeeHtml('class="px-3 py-2 text-right">ETA</th>')
-            ->assertSeeHtml('class="px-3 py-2 text-right">T/TME</th>')
+            ->assertSeeHtml('class="px-2 py-2 text-right sm:px-3">ETA</th>')
+            ->assertSeeHtml('class="px-2 py-2 text-right sm:px-3">T/TME</th>')
             ->assertDontSeeHtml('>ETA (UTC)</th>')
-            ->assertSeeHtml('scope="row" class="whitespace-nowrap px-3 py-1 text-left align-middle font-normal"')
+            ->assertSeeHtml('scope="row" class="whitespace-nowrap px-2 py-1 text-left align-middle font-normal sm:px-3"')
             ->assertSeeHtml(':aria-expanded="waypoint.expanded.toString()"')
             ->assertSeeHtml('<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"')
             ->assertSeeHtml('class="h-4 w-4 transition-transform" :class="waypoint.expanded ? \'rotate-90\' : \'\'"')
             ->assertSeeHtml('x-show="waypoint.expanded" x-cloak')
             ->assertSeeHtml('colspan="5"')
-            ->assertSeeHtml('class="whitespace-nowrap px-3 py-1 text-right align-middle" x-text="plannedEta(waypoint)"')
+            ->assertSeeHtml('class="whitespace-nowrap px-2 py-1 text-right align-middle sm:px-3" x-text="plannedEta(waypoint)"')
+            ->assertSeeHtml(':hidden="!etaBasisLabel(waypoint)"')
+            ->assertSeeHtml(':hidden="isWaypointHidden(waypoint)"')
+            ->assertSeeHtml('x-show="firCrossingCount() > 0"')
+            ->assertSeeHtml(':hidden="!isPlannedFuelCalculated(waypoint)"')
             ->assertSeeHtml('x-text="durationValue(waypoint.cumulativeDurationMinutes)"')
             ->assertSeeHtml('x-text="durationUnit(waypoint.cumulativeDurationMinutes)"')
-            ->assertSeeHtml('x-text="sourceFuelValue(waypoint.remainingFuel)"')
+            ->assertSeeHtml('x-text="sourceFuelValue(plannedFuel(waypoint))"')
             ->assertSeeHtml('x-text="destinationValue(waypoint)"')
             ->assertSeeHtml('x-text="destinationUnit(waypoint)"')
-            ->assertSeeHtml('class="font-sans text-xs text-[#4A5568] dark:text-slate-400" x-text="sourceFuelUnit(waypoint.remainingFuel)"')
-            ->assertSeeHtml('text-slate-400 dark:text-slate-600')
-            ->assertSeeHtml('x-show="hasActualFob(waypoint)"')
+            ->assertSeeHtml(':class="plannedFuel(waypoint)?.unit === fuelUnit ? \'max-sm:hidden\' : \'\'" x-text="sourceFuelUnit(plannedFuel(waypoint))"')
+            ->assertSeeHtml(':class="isDestinationPending(waypoint) ? \'text-slate-400 dark:text-slate-600\' : \'\'"')
+            ->assertSeeHtml(':hidden="!hasActualFob(waypoint)"')
+            ->assertSeeHtml(':hidden="!destinationReason(waypoint)" x-text="destinationReason(waypoint)"')
             ->assertViewHas('calculator', function (array $calculator): bool {
                 return $calculator['fuelUnit'] === 'lb'
                     && $calculator['takeoffFuel'] === ['amount' => 150000.0, 'unit' => 'lb']

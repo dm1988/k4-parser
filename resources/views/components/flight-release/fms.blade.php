@@ -8,7 +8,7 @@
 <div {{ $attributes->merge(['class' => 'flex min-w-0 flex-col gap-5 p-3 sm:p-5']) }}>
     <section aria-labelledby="fms-fields-heading" class="flex min-w-0 flex-col gap-3">
         <div>
-            <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Release values and calculated reserve</p>
+            <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Release values and calculated reserve</p>
             <h3 id="fms-fields-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">FMS route setup <x-flight-release.planning-qualifier :show="$model->isPreliminary()" /></h3>
         </div>
 
@@ -94,5 +94,5 @@
         </div>
     </section>
 
-    <x-flight-release.source-evidence message="FMS reserve fuel adds the aircraft reserve additive to release alternate burn. Other values come from normalized release data; raw source evidence remains private." />
+    <x-flight-release.data-note message="FMS reserve fuel is the release alternate burn plus the aircraft reserve additive. Other values are shown as listed in the release." />
 </div>

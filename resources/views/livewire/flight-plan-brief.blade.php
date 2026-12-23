@@ -1,21 +1,46 @@
-<div class="py-6 sm:py-8">
+<div @class(['py-6 sm:py-8', 'max-sm:py-3' => $isResultsView])>
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="overflow-hidden rounded-lg bg-white shadow-sm dark:bg-slate-900 dark:shadow-black/20">
-            <header class="flex flex-col items-start justify-between gap-5 border-b border-[#1B365D]/10 bg-[#1B365D] px-4 py-5 text-[#F8F9FA] dark:border-slate-600 dark:bg-[#1B365D] sm:flex-row sm:px-6">
-                <div class="min-w-0">
-                    <p class="text-sm font-semibold uppercase tracking-[0.16em] text-[#C5A059]">Flight deck</p>
-                    <h1 class="mt-2 text-3xl font-bold">Flight Plan Brief</h1>
-                    <p class="mt-3 max-w-2xl text-sm leading-6 text-[#F8F9FA]/80">
+        <div class="overflow-clip rounded-lg bg-white shadow-sm dark:bg-slate-900 dark:shadow-black/20">
+            <header
+                @if ($isResultsView) x-data="{ actionsOpen: false }" @endif
+                @class([
+                    'flex flex-col items-start justify-between gap-5 border-b border-[#1B365D]/10 bg-[#1B365D] px-4 py-5 text-[#F8F9FA] dark:border-slate-600 dark:bg-[#1B365D] sm:flex-row sm:px-6',
+                    'max-sm:flex-row max-sm:flex-wrap max-sm:items-center max-sm:gap-2 max-sm:py-2' => $isResultsView,
+                ])
+            >
+                <div @class(['min-w-0', 'max-sm:flex-1' => $isResultsView])>
+                    <p @class(['text-sm font-semibold uppercase tracking-[0.16em] text-[#C5A059]', 'max-sm:hidden' => $isResultsView])>Flight deck</p>
+                    <h1 @class(['mt-2 text-3xl font-bold', 'max-sm:mt-0 max-sm:text-lg' => $isResultsView])>Flight Plan Brief</h1>
+                    <p @class(['mt-3 max-w-2xl text-sm leading-6 text-[#F8F9FA]/80', 'max-sm:hidden' => $isResultsView])>
                         Your flight release, distilled into the details that matter.
                     </p>
                 </div>
 
+                @if ($isResultsView)
+                    <button
+                        type="button"
+                        x-on:click="actionsOpen = ! actionsOpen"
+                        x-bind:aria-expanded="actionsOpen.toString()"
+                        aria-expanded="false"
+                        aria-controls="flight-plan-actions"
+                        aria-label="Flight plan actions"
+                        class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-[#F8F9FA]/20 text-[#F8F9FA] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C5A059] sm:hidden"
+                    >
+                        <x-heroicon-o-ellipsis-horizontal class="h-6 w-6" aria-hidden="true" />
+                    </button>
+                @endif
+
                 @if ($hasDelayHistory)
-                    <a href="{{ route('flight-delays.index') }}" wire:navigate class="rounded-md px-3 py-2 text-sm font-semibold text-[#F8F9FA] underline decoration-[#C5A059] underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C5A059]">Delay history</a>
+                    <a
+                        href="{{ route('flight-delays.index') }}"
+                        wire:navigate
+                        @if ($isResultsView) x-bind:class="{ 'max-sm:hidden': ! actionsOpen }" @endif
+                        @class(['rounded-md px-3 py-2 text-sm font-semibold text-[#F8F9FA] underline decoration-[#C5A059] underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C5A059]', 'max-sm:hidden max-sm:w-full' => $isResultsView])
+                    >Delay history</a>
                 @endif
 
                 @if ($isResultsView)
-                    <div class="flex w-full flex-col gap-2 sm:w-auto sm:shrink-0" role="group" aria-label="Flight plan actions">
+                    <div id="flight-plan-actions" x-bind:class="{ 'max-sm:hidden': ! actionsOpen }" class="flex w-full flex-col gap-2 max-sm:hidden max-sm:pb-2 sm:w-auto sm:shrink-0" role="group" aria-label="Flight plan actions">
                         <button
                             type="button"
                             wire:click="extractAnotherFlightPlan"
@@ -29,6 +54,7 @@
                         <button
                             type="button"
                             wire:click="clearResults"
+                            wire:confirm="Clear these results? The extracted flight plan will be deleted, and you will need to upload the release again."
                             wire:loading.attr="disabled"
                             class="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-[#F8F9FA]/20 bg-transparent px-3 py-2 text-sm font-semibold text-[#F8F9FA] transition hover:border-red-300/50 hover:bg-red-500/10 hover:text-red-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C5A059] disabled:cursor-wait disabled:opacity-60"
                         >
@@ -40,7 +66,7 @@
                 @endif
             </header>
 
-            <div class="p-4 sm:p-6">
+            <div @class(['p-4 sm:p-6', 'max-sm:p-3' => $isResultsView])>
     @if (! $isResultsView)
         <div
             wire:key="flight-plan-brief-upload"
