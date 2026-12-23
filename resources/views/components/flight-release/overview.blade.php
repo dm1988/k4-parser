@@ -66,7 +66,7 @@
                     <p class="text-xs font-medium leading-5 text-amber-900 dark:text-amber-200">
                         {{ count($maintenanceNotes) === 1 ? 'A dispatcher note mentions' : count($maintenanceNotes).' dispatcher notes mention' }} maintenance. Not listed by the release as maintenance items.
                     </p>
-                    <p class="line-clamp-3 whitespace-pre-wrap text-sm leading-6 text-[#0B0E14] dark:text-slate-100">{{ $maintenanceNotes[0] }}</p>
+                    <p class="whitespace-pre-wrap break-words text-sm leading-6 text-[#0B0E14] dark:text-slate-100">{{ $maintenanceNotes[0] }}</p>
                 </div>
             </x-flight-release.overview-card>
         @endif
@@ -197,14 +197,15 @@
 
         <div class="grid grid-cols-1 gap-px bg-[#1B365D]/10 dark:bg-slate-700 sm:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(0,1fr))]">
             @foreach ($model->overviewUnsupportedIndicators() as $indicator)
-                <div class="flex items-center justify-between gap-3 bg-white px-4 py-3 dark:bg-slate-900">
-                    <span class="text-sm font-semibold text-[#0B0E14] dark:text-slate-100">{{ $indicator['label'] }}</span>
+                <div class="flex min-w-0 items-center justify-between gap-3 bg-white px-4 py-3 dark:bg-slate-900">
+                    <span class="shrink-0 text-sm font-semibold text-[#0B0E14] dark:text-slate-100">{{ $indicator['label'] }}</span>
                     <x-flight-release.status
                         :availability="$indicator['availability']"
                         :label="$indicator['statusLabel'] ?? null"
                         :compact="true"
                         :show-available="true"
                         :tone="$indicator['tone'] ?? null"
+                        :wrap="true"
                     />
                 </div>
             @endforeach

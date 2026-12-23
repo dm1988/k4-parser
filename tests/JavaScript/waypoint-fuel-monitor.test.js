@@ -565,3 +565,40 @@ test('FIR crossings are hidden until shown and planned FOB falls back to the cal
     assert.equal(monitor.estimatedDestinationFuel(joh), 23700);
     assert.equal(monitor.fobReason(joh), '');
 });
+
+test('values calculated from a flagged fuel entry show a dash until the entry is corrected', () => {
+    const monitor = waypointFuelMonitor({
+        fuelUnit: 'lb',
+        takeoffFuel: { amount: 160552, unit: 'lb' },
+        estimatedLandingFuel: { amount: 24655, unit: 'lb' },
+        waypoints: [{ displayLabel: 'DEEJA', tbo: '0281', remainingFuel: { amount: 132500, unit: 'lb' } }],
+    });
+    const [deeja] = monitor.waypoints;
+    monitor.startingFob = '160.5';
+
+    deeja.actualFob = '850';
+    assert.match(monitor.actualFobWarning(deeja), /^850,000 LB is far from the planned FOB at DEEJA/);
+    assert.equal(monitor.destinationValue(deeja), '—');
+    assert.equal(monitor.destinationLabel(deeja), '—');
+    assert.equal(monitor.destinationUnit(deeja), '');
+    assert.equal(monitor.isDestinationPending(deeja), true);
+    assert.equal(monitor.fobVarianceLabel(deeja), '—');
+    assert.equal(monitor.actualBurnLabel(deeja), '—');
+    assert.equal(monitor.burnVarianceLabel(deeja), '—');
+    assert.deepEqual([monitor.fobReason(deeja), monitor.burnReason(deeja), monitor.destinationReason(deeja)], ['', '', '']);
+
+    deeja.actualFob = '130.2';
+    assert.equal(monitor.actualFobWarning(deeja), '');
+    assert.equal(monitor.destinationValue(deeja), '22,355');
+    assert.equal(monitor.fobVarianceLabel(deeja), '−2,300 LB');
+    assert.equal(monitor.actualBurnLabel(deeja), '30,300 LB');
+    assert.equal(monitor.burnVarianceLabel(deeja), '−2,200 LB');
+
+    monitor.startingFob = '1605';
+    assert.notEqual(monitor.startingFobWarning(), '');
+    assert.equal(monitor.actualBurnLabel(deeja), '—');
+    assert.equal(monitor.burnVarianceLabel(deeja), '—');
+    assert.equal(monitor.burnReason(deeja), '');
+    assert.equal(monitor.destinationValue(deeja), '22,355');
+    assert.equal(monitor.fobVarianceLabel(deeja), '−2,300 LB');
+});

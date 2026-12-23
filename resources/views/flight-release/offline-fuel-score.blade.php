@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Offline fuel calculator · {{ config('app.name') }}</title>
+        <title>{{ collect(['Offline fuel calculator', $flightNumber, config('app.name')])->filter()->implode(' · ') }}</title>
         <x-theme-initializer />
         {{ $calculatorAssets }}
     </head>
@@ -115,7 +115,7 @@
                                         <span :hidden="!isPlannedFuelCalculated(waypoint)" class="ms-1 font-sans text-xs text-[#4A5568] max-sm:ms-0 max-sm:block dark:text-slate-400">calc</span>
                                     </td>
                                     <td class="whitespace-nowrap px-2 py-1 text-right align-middle sm:px-3">
-                                        <span x-show="!waypoint.expanded" class="inline-flex items-baseline justify-end gap-1" :class="hasActualFob(waypoint) ? '' : 'text-slate-400 dark:text-slate-600'">
+                                        <span x-show="!waypoint.expanded" class="inline-flex items-baseline justify-end gap-1" :class="isDestinationPending(waypoint) ? 'text-slate-400 dark:text-slate-600' : ''">
                                             <span x-text="destinationValue(waypoint)"></span>
                                             <span :hidden="!destinationUnit(waypoint)" class="font-sans text-xs text-[#4A5568] max-sm:hidden dark:text-slate-400" x-text="destinationUnit(waypoint)"></span>
                                         </span>
@@ -152,16 +152,16 @@
                                                 <span :id="`fuel-score-waypoint-${index}-actual-fob-warning`" class="text-amber-800 dark:text-amber-300" :hidden="!actualFobWarning(waypoint)" x-text="actualFobWarning(waypoint)"></span>
                                                 <span class="text-[#4A5568] dark:text-slate-400">TBO (source, cumulative): <span class="font-mono" x-text="plannedBurnLabel(waypoint)"></span></span>
                                                 <div :hidden="!hasActualFob(waypoint)" class="flex flex-col gap-1">
-                                                    <span :class="varianceClasses(fobVariance(waypoint))">FOB vs plan: <span class="font-mono" x-text="varianceLabel(fobVariance(waypoint))"></span></span>
+                                                    <span :class="varianceClasses(fobVariance(waypoint))">FOB vs plan: <span class="font-mono" x-text="fobVarianceLabel(waypoint)"></span></span>
                                                     <span class="text-[#4A5568] dark:text-slate-400" :hidden="!fobReason(waypoint)" x-text="fobReason(waypoint)"></span>
-                                                    <span class="text-[#4A5568] dark:text-slate-400">Actual burn (ABO, cumulative): <span class="font-mono" x-text="fuelLabel(actualBurn(waypoint))"></span></span>
-                                                    <span :class="varianceClasses(burnVariance(waypoint))">Cumulative burn vs TBO: <span class="font-mono" x-text="varianceLabel(burnVariance(waypoint))"></span></span>
+                                                    <span class="text-[#4A5568] dark:text-slate-400">Actual burn (ABO, cumulative): <span class="font-mono" x-text="actualBurnLabel(waypoint)"></span></span>
+                                                    <span :class="varianceClasses(burnVariance(waypoint))">Cumulative burn vs TBO: <span class="font-mono" x-text="burnVarianceLabel(waypoint)"></span></span>
                                                     <span class="text-[#4A5568] dark:text-slate-400" :hidden="!burnReason(waypoint)" x-text="burnReason(waypoint)"></span>
                                                 </div>
                                             </div>
                                             <div class="flex min-w-0 flex-col gap-3 border-t border-[#1B365D]/10 pt-4 dark:border-slate-700 md:items-end md:border-l md:border-t-0 md:pl-6 md:pt-0 md:text-right">
                                                 <span class="font-semibold text-[#1B365D] dark:text-slate-200">Estimated fuel at destination</span>
-                                                <div class="flex flex-wrap items-baseline gap-2 text-[#1B365D] dark:text-slate-100 md:justify-end" :class="hasActualFob(waypoint) ? '' : 'opacity-50'" aria-live="polite" aria-atomic="true">
+                                                <div class="flex flex-wrap items-baseline gap-2 text-[#1B365D] dark:text-slate-100 md:justify-end" :class="isDestinationPending(waypoint) ? 'opacity-50' : ''" aria-live="polite" aria-atomic="true">
                                                     <span class="font-mono font-bold tabular-nums" :class="destinationUnit(waypoint) ? 'text-3xl leading-tight' : 'text-sm leading-6'" x-text="destinationValue(waypoint)"></span>
                                                     <span class="text-sm text-[#4A5568] dark:text-slate-400" :hidden="!destinationUnit(waypoint)" x-text="destinationUnit(waypoint)"></span>
                                                 </div>

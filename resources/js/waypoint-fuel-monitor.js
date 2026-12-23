@@ -200,6 +200,14 @@ export const waypointFuelMonitor = (calculator) => ({
         return this.fuelEntryWarning(waypoint.actualFob, this.plannedFuel(waypoint), `planned FOB at ${waypoint.displayLabel}`);
     },
 
+    hasFlaggedActualFob(waypoint) {
+        return this.actualFobWarning(waypoint) !== '';
+    },
+
+    hasFlaggedBurnInput(waypoint) {
+        return this.startingFobWarning() !== '' || this.hasFlaggedActualFob(waypoint);
+    },
+
     toggleWaypoint(waypoint) {
         waypoint.expanded = !waypoint.expanded;
     },
@@ -335,7 +343,7 @@ export const waypointFuelMonitor = (calculator) => ({
     fobVariance(waypoint) {
         const plannedFuel = this.plannedFuel(waypoint);
 
-        if (this.fuelUnit !== plannedFuel?.unit) {
+        if (this.fuelUnit !== plannedFuel?.unit || this.hasFlaggedActualFob(waypoint)) {
             return null;
         }
 
@@ -355,11 +363,11 @@ export const waypointFuelMonitor = (calculator) => ({
     },
 
     actualBurn(waypoint) {
-        return this.fuelUnit !== null ? calculateActualBurn(this.startingFob, waypoint.actualFob, this.fuelUnit) : null;
+        return this.fuelUnit !== null && !this.hasFlaggedBurnInput(waypoint) ? calculateActualBurn(this.startingFob, waypoint.actualFob, this.fuelUnit) : null;
     },
 
     burnVariance(waypoint) {
-        return this.fuelUnit !== null
+        return this.fuelUnit !== null && !this.hasFlaggedBurnInput(waypoint)
             ? calculateBurnVariance(this.startingFob, waypoint.actualFob, waypoint.tbo, this.fuelUnit)
             : null;
     },
@@ -367,7 +375,8 @@ export const waypointFuelMonitor = (calculator) => ({
     estimatedDestinationFuel(waypoint) {
         const plannedFuel = this.plannedFuel(waypoint);
 
-        if (this.fuelUnit !== plannedFuel?.unit || this.fuelUnit !== this.estimatedLandingFuel?.unit) {
+        if (this.fuelUnit !== plannedFuel?.unit || this.fuelUnit !== this.estimatedLandingFuel?.unit
+            || this.hasFlaggedActualFob(waypoint)) {
             return null;
         }
 
@@ -392,6 +401,18 @@ export const waypointFuelMonitor = (calculator) => ({
             : `${amount > 0 ? '+' : amount < 0 ? '−' : ''}${fuelNumberFormatter.format(Math.abs(amount))} ${this.fuelUnit.toUpperCase()}`;
     },
 
+    fobVarianceLabel(waypoint) {
+        return this.hasFlaggedActualFob(waypoint) ? '—' : this.varianceLabel(this.fobVariance(waypoint));
+    },
+
+    actualBurnLabel(waypoint) {
+        return this.hasFlaggedBurnInput(waypoint) ? '—' : this.fuelLabel(this.actualBurn(waypoint));
+    },
+
+    burnVarianceLabel(waypoint) {
+        return this.hasFlaggedBurnInput(waypoint) ? '—' : this.varianceLabel(this.burnVariance(waypoint));
+    },
+
     varianceClasses(amount) {
         return amount > 0 ? 'text-emerald-700 dark:text-emerald-400'
             : amount < 0 ? 'text-red-700 dark:text-red-400'
@@ -399,7 +420,7 @@ export const waypointFuelMonitor = (calculator) => ({
     },
 
     fobReason(waypoint) {
-        if (!this.hasActualFob(waypoint) || this.fobVariance(waypoint) !== null) {
+        if (!this.hasActualFob(waypoint) || this.hasFlaggedActualFob(waypoint) || this.fobVariance(waypoint) !== null) {
             return '';
         }
 
@@ -415,7 +436,7 @@ export const waypointFuelMonitor = (calculator) => ({
     },
 
     burnReason(waypoint) {
-        if (!this.hasActualFob(waypoint) || this.burnVariance(waypoint) !== null) {
+        if (!this.hasActualFob(waypoint) || this.hasFlaggedBurnInput(waypoint) || this.burnVariance(waypoint) !== null) {
             return '';
         }
 
@@ -439,7 +460,7 @@ export const waypointFuelMonitor = (calculator) => ({
     },
 
     destinationReason(waypoint) {
-        if (!this.hasActualFob(waypoint) || this.estimatedDestinationFuel(waypoint) !== null) {
+        if (this.isDestinationPending(waypoint) || this.estimatedDestinationFuel(waypoint) !== null) {
             return '';
         }
 
@@ -454,14 +475,18 @@ export const waypointFuelMonitor = (calculator) => ({
         return 'Confirmed fuel values or projected fuel are inconsistent.';
     },
 
+    isDestinationPending(waypoint) {
+        return !this.hasActualFob(waypoint) || this.hasFlaggedActualFob(waypoint);
+    },
+
     destinationLabel(waypoint) {
-        return this.hasActualFob(waypoint)
-            ? this.fuelLabel(this.estimatedDestinationFuel(waypoint))
-            : '—';
+        return this.isDestinationPending(waypoint)
+            ? '—'
+            : this.fuelLabel(this.estimatedDestinationFuel(waypoint));
     },
 
     destinationValue(waypoint) {
-        if (!this.hasActualFob(waypoint)) {
+        if (this.isDestinationPending(waypoint)) {
             return '—';
         }
 
@@ -471,7 +496,7 @@ export const waypointFuelMonitor = (calculator) => ({
     },
 
     destinationUnit(waypoint) {
-        return this.hasActualFob(waypoint) && this.estimatedDestinationFuel(waypoint) !== null
+        return !this.isDestinationPending(waypoint) && this.estimatedDestinationFuel(waypoint) !== null
             ? this.fuelUnit.toUpperCase()
             : '';
     },

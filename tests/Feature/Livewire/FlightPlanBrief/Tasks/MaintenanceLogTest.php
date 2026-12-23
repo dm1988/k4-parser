@@ -352,6 +352,7 @@ class MaintenanceLogTest extends FlightPlanBriefTestCase
             ->set('flightRelease', UploadedFile::fake()->create('flight-release.pdf', 120, 'application/pdf'))
             ->assertSeeText('Maintenance in notes')
             ->assertSeeText('STATIC FEEDBACK IN FLIGHT INTERPHONE')
+            ->assertDontSeeHtml('line-clamp')
             ->assertSeeHtml('aria-label="View in Notes"')
             ->call('selectTask', FlightPlanTask::MaintenanceLog->value)
             ->assertSeeText('None listed')

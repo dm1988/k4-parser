@@ -62,7 +62,7 @@
 
             <div class="overflow-x-auto rounded-lg border border-[#1B365D]/10 bg-white dark:border-slate-700 dark:bg-slate-900">
                 <table class="min-w-full divide-y divide-[#1B365D]/10 text-left text-xs dark:divide-slate-700">
-                    <thead class="bg-[#F4F7FA] text-xs uppercase tracking-[0.14em] text-[#4A5568] dark:bg-slate-800 dark:text-slate-400">
+                    <thead class="bg-[#F4F7FA] text-xs uppercase tracking-[0.14em] text-[#4A5568] max-sm:tracking-normal dark:bg-slate-800 dark:text-slate-400">
                         <tr>
                             <th class="px-2 py-2 font-semibold sm:px-3" scope="col">Waypoint</th>
                             <th class="px-2 py-2 font-semibold max-sm:hidden sm:px-3" scope="col">Leg</th>
