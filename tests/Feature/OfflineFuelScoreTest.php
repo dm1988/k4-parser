@@ -90,32 +90,37 @@ class OfflineFuelScoreTest extends TestCase
             ->assertSeeHtml('x-text="fuelLabel(actualBurn(waypoint))"')
             ->assertSeeHtml('x-text="varianceLabel(burnVariance(waypoint))"')
             ->assertSeeText('Fuel on board')
-            ->assertSeeText('Collapsed rows show planned FOB from the release.')
+            ->assertSeeText('Collapsed rows show planned FOB from the release; calc marks one worked out from takeoff fuel and TBO')
+            ->assertSeeText('ETAs count from the latest ATA you enter, otherwise from Off time.')
             ->assertSeeText('Estimated fuel at destination')
             ->assertDontSeeText('Calculated FOB')
             ->assertSeeInOrder([
                 '>Waypoint</th>',
                 '>ETA</th>',
                 '>T/TME</th>',
-                '>Fuel on board</th>',
-                '>Estimated fuel at destination</th>',
+                '>Fuel on board<span class="sm:hidden"',
+                '<span class="sr-only">Estimated fuel at destination</span></th>',
             ], escape: false)
-            ->assertSeeHtml('class="px-3 py-2 text-right">ETA</th>')
-            ->assertSeeHtml('class="px-3 py-2 text-right">T/TME</th>')
+            ->assertSeeHtml('class="px-2 py-2 text-right sm:px-3">ETA</th>')
+            ->assertSeeHtml('class="px-2 py-2 text-right sm:px-3">T/TME</th>')
             ->assertDontSeeHtml('>ETA (UTC)</th>')
-            ->assertSeeHtml('scope="row" class="whitespace-nowrap px-3 py-1 text-left align-middle font-normal"')
+            ->assertSeeHtml('scope="row" class="whitespace-nowrap px-2 py-1 text-left align-middle font-normal sm:px-3"')
             ->assertSeeHtml(':aria-expanded="waypoint.expanded.toString()"')
             ->assertSeeHtml('<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"')
             ->assertSeeHtml('class="h-4 w-4 transition-transform" :class="waypoint.expanded ? \'rotate-90\' : \'\'"')
             ->assertSeeHtml('x-show="waypoint.expanded" x-cloak')
             ->assertSeeHtml('colspan="5"')
-            ->assertSeeHtml('class="whitespace-nowrap px-3 py-1 text-right align-middle" x-text="plannedEta(waypoint)"')
+            ->assertSeeHtml('class="whitespace-nowrap px-2 py-1 text-right align-middle sm:px-3" x-text="plannedEta(waypoint)"')
+            ->assertSeeHtml(':hidden="!etaBasisLabel(waypoint)"')
+            ->assertSeeHtml(':hidden="isWaypointHidden(waypoint)"')
+            ->assertSeeHtml('x-show="firCrossingCount() > 0"')
+            ->assertSeeHtml(':hidden="!isPlannedFuelCalculated(waypoint)"')
             ->assertSeeHtml('x-text="durationValue(waypoint.cumulativeDurationMinutes)"')
             ->assertSeeHtml('x-text="durationUnit(waypoint.cumulativeDurationMinutes)"')
-            ->assertSeeHtml('x-text="sourceFuelValue(waypoint.remainingFuel)"')
+            ->assertSeeHtml('x-text="sourceFuelValue(plannedFuel(waypoint))"')
             ->assertSeeHtml('x-text="destinationValue(waypoint)"')
             ->assertSeeHtml('x-text="destinationUnit(waypoint)"')
-            ->assertSeeHtml('class="font-sans text-xs text-[#4A5568] dark:text-slate-400" x-text="sourceFuelUnit(waypoint.remainingFuel)"')
+            ->assertSeeHtml(':class="plannedFuel(waypoint)?.unit === fuelUnit ? \'max-sm:hidden\' : \'\'" x-text="sourceFuelUnit(plannedFuel(waypoint))"')
             ->assertSeeHtml('text-slate-400 dark:text-slate-600')
             ->assertSeeHtml(':hidden="!hasActualFob(waypoint)"')
             ->assertSeeHtml(':hidden="!destinationReason(waypoint)" x-text="destinationReason(waypoint)"')

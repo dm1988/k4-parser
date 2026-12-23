@@ -104,6 +104,27 @@ export const waypointFuelMonitor = (calculator) => ({
     estimatedLandingFuel: calculator.estimatedLandingFuel,
     waypoints: calculator.waypoints.map((waypoint) => ({ ...waypoint, ata: '', actualFob: '', expanded: false })),
     resetSnapshot: null,
+    showFirCrossings: false,
+
+    isFirCrossing(waypoint) {
+        return waypoint.kind === 'fir';
+    },
+
+    firCrossingCount() {
+        return this.waypoints.filter((waypoint) => this.isFirCrossing(waypoint)).length;
+    },
+
+    isWaypointHidden(waypoint) {
+        return this.isFirCrossing(waypoint) && !this.showFirCrossings;
+    },
+
+    plannedFuel(waypoint) {
+        return isValidQuantity(waypoint.remainingFuel) ? waypoint.remainingFuel : (waypoint.calculatedRemainingFuel ?? null);
+    },
+
+    isPlannedFuelCalculated(waypoint) {
+        return !isValidQuantity(waypoint.remainingFuel) && isValidQuantity(waypoint.calculatedRemainingFuel);
+    },
 
     hasInputs() {
         return this.offTime !== '' || this.startingFob !== ''
@@ -176,7 +197,7 @@ export const waypointFuelMonitor = (calculator) => ({
     },
 
     actualFobWarning(waypoint) {
-        return this.fuelEntryWarning(waypoint.actualFob, waypoint.remainingFuel, `planned FOB at ${waypoint.displayLabel}`);
+        return this.fuelEntryWarning(waypoint.actualFob, this.plannedFuel(waypoint), `planned FOB at ${waypoint.displayLabel}`);
     },
 
     toggleWaypoint(waypoint) {
@@ -188,37 +209,73 @@ export const waypointFuelMonitor = (calculator) => ({
     },
 
     durationLabel(minutes) {
-        return isValidDuration(minutes) ? `${minutes} min` : 'Not present in this release';
+        return isValidDuration(minutes) ? `${minutes} min` : '—';
     },
 
     durationValue(minutes) {
-        return isValidDuration(minutes) ? String(minutes) : 'Not present in this release';
+        return isValidDuration(minutes) ? String(minutes) : '—';
     },
 
     durationUnit(minutes) {
         return isValidDuration(minutes) ? 'min' : '';
     },
 
+    etaBasis(waypoint) {
+        const index = this.waypoints.indexOf(waypoint);
+
+        for (let earlier = index - 1; earlier >= 0; earlier--) {
+            const candidate = this.waypoints[earlier];
+
+            if (isValidOffTime(candidate.ata) && isValidDuration(candidate.cumulativeDurationMinutes)
+                && isValidDuration(waypoint.cumulativeDurationMinutes)
+                && candidate.cumulativeDurationMinutes <= waypoint.cumulativeDurationMinutes) {
+                return candidate;
+            }
+        }
+
+        return null;
+    },
+
+    eta(waypoint) {
+        const basis = this.etaBasis(waypoint);
+
+        return basis === null
+            ? calculatePlannedEta(this.offTime, waypoint.cumulativeDurationMinutes)
+            : calculatePlannedEta(basis.ata, waypoint.cumulativeDurationMinutes - basis.cumulativeDurationMinutes);
+    },
+
+    hasEtaStart(waypoint) {
+        return this.offTime.trim() !== '' || this.etaBasis(waypoint) !== null;
+    },
+
     plannedEta(waypoint) {
-        if (this.offTime.trim() === '') {
+        if (!this.hasEtaStart(waypoint)) {
             return '—';
         }
 
-        return calculatePlannedEta(this.offTime, waypoint.cumulativeDurationMinutes) ?? 'Unable to calculate';
+        return this.eta(waypoint) ?? 'Unable to calculate';
+    },
+
+    etaBasisLabel(waypoint) {
+        const basis = this.etaBasis(waypoint);
+
+        if (basis !== null) {
+            return `From ATA ${basis.ata} at ${basis.displayLabel}`;
+        }
+
+        return this.eta(waypoint) === null ? '' : 'From Off time';
     },
 
     etaReason(waypoint) {
-        if (this.offTime.trim() === '') {
+        if (!this.hasEtaStart(waypoint) || this.eta(waypoint) !== null) {
             return '';
         }
 
-        if (!isValidOffTime(this.offTime)) {
-            return 'Enter a valid UTC Off time (0000–2359).';
+        if (!isValidDuration(waypoint.cumulativeDurationMinutes)) {
+            return 'Cumulative duration is not present in this release.';
         }
 
-        return calculatePlannedEta(this.offTime, waypoint.cumulativeDurationMinutes) === null
-            ? 'Cumulative duration is not present in this release.'
-            : '';
+        return 'Enter a valid UTC Off time (0000–2359).';
     },
 
     sourceFuelLabel(quantity) {
@@ -228,7 +285,7 @@ export const waypointFuelMonitor = (calculator) => ({
     },
 
     sourceFuelValue(quantity) {
-        return isValidQuantity(quantity) ? fuelNumberFormatter.format(quantity.amount) : 'Not present in this release';
+        return isValidQuantity(quantity) ? fuelNumberFormatter.format(quantity.amount) : '—';
     },
 
     sourceFuelUnit(quantity) {
@@ -246,10 +303,7 @@ export const waypointFuelMonitor = (calculator) => ({
     },
 
     etaAtaDifference(waypoint) {
-        return calculateEtaAtaDifference(
-            calculatePlannedEta(this.offTime, waypoint.cumulativeDurationMinutes),
-            waypoint.ata,
-        );
+        return calculateEtaAtaDifference(this.eta(waypoint), waypoint.ata);
     },
 
     etaAtaLabel(waypoint) {
@@ -259,9 +313,9 @@ export const waypointFuelMonitor = (calculator) => ({
             return 'Unable to calculate';
         }
 
-        return difference > 0 ? `+${difference} min ahead`
-            : difference < 0 ? `−${Math.abs(difference)} min behind`
-                : '0 min on time';
+        return difference > 0 ? `${difference} min early`
+            : difference < 0 ? `${Math.abs(difference)} min late`
+                : 'On time';
     },
 
     etaAtaReason(waypoint) {
@@ -269,23 +323,23 @@ export const waypointFuelMonitor = (calculator) => ({
             return '';
         }
 
-        const plannedEta = calculatePlannedEta(this.offTime, waypoint.cumulativeDurationMinutes);
-
-        if (plannedEta === null) {
-            return this.offTime.trim() === ''
-                ? 'Enter Off time to compare ETA and ATA.'
-                : this.etaReason(waypoint);
+        if (this.eta(waypoint) === null) {
+            return this.hasEtaStart(waypoint)
+                ? this.etaReason(waypoint)
+                : 'Enter Off time to compare ETA and ATA.';
         }
 
         return 'ETA and ATA are 12 hours apart; a waypoint date is needed to determine ahead or behind.';
     },
 
     fobVariance(waypoint) {
-        if (this.fuelUnit !== waypoint.remainingFuel?.unit) {
+        const plannedFuel = this.plannedFuel(waypoint);
+
+        if (this.fuelUnit !== plannedFuel?.unit) {
             return null;
         }
 
-        return calculateFobVariance(waypoint.actualFob, waypoint.remainingFuel);
+        return calculateFobVariance(waypoint.actualFob, plannedFuel);
     },
 
     plannedBurnLabel(waypoint) {
@@ -311,11 +365,13 @@ export const waypointFuelMonitor = (calculator) => ({
     },
 
     estimatedDestinationFuel(waypoint) {
-        if (this.fuelUnit !== waypoint.remainingFuel?.unit || this.fuelUnit !== this.estimatedLandingFuel?.unit) {
+        const plannedFuel = this.plannedFuel(waypoint);
+
+        if (this.fuelUnit !== plannedFuel?.unit || this.fuelUnit !== this.estimatedLandingFuel?.unit) {
             return null;
         }
 
-        return calculateEstimatedDestinationFuel(waypoint.actualFob, waypoint.remainingFuel, this.estimatedLandingFuel);
+        return calculateEstimatedDestinationFuel(waypoint.actualFob, plannedFuel, this.estimatedLandingFuel);
     },
 
     fuelLabel(amount) {
@@ -351,7 +407,7 @@ export const waypointFuelMonitor = (calculator) => ({
             return 'Enter a non-negative AFOB.';
         }
 
-        if (!isValidQuantity(waypoint.remainingFuel)) {
+        if (!isValidQuantity(this.plannedFuel(waypoint))) {
             return 'Planned remaining fuel is not present in this release.';
         }
 

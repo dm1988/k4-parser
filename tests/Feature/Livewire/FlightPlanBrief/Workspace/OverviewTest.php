@@ -361,7 +361,7 @@ class OverviewTest extends FlightPlanBriefTestCase
             ->assertSeeText('Taxi')
             ->assertSeeText('Not present in this release')
             ->assertDontSeeText('No score or status inferred')
-            ->assertSeeText('It does not determine compliance or assess dispatchability.')
+            ->assertSeeText('This view does not determine compliance or assess dispatchability.')
             ->assertSeeText('Waypoint fuel')
             ->assertSeeText('Open offline fuel calculator')
             ->assertSeeHtml('target="_blank" rel="noopener noreferrer"')

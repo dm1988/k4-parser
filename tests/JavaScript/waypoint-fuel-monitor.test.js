@@ -92,11 +92,11 @@ test('shows waypoint time difference only after a valid ATA and explains unavail
     waypoint.ata = '2355';
     assert.equal(monitor.hasValidAta(waypoint), true);
     assert.equal(monitor.etaAtaDifference(waypoint), 15);
-    assert.equal(monitor.etaAtaLabel(waypoint), '+15 min ahead');
+    assert.equal(monitor.etaAtaLabel(waypoint), '15 min early');
     waypoint.ata = '0025';
-    assert.equal(monitor.etaAtaLabel(waypoint), '−15 min behind');
+    assert.equal(monitor.etaAtaLabel(waypoint), '15 min late');
     waypoint.ata = '0010';
-    assert.equal(monitor.etaAtaLabel(waypoint), '0 min on time');
+    assert.equal(monitor.etaAtaLabel(waypoint), 'On time');
     monitor.offTime = '';
     assert.equal(monitor.etaAtaDifference(waypoint), null);
     assert.match(monitor.etaAtaReason(waypoint), /Enter Off time/);
@@ -330,11 +330,11 @@ test('separates summary values from muted units without inventing missing values
 
     assert.equal(monitor.durationValue(0), '0');
     assert.equal(monitor.durationUnit(0), 'min');
-    assert.equal(monitor.durationValue(null), 'Not present in this release');
+    assert.equal(monitor.durationValue(null), '—');
     assert.equal(monitor.durationUnit(null), '');
     assert.equal(monitor.sourceFuelValue(waypoint.remainingFuel), '100,250');
     assert.equal(monitor.sourceFuelUnit(waypoint.remainingFuel), 'LB');
-    assert.equal(monitor.sourceFuelValue(null), 'Not present in this release');
+    assert.equal(monitor.sourceFuelValue(null), '—');
     assert.equal(monitor.sourceFuelUnit(null), '');
     assert.equal(monitor.destinationValue(waypoint), '—');
     assert.equal(monitor.destinationUnit(waypoint), '');
@@ -471,4 +471,97 @@ test('reset can be undone until an input is edited and does nothing without inpu
     monitor.startingFob = '1';
     monitor.discardResetUndoAfterEdit();
     assert.equal(monitor.canUndoReset(), false);
+});
+
+test('later ETAs count from the latest entered ATA and say what they are based on', () => {
+    const monitor = waypointFuelMonitor({
+        fuelUnit: 'lb',
+        takeoffFuel: null,
+        estimatedLandingFuel: null,
+        waypoints: [
+            { identifier: 'KATAT', displayLabel: 'KATAT', cumulativeDurationMinutes: 26 },
+            { identifier: 'DEEJA', displayLabel: 'DEEJA', cumulativeDurationMinutes: 63 },
+            { identifier: 'MITOM', displayLabel: 'MITOM', cumulativeDurationMinutes: 76 },
+            { identifier: 'YXS', displayLabel: 'YXS', cumulativeDurationMinutes: 120 },
+        ],
+    });
+    const [katat, deeja, mitom, yxs] = monitor.waypoints;
+    monitor.offTime = '1035';
+
+    assert.deepEqual(monitor.waypoints.map((waypoint) => monitor.plannedEta(waypoint)), ['1101', '1138', '1151', '1235']);
+    assert.equal(monitor.etaBasisLabel(mitom), 'From Off time');
+
+    deeja.ata = '1145';
+    assert.equal(monitor.etaAtaLabel(deeja), '7 min late');
+    assert.deepEqual(monitor.waypoints.map((waypoint) => monitor.plannedEta(waypoint)), ['1101', '1138', '1158', '1242']);
+    assert.equal(monitor.etaBasisLabel(mitom), 'From ATA 1145 at DEEJA');
+    assert.equal(monitor.etaBasisLabel(deeja), 'From Off time');
+
+    mitom.ata = '1200';
+    assert.equal(monitor.etaAtaLabel(mitom), '2 min late');
+    assert.equal(monitor.plannedEta(yxs), '1244');
+    assert.equal(monitor.etaBasisLabel(yxs), 'From ATA 1200 at MITOM');
+
+    mitom.ata = '12';
+    assert.equal(monitor.plannedEta(yxs), '1242');
+    katat.ata = '1100';
+    assert.equal(monitor.etaBasisLabel(yxs), 'From ATA 1145 at DEEJA');
+});
+
+test('an entered ATA gives later ETAs without Off time but never moves earlier ones', () => {
+    const monitor = waypointFuelMonitor({
+        fuelUnit: 'lb',
+        takeoffFuel: null,
+        estimatedLandingFuel: null,
+        waypoints: [
+            { identifier: 'TOC', displayLabel: 'TOC', cumulativeDurationMinutes: 17 },
+            { identifier: 'JOH', displayLabel: 'JOH', cumulativeDurationMinutes: 19 },
+            { identifier: 'CZEG', displayLabel: 'CZEG (FIR)', kind: 'fir', cumulativeDurationMinutes: null },
+            { identifier: 'YAK', displayLabel: 'YAK', cumulativeDurationMinutes: 46 },
+        ],
+    });
+    const [toc, joh, fir, yak] = monitor.waypoints;
+    joh.ata = '2350';
+
+    assert.equal(monitor.plannedEta(toc), '—');
+    assert.equal(monitor.etaReason(toc), '');
+    assert.equal(monitor.plannedEta(yak), '0017');
+    assert.equal(monitor.plannedEta(fir), '—');
+    assert.equal(monitor.etaReason(fir), '');
+    assert.match(monitor.etaAtaReason(joh), /Enter Off time/);
+
+    monitor.offTime = '2330';
+    assert.equal(monitor.plannedEta(toc), '2347');
+    assert.equal(monitor.plannedEta(fir), 'Unable to calculate');
+    assert.match(monitor.etaReason(fir), /Cumulative duration/);
+    assert.equal(monitor.etaAtaLabel(joh), '1 min late');
+});
+
+test('FIR crossings are hidden until shown and planned FOB falls back to the calculated value', () => {
+    const monitor = waypointFuelMonitor({
+        fuelUnit: 'lb',
+        takeoffFuel: { amount: 160552, unit: 'lb' },
+        estimatedLandingFuel: { amount: 24700, unit: 'lb' },
+        waypoints: [
+            { identifier: 'TOC', kind: 'toc', remainingFuel: { amount: 147900, unit: 'lb' }, calculatedRemainingFuel: null, tbo: '0127' },
+            { identifier: 'JOH', kind: 'fix', remainingFuel: null, calculatedRemainingFuel: { amount: 147200, unit: 'lb' }, tbo: '0134' },
+            { identifier: '-CZEG', kind: 'fir', remainingFuel: null, calculatedRemainingFuel: null, tbo: null },
+        ],
+    });
+    const [toc, joh, fir] = monitor.waypoints;
+
+    assert.equal(monitor.firCrossingCount(), 1);
+    assert.deepEqual(monitor.waypoints.map((waypoint) => monitor.isWaypointHidden(waypoint)), [false, false, true]);
+    monitor.showFirCrossings = true;
+    assert.equal(monitor.isWaypointHidden(fir), false);
+
+    assert.equal(monitor.isPlannedFuelCalculated(toc), false);
+    assert.equal(monitor.isPlannedFuelCalculated(joh), true);
+    assert.equal(monitor.sourceFuelValue(monitor.plannedFuel(joh)), '147,200');
+    assert.equal(monitor.sourceFuelValue(monitor.plannedFuel(fir)), '—');
+
+    joh.actualFob = '146.2';
+    assert.equal(monitor.fobVariance(joh), -1000);
+    assert.equal(monitor.estimatedDestinationFuel(joh), 23700);
+    assert.equal(monitor.fobReason(joh), '');
 });

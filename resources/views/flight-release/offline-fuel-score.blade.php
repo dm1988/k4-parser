@@ -58,32 +58,37 @@
                 <details class="mt-3 text-xs text-[#4A5568] dark:text-slate-400">
                     <summary class="w-fit rounded font-semibold focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059]">Calculation details</summary>
                     <div class="mt-2 flex max-w-3xl flex-col gap-2 leading-5">
-                        <p>Starting FOB is the actual fuel at takeoff. TBO is planned cumulative burn. ETA uses Off time and cumulative duration. Source fuel units must match. Display rounds to two decimals; calculations retain full precision.</p>
+                        <p>Starting FOB is the actual fuel at takeoff. TBO is planned cumulative burn. ETA counts from the latest ATA entered above a waypoint, or from Off time when there is none, using cumulative duration. Where the release lists TBO but no remaining fuel, planned FOB is release takeoff fuel minus TBO, rounded to the nearest 100 and marked calc. Source fuel units must match. Display rounds to two decimals; calculations retain full precision.</p>
                         <p x-show="fuelUnit === 'lb'" x-cloak>For LB, 1–3 digits before the decimal mean thousands; 4+ digits mean exact pounds.</p>
                     </div>
                 </details>
             </section>
 
             <section aria-labelledby="calculator-waypoints-heading" class="min-w-0 rounded-xl border border-[#1B365D]/10 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
-                <div class="px-4 py-4 sm:px-6">
-                    <h2 id="calculator-waypoints-heading" class="text-lg font-bold text-[#1B365D] dark:text-slate-100">Waypoint estimates <x-flight-release.planning-qualifier :show="$releaseStatus['preliminary']" label="Preliminary plan comparisons" /></h2>
-                    <p class="text-sm text-[#4A5568] dark:text-slate-400">Times are UTC; T/TME is cumulative time. Collapsed rows show planned FOB from the release. Expand a waypoint for ATA, AFOB, and burn comparisons. Positive fuel difference means above plan; positive cumulative burn difference means below TBO.</p>
+                <div class="flex flex-wrap items-end justify-between gap-2 px-4 py-4 sm:px-6">
+                    <div class="min-w-0">
+                        <h2 id="calculator-waypoints-heading" class="text-lg font-bold text-[#1B365D] dark:text-slate-100">Waypoint estimates <x-flight-release.planning-qualifier :show="$releaseStatus['preliminary']" label="Preliminary plan comparisons" /></h2>
+                        <p class="text-sm text-[#4A5568] dark:text-slate-400">Times are UTC; T/TME is cumulative time. ETAs count from the latest ATA you enter, otherwise from Off time. Collapsed rows show planned FOB from the release; calc marks one worked out from takeoff fuel and TBO, and — means not listed. Expand a waypoint for ATA, AFOB, and burn comparisons. Positive fuel difference means above plan; positive cumulative burn difference means below TBO.</p>
+                    </div>
+                    <button type="button" x-show="firCrossingCount() > 0" x-on:click="showFirCrossings = !showFirCrossings" :aria-pressed="showFirCrossings.toString()"
+                        class="min-h-11 rounded-lg px-3 text-sm font-semibold text-[#1B365D] underline decoration-[#C5A059] underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200"
+                        x-text="showFirCrossings ? 'Hide FIR crossings' : `Show FIR crossings (${firCrossingCount()})`"></button>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="min-w-full text-left text-sm">
                         <thead class="bg-[#F4F7FA] text-xs uppercase tracking-wide text-[#4A5568] dark:bg-slate-800 dark:text-slate-300">
                             <tr>
-                                <th scope="col" class="px-3 py-2">Waypoint</th>
-                                <th scope="col" class="px-3 py-2 text-right">ETA</th>
-                                <th scope="col" class="px-3 py-2 text-right">T/TME</th>
-                                <th scope="col" class="px-3 py-2 text-right">Fuel on board</th>
-                                <th scope="col" class="px-3 py-2 text-right">Estimated fuel at destination</th>
+                                <th scope="col" class="px-2 py-2 sm:px-3">Waypoint</th>
+                                <th scope="col" class="px-2 py-2 text-right sm:px-3">ETA</th>
+                                <th scope="col" class="px-2 py-2 text-right sm:px-3">T/TME</th>
+                                <th scope="col" class="px-2 py-2 text-right sm:px-3">Fuel on board<span class="sm:hidden" x-text="fuelUnit ? ` (${fuelUnit.toUpperCase()})` : ''"></span></th>
+                                <th scope="col" class="px-2 py-2 text-right sm:px-3"><span aria-hidden="true">Est. dest. fuel<span class="sm:hidden" x-text="fuelUnit ? ` (${fuelUnit.toUpperCase()})` : ''"></span></span><span class="sr-only">Estimated fuel at destination</span></th>
                             </tr>
                         </thead>
                         <template x-for="(waypoint, index) in waypoints" :key="index">
-                            <tbody class="border-t border-[#1B365D]/5 font-mono dark:border-slate-800/60">
+                            <tbody class="border-t border-[#1B365D]/5 font-mono dark:border-slate-800/60" :hidden="isWaypointHidden(waypoint)" :class="isFirCrossing(waypoint) ? 'text-[#4A5568] dark:text-slate-400' : ''">
                                 <tr class="transition-colors hover:bg-[#F4F7FA] dark:hover:bg-slate-800/40">
-                                    <th scope="row" class="whitespace-nowrap px-3 py-1 text-left align-middle font-normal">
+                                    <th scope="row" class="whitespace-nowrap px-2 py-1 text-left align-middle font-normal sm:px-3">
                                         <div class="flex items-center gap-2">
                                             <button type="button" x-on:click="toggleWaypoint(waypoint)" :aria-expanded="waypoint.expanded.toString()" :aria-controls="`waypoint-details-${index}`"
                                                 :aria-label="`${waypoint.expanded ? 'Collapse' : 'Expand'} details for ${waypoint.displayLabel}`"
@@ -95,23 +100,24 @@
                                             <span x-text="waypoint.displayLabel"></span>
                                         </div>
                                     </th>
-                                    <td class="whitespace-nowrap px-3 py-1 text-right align-middle" x-text="plannedEta(waypoint)"></td>
-                                    <td class="whitespace-nowrap px-3 py-1 text-right align-middle">
+                                    <td class="whitespace-nowrap px-2 py-1 text-right align-middle sm:px-3" x-text="plannedEta(waypoint)"></td>
+                                    <td class="whitespace-nowrap px-2 py-1 text-right align-middle sm:px-3">
                                         <span class="inline-flex items-baseline justify-end gap-1">
                                             <span x-text="durationValue(waypoint.cumulativeDurationMinutes)"></span>
                                             <span x-show="durationUnit(waypoint.cumulativeDurationMinutes)" class="font-sans text-xs text-[#4A5568] dark:text-slate-400" x-text="durationUnit(waypoint.cumulativeDurationMinutes)"></span>
                                         </span>
                                     </td>
-                                    <td class="whitespace-nowrap px-3 py-1 text-right align-middle">
+                                    <td class="whitespace-nowrap px-2 py-1 text-right align-middle sm:px-3">
                                         <span class="inline-flex items-baseline justify-end gap-1">
-                                            <span x-text="sourceFuelValue(waypoint.remainingFuel)"></span>
-                                            <span x-show="sourceFuelUnit(waypoint.remainingFuel)" class="font-sans text-xs text-[#4A5568] dark:text-slate-400" x-text="sourceFuelUnit(waypoint.remainingFuel)"></span>
+                                            <span x-text="sourceFuelValue(plannedFuel(waypoint))"></span>
+                                            <span x-show="sourceFuelUnit(plannedFuel(waypoint))" class="font-sans text-xs text-[#4A5568] dark:text-slate-400" :class="plannedFuel(waypoint)?.unit === fuelUnit ? 'max-sm:hidden' : ''" x-text="sourceFuelUnit(plannedFuel(waypoint))"></span>
                                         </span>
+                                        <span :hidden="!isPlannedFuelCalculated(waypoint)" class="ms-1 font-sans text-xs text-[#4A5568] max-sm:ms-0 max-sm:block dark:text-slate-400">calc</span>
                                     </td>
-                                    <td class="whitespace-nowrap px-3 py-1 text-right align-middle">
+                                    <td class="whitespace-nowrap px-2 py-1 text-right align-middle sm:px-3">
                                         <span x-show="!waypoint.expanded" class="inline-flex items-baseline justify-end gap-1" :class="hasActualFob(waypoint) ? '' : 'text-slate-400 dark:text-slate-600'">
                                             <span x-text="destinationValue(waypoint)"></span>
-                                            <span :hidden="!destinationUnit(waypoint)" class="font-sans text-xs text-[#4A5568] dark:text-slate-400" x-text="destinationUnit(waypoint)"></span>
+                                            <span :hidden="!destinationUnit(waypoint)" class="font-sans text-xs text-[#4A5568] max-sm:hidden dark:text-slate-400" x-text="destinationUnit(waypoint)"></span>
                                         </span>
                                     </td>
                                 </tr>
@@ -125,6 +131,7 @@
                                                     <input :id="`fuel-score-waypoint-${index}-ata`" :name="`waypoints[${index}][ata]`" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="HHMM" x-model="waypoint.ata" x-on:input="saveDraft()"
                                                         class="h-11 w-full rounded-md border-[#1B365D]/20 bg-white px-3 py-2 font-mono text-sm text-[#0B0E14] focus:border-[#1B365D] focus:ring-[#C5A059] dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100">
                                                 </label>
+                                                <span class="text-[#4A5568] dark:text-slate-400" :hidden="!etaBasisLabel(waypoint)">ETA <span class="font-mono" x-text="plannedEta(waypoint)"></span> · <span x-text="etaBasisLabel(waypoint)"></span></span>
                                                 <span class="text-[#4A5568] dark:text-slate-400" :hidden="!etaReason(waypoint)" x-text="etaReason(waypoint)"></span>
                                                 <span class="text-red-700 dark:text-red-400" :hidden="!ataReason(waypoint)" x-text="ataReason(waypoint)"></span>
                                                 <div :hidden="!hasValidAta(waypoint)" class="flex flex-col gap-1">

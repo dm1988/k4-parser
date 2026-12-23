@@ -34,34 +34,72 @@
     </section>
 
     @if ($model->fuelScoreWaypoints() !== [])
-        <section aria-labelledby="fuel-waypoint-heading" class="flex min-w-0 flex-col gap-3">
-            <div>
-                <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Source-backed monitoring</p>
-                <h3 id="fuel-waypoint-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">Waypoint fuel <x-flight-release.planning-qualifier :show="$model->isPreliminary()" /></h3>
+        @php
+            $waypoints = $model->fuelScoreWaypoints();
+            $firCrossingCount = count(array_filter($waypoints, fn (array $waypoint): bool => $waypoint['kind'] === 'fir'));
+            $hasCalculatedFuel = in_array(true, array_column($waypoints, 'remainingFuelCalculated'), true);
+        @endphp
+
+        <section aria-labelledby="fuel-waypoint-heading" class="flex min-w-0 flex-col gap-3" x-data="{ showFirCrossings: false }">
+            <div class="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Release waypoints</p>
+                    <h3 id="fuel-waypoint-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">Waypoint fuel <x-flight-release.planning-qualifier :show="$model->isPreliminary()" /></h3>
+                </div>
+
+                @if ($firCrossingCount > 0)
+                    <button
+                        type="button"
+                        x-on:click="showFirCrossings = ! showFirCrossings"
+                        x-bind:aria-pressed="showFirCrossings.toString()"
+                        aria-pressed="false"
+                        class="min-h-11 rounded-lg px-3 text-sm font-semibold text-[#1B365D] underline decoration-[#C5A059] underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200"
+                    >
+                        <span x-text="showFirCrossings ? 'Hide FIR crossings' : 'Show FIR crossings ({{ $firCrossingCount }})'">Show FIR crossings ({{ $firCrossingCount }})</span>
+                    </button>
+                @endif
             </div>
 
             <div class="overflow-x-auto rounded-lg border border-[#1B365D]/10 bg-white dark:border-slate-700 dark:bg-slate-900">
                 <table class="min-w-full divide-y divide-[#1B365D]/10 text-left text-xs dark:divide-slate-700">
                     <thead class="bg-[#F4F7FA] text-xs uppercase tracking-[0.14em] text-[#4A5568] dark:bg-slate-800 dark:text-slate-400">
                         <tr>
-                            <th class="px-3 py-2 font-semibold" scope="col">Waypoint</th>
-                            <th class="px-3 py-2 font-semibold" scope="col">Leg</th>
-                            <th class="px-3 py-2 font-semibold" scope="col">Cumulative</th>
-                            <th class="px-3 py-2 font-semibold" scope="col">Remaining fuel</th>
+                            <th class="px-2 py-2 font-semibold sm:px-3" scope="col">Waypoint</th>
+                            <th class="px-2 py-2 font-semibold max-sm:hidden sm:px-3" scope="col">Leg</th>
+                            <th class="px-2 py-2 font-semibold sm:px-3" scope="col">Cumulative</th>
+                            <th class="px-2 py-2 font-semibold sm:px-3" scope="col">Remaining fuel</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-[#1B365D]/10 font-mono text-[#0B0E14] dark:divide-slate-800 dark:text-slate-100">
-                        @foreach ($model->fuelScoreWaypoints() as $waypoint)
-                            <tr>
-                                <th class="whitespace-nowrap px-3 py-2 text-left font-bold" scope="row">{{ $waypoint['displayLabel'] }}</th>
-                                <td class="whitespace-nowrap px-3 py-2">{{ $waypoint['legDurationMinutes'] === null ? 'Not present in this release' : $waypoint['legDurationMinutes'].' min' }}</td>
-                                <td class="whitespace-nowrap px-3 py-2">{{ $waypoint['cumulativeDurationMinutes'] === null ? 'Not present in this release' : $waypoint['cumulativeDurationMinutes'].' min' }}</td>
-                                <td class="whitespace-nowrap px-3 py-2">{{ $waypoint['remainingFuel'] ?? 'Not present in this release' }}</td>
+                        @foreach ($waypoints as $waypoint)
+                            <tr
+                                @if ($waypoint['kind'] === 'fir')
+                                    hidden
+                                    x-bind:hidden="! showFirCrossings"
+                                    class="text-[#4A5568] dark:text-slate-400"
+                                @endif
+                            >
+                                <th class="whitespace-nowrap px-2 py-2 text-left font-bold sm:px-3" scope="row">{{ $waypoint['displayLabel'] }}</th>
+                                <td class="whitespace-nowrap px-2 py-2 max-sm:hidden sm:px-3">{{ $waypoint['legDurationMinutes'] === null ? '—' : $waypoint['legDurationMinutes'].' min' }}</td>
+                                <td class="whitespace-nowrap px-2 py-2 sm:px-3">{{ $waypoint['cumulativeDurationMinutes'] === null ? '—' : $waypoint['cumulativeDurationMinutes'].' min' }}</td>
+                                <td class="whitespace-nowrap px-2 py-2 sm:px-3">
+                                    {{ $waypoint['remainingFuel'] ?? '—' }}
+                                    @if ($waypoint['remainingFuelCalculated'])
+                                        <span class="ms-1 font-sans text-xs text-[#4A5568] max-sm:ms-0 max-sm:block dark:text-slate-400">calc</span>
+                                    @endif
+                                </td>
                             </tr>
                         @endforeach
                     </tbody>
                 </table>
             </div>
+
+            <p class="text-xs leading-5 text-[#4A5568] dark:text-slate-400">
+                — means the release doesn't list that value.
+                @if ($hasCalculatedFuel)
+                    <span class="font-semibold">calc</span>: takeoff fuel minus the release's planned burn (TBO), rounded to the nearest 100.
+                @endif
+            </p>
         </section>
     @endif
 
@@ -69,8 +107,8 @@
         <div class="flex items-start gap-3">
             <x-heroicon-o-exclamation-triangle class="h-5 w-5 shrink-0" />
             <div class="flex min-w-0 flex-col gap-1">
-                <p class="font-bold">Source values only</p>
-                <p class="leading-5">This view repeats source release fuel quantities. It does not determine compliance or assess dispatchability.</p>
+                <p class="font-bold">Release values and simple calculations</p>
+                <p class="leading-5">Fuel quantities come from the release. Remaining fuel marked calc is worked out from release values. This view does not determine compliance or assess dispatchability.</p>
             </div>
         </div>
     </aside>

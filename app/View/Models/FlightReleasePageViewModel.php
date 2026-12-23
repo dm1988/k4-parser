@@ -413,7 +413,7 @@ readonly class FlightReleasePageViewModel
     }
 
     /**
-     * @return list<array{identifier: string, legDurationMinutes: ?int, cumulativeDurationMinutes: ?int, remainingFuel: ?string}>
+     * @return list<array{identifier: string, displayLabel: string, kind: string, legDurationMinutes: ?int, cumulativeDurationMinutes: ?int, remainingFuel: ?string, remainingFuelCalculated: bool}>
      */
     public function fuelScoreWaypoints(): array
     {

@@ -193,7 +193,7 @@ test('restores separate phase marker inputs when coordinates are absent and iden
     assert.deepEqual(restored.waypoints.map(({ ata, actualFob }) => [ata, actualFob]), [
         ['0006', '19000'], ['', '18000'], ['0036', '10000'],
     ]);
-    assert.deepEqual(restored.waypoints.map((waypoint) => restored.plannedEta(waypoint)), ['0005', '0010', '0035']);
+    assert.deepEqual(restored.waypoints.map((waypoint) => restored.plannedEta(waypoint)), ['0005', '0011', '0036']);
 });
 
 test('reset clears stored values even when queued watchers run afterward', () => {

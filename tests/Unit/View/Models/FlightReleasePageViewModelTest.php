@@ -12,7 +12,9 @@ use App\Enums\TaskTone;
 use App\View\Models\FlightRelease\WeightBalanceFieldViewModel;
 use App\View\Models\FlightReleasePageViewModel;
 use App\View\Models\FlightReleasePageViewModelFactory;
+use App\View\Presenters\FlightRelease\FuelPresenter;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -322,6 +324,7 @@ class FlightReleasePageViewModelTest extends TestCase
                 'legDurationMinutes' => 5,
                 'cumulativeDurationMinutes' => 11,
                 'remainingFuel' => '147.7 k lbs',
+                'remainingFuelCalculated' => false,
             ],
             [
                 'identifier' => 'FIX01',
@@ -330,6 +333,7 @@ class FlightReleasePageViewModelTest extends TestCase
                 'legDurationMinutes' => null,
                 'cumulativeDurationMinutes' => null,
                 'remainingFuel' => null,
+                'remainingFuelCalculated' => false,
             ],
         ], $this->viewModel($payload)->fuelScoreWaypoints());
     }
@@ -362,6 +366,43 @@ class FlightReleasePageViewModelTest extends TestCase
         $this->assertStringContainsString('>N50W095</th>', $html);
         $this->assertStringContainsString('>CZEG (FIR)</th>', $html);
         $this->assertStringNotContainsString('>-CZEG</th>', $html);
+    }
+
+    #[Test]
+    public function it_calculates_remaining_fuel_only_where_the_release_lists_planned_burn_without_it(): void
+    {
+        $payload = $this->resultPayload();
+        $payload['flight_plan_data']['fuelPlan'] = [
+            'takeoff' => ['amount' => 160552.0, 'unit' => 'lb'],
+        ];
+        $payload['flight_plan_data']['waypoints'] = [
+            ['identifier' => 'TOC', 'coordinate' => null, 'kind' => 'toc', 'legDurationMinutes' => 17, 'cumulativeDurationMinutes' => 17, 'remainingFuel' => ['amount' => 147900.0, 'unit' => 'lb'], 'tbo' => '0127'],
+            ['identifier' => 'JOH', 'coordinate' => 'N61 00.0 W146 00.0', 'legDurationMinutes' => 2, 'cumulativeDurationMinutes' => 19, 'remainingFuel' => null, 'tbo' => '0134'],
+            ['identifier' => '-CZEG', 'coordinate' => 'N60 00.0 W141 00.0', 'displayLabel' => 'CZEG (FIR)', 'kind' => 'fir', 'legDurationMinutes' => null, 'cumulativeDurationMinutes' => 53, 'remainingFuel' => null, 'tbo' => null],
+            ['identifier' => 'BEYOND', 'coordinate' => 'N59 00.0 W139 00.0', 'legDurationMinutes' => 9, 'cumulativeDurationMinutes' => 62, 'remainingFuel' => null, 'tbo' => '1700'],
+        ];
+        $model = $this->viewModel($payload);
+        $pageData = app(BuildFlightPlanPageData::class)->handle($payload);
+
+        $this->assertSame(
+            [['147.9 k lbs', false], ['147.2 k lbs', true], [null, false], [null, false]],
+            array_map(static fn (array $waypoint): array => [$waypoint['remainingFuel'], $waypoint['remainingFuelCalculated']], $model->fuelScoreWaypoints()),
+        );
+
+        $calculator = (new FuelPresenter($pageData))->calculatorData();
+        $this->assertSame(
+            [null, ['amount' => 147200.0, 'unit' => 'lb'], null, null],
+            array_column($calculator['waypoints'], 'calculatedRemainingFuel'),
+        );
+        $this->assertNull($calculator['waypoints'][1]['remainingFuel']);
+
+        $html = Blade::render('<x-flight-release.fuel-score :model="$model" />', ['model' => $model]);
+        $this->assertStringContainsString('Show FIR crossings (1)', $html);
+        $this->assertMatchesRegularExpression('/<tr\s+hidden\s+x-bind:hidden="! showFirCrossings"[^>]*>\s*<th[^>]*>CZEG \(FIR\)<\/th>/', $html);
+        $this->assertMatchesRegularExpression('/147\.2 k lbs\s*<span[^>]*>calc<\/span>/', $html);
+        $this->assertStringContainsString('takeoff fuel minus the release\'s planned burn (TBO)', $html);
+        $this->assertStringContainsString('max-sm:hidden sm:px-3" scope="col">Leg</th>', $html);
+        $this->assertStringNotContainsString('Not present in this release', Str::after($html, 'id="fuel-waypoint-heading"'));
     }
 
     #[Test]
