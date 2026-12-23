@@ -425,7 +425,11 @@ class FlightReleasePageViewModelTest extends TestCase
             'raim' => 'PASSED RAIM REQUIREMENTS FOR PRIMARY NAVIGATION VALID FROM 1000Z TO 1220Z',
         ];
         $viewModel = $this->viewModel($payload);
-        $groups = $viewModel->weatherAirportGroups();
+        $groups = array_map(static fn (array $group): array => [
+            ...$group,
+            'tafs' => array_map(static fn (array $taf): string => implode('', array_column($taf['segments'], 'text')), $group['tafs']),
+            'earlierTafs' => array_map(static fn (array $taf): string => implode('', array_column($taf['segments'], 'text')), $group['earlierTafs']),
+        ], $viewModel->weatherAirportGroups());
 
         $this->assertSame(['TAF PANC 120549Z 1206/1312 33010KT P6SM SCT020'], $groups[0]['tafs']);
         $this->assertSame(['TAF PANC 112334Z 1200/1306 33009KT P6SM SCT050'], $groups[0]['earlierTafs']);
@@ -440,6 +444,26 @@ class FlightReleasePageViewModelTest extends TestCase
             $viewModel->overviewUnsupportedIndicators(),
         );
         $this->assertContains(['label' => 'Weather', 'availability' => FlightPlanTaskAvailability::Available], $viewModel->overviewUnsupportedIndicators());
+    }
+
+    #[Test]
+    public function it_says_when_no_taf_covers_the_scheduled_time(): void
+    {
+        $payload = $this->resultPayload();
+        $payload['flight_plan_data']['identity']['flightDate'] = '2026-12-12';
+        $payload['flight_plan_data']['schedule']['etdUtc'] = '2026-12-12T10:20:00+00:00';
+        $payload['flight_plan_data']['schedule']['etaUtc'] = '2026-12-12T18:01:00+00:00';
+        $payload['flight_plan_data']['weather'] = [
+            'departure' => ['airport' => 'PANC', 'metars' => [], 'tafs' => ['TAF PANC 121140Z 1212/1318 33010KT P6SM SCT020']],
+            'destination' => ['airport' => 'KMIA', 'metars' => [], 'tafs' => ['TAF KMIA 12052 unreadable']],
+            'alternate' => ['airport' => 'KRSW', 'metars' => [], 'tafs' => []],
+            'raim' => null,
+        ];
+
+        $this->assertSame(
+            [['Departure 1020Z', 'No TAF covers 1020Z'], ['Arrival 1801Z', 'No readable TAF covers 1801Z'], ['Alternate, based on arrival 1801Z', null]],
+            array_map(static fn (array $group): array => [$group['referenceLabel'], $group['tafNotice']], $this->viewModel($payload)->weatherAirportGroups()),
+        );
     }
 
     #[Test]
@@ -1211,28 +1235,18 @@ class FlightReleasePageViewModelTest extends TestCase
         $viewModel = $this->viewModel($payload);
 
         $this->assertSame([
-            [
-                'role' => 'Departure',
-                'airport' => 'PANC',
-                'metars' => ['METAR PANC 250553Z 22006KT 10SM FEW060 14/06 A2991'],
-                'tafs' => ['TAF PANC 250521Z 2506/2612 28006KT P6SM BKN070'],
-                'earlierTafs' => [],
-            ],
-            [
-                'role' => 'Destination',
-                'airport' => 'KMIA',
-                'metars' => ['METAR KMIA 250553Z 00000KT 10SM SCT250 25/22 A3003'],
-                'tafs' => [],
-                'earlierTafs' => [],
-            ],
-            [
-                'role' => 'Alternate',
-                'airport' => 'KRSW',
-                'metars' => [],
-                'tafs' => [],
-                'earlierTafs' => [],
-            ],
-        ], $viewModel->weatherAirportGroups());
+            ['Departure', 'PANC', 'Departure time not listed', ['METAR PANC 250553Z 22006KT 10SM FEW060 14/06 A2991'], [[['text' => 'TAF PANC 250521Z 2506/2612 28006KT P6SM BKN070', 'emphasis' => null, 'label' => null]]], [], null],
+            ['Destination', 'KMIA', 'Arrival time not listed', ['METAR KMIA 250553Z 00000KT 10SM SCT250 25/22 A3003'], [], [], null],
+            ['Alternate', 'KRSW', 'Alternate, arrival time not listed', [], [], [], null],
+        ], array_map(static fn (array $group): array => [
+            $group['role'],
+            $group['airport'],
+            $group['referenceLabel'],
+            $group['metars'],
+            array_column($group['tafs'], 'segments'),
+            $group['earlierTafs'],
+            $group['tafNotice'],
+        ], $viewModel->weatherAirportGroups()));
         $this->assertSame(
             'PASSED RAIM REQUIREMENTS FOR PRIMARY NAVIGATION VALID FROM 1020Z TO 1240Z',
             $viewModel->weatherRaim(),

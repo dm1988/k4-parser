@@ -25,6 +25,16 @@ final readonly class SchedulePresenter
         return $this->pageData?->flightPlan->schedule->etaUtc;
     }
 
+    public function departureUtc(): ?CarbonImmutable
+    {
+        return $this->parseUtc($this->etdUtc());
+    }
+
+    public function arrivalUtc(): ?CarbonImmutable
+    {
+        return $this->parseUtc($this->etaUtc());
+    }
+
     public function overviewEtdUtc(): ?string
     {
         return $this->formatUtcPart($this->etdUtc(), 'M j, Y · Hi\Z');

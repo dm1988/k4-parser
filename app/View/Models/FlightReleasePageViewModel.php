@@ -513,7 +513,7 @@ readonly class FlightReleasePageViewModel
     }
 
     /**
-     * @return list<array{role: string, airport: ?string, metars: list<string>, tafs: list<string>, earlierTafs: list<string>}>
+     * @return list<array{role: string, airport: ?string, referenceLabel: string, metars: list<string>, tafs: list<array{segments: list<array{text: string, emphasis: ?string, label: ?string}>}>, earlierTafs: list<array{segments: list<array{text: string, emphasis: ?string, label: ?string}>}>, earlierTafsInEffect: bool, tafNotice: ?string}>
      */
     public function weatherAirportGroups(): array
     {
