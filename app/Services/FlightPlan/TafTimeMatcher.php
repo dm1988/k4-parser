@@ -47,22 +47,32 @@ class TafTimeMatcher
             fn (string $taf): ?array => $anchor === null ? null : $this->parse($taf, $anchor),
             $tafs,
         );
-        $matchedIndex = $time === null ? null : $this->coveringIndex($parsed, $time->utc());
-        $matchedTaf = $matchedIndex === null ? null : $parsed[$matchedIndex];
+        $matched = $time === null ? null : $this->matchedTaf($parsed, $time->utc());
 
         return [
-            'matchedIndex' => $matchedIndex,
+            'matchedIndex' => $matched['index'] ?? null,
             'hasUnreadable' => in_array(null, $parsed, true),
-            'nextChangeAt' => $matchedTaf === null || $time === null ? null : $this->nextChangeAt($matchedTaf, $time->utc()),
+            'nextChangeAt' => $matched === null ? null : $this->nextChangeAt($matched['taf'], $matched['time']),
             'segments' => array_map(
-                fn (string $taf, ?array $parsedTaf, int $index): array => $index === $matchedIndex && $parsedTaf !== null && $time !== null
-                    ? $this->markedSegments($taf, $parsedTaf, $time->utc())
+                fn (string $taf, int $index): array => $matched !== null && $index === $matched['index']
+                    ? $this->markedSegments($taf, $matched['taf'], $matched['time'])
                     : [['text' => $taf, 'emphasis' => null, 'kind' => null]],
                 $tafs,
-                $parsed,
                 array_keys($tafs),
             ),
         ];
+    }
+
+    /**
+     * @param  list<ParsedTaf|null>  $parsed
+     * @return array{index: int, taf: ParsedTaf, time: CarbonImmutable}|null
+     */
+    private function matchedTaf(array $parsed, CarbonImmutable $time): ?array
+    {
+        $index = $this->coveringIndex($parsed, $time);
+        $taf = $index === null ? null : $parsed[$index];
+
+        return $index === null || $taf === null ? null : ['index' => $index, 'taf' => $taf, 'time' => $time];
     }
 
     /** @param  list<ParsedTaf|null>  $parsed */
