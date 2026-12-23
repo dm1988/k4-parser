@@ -95,6 +95,9 @@ Priority order. Production checks come first because they confirm live fuel and 
 
 **Constraints** — Keep the Extract Schedule and Flight Plan Brief tabs to show cached results. There is no better way to render them yet.
 
+## Flight plan: fuel score: ETOPS points promote
+Label the two rows "ETOPS entry" and "ETOPS exit", so they stand out from ordinary waypoints.
+
 # Completed Tasks
 
 Usage: keep only the 5 most recent completed tasks. Add the newest at the top, just below this line.
