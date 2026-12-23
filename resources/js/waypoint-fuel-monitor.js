@@ -37,7 +37,7 @@ export const parseFuelInput = (value, unit = null) => {
     }
 
     const input = value.trim();
-    const amount = Number(input) * (unit === 'lb' && input.split('.')[0].length <= 3 ? 1000 : 1);
+    const amount = Number(unit === 'lb' && input.split('.')[0].length <= 3 ? `${input}e3` : input);
 
     return Number.isFinite(amount) ? amount : null;
 };
@@ -199,7 +199,7 @@ export const waypointFuelMonitor = (calculator) => ({
     },
 
     etaAtaReason(waypoint) {
-        if (!this.hasValidAta(waypoint)) {
+        if (!this.hasValidAta(waypoint) || this.etaAtaDifference(waypoint) !== null) {
             return '';
         }
 
@@ -277,7 +277,7 @@ export const waypointFuelMonitor = (calculator) => ({
     },
 
     fobReason(waypoint) {
-        if (!this.hasActualFob(waypoint)) {
+        if (!this.hasActualFob(waypoint) || this.fobVariance(waypoint) !== null) {
             return '';
         }
 
@@ -293,7 +293,7 @@ export const waypointFuelMonitor = (calculator) => ({
     },
 
     burnReason(waypoint) {
-        if (!this.hasActualFob(waypoint)) {
+        if (!this.hasActualFob(waypoint) || this.burnVariance(waypoint) !== null) {
             return '';
         }
 
@@ -317,7 +317,7 @@ export const waypointFuelMonitor = (calculator) => ({
     },
 
     destinationReason(waypoint) {
-        if (!this.hasActualFob(waypoint)) {
+        if (!this.hasActualFob(waypoint) || this.estimatedDestinationFuel(waypoint) !== null) {
             return '';
         }
 

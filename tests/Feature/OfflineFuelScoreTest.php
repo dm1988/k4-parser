@@ -73,7 +73,7 @@ class OfflineFuelScoreTest extends TestCase
             ->assertSeeHtml('<span>Starting FOB at takeoff (<span x-text="fuelUnit?.toUpperCase() ?? \'unit unavailable\'"></span>)</span>')
             ->assertSeeText('ATA (UTC, HHMM)')
             ->assertSeeText('ETA vs ATA')
-            ->assertSeeHtml('x-show="hasValidAta(waypoint)"')
+            ->assertSeeHtml(':hidden="!hasValidAta(waypoint)"')
             ->assertSeeText('AFOB')
             ->assertSeeText('TBO (source, cumulative)')
             ->assertDontSeeText('Planned FOB (FRMG)')
@@ -110,7 +110,8 @@ class OfflineFuelScoreTest extends TestCase
             ->assertSeeHtml('x-text="destinationUnit(waypoint)"')
             ->assertSeeHtml('class="font-sans text-xs text-[#4A5568] dark:text-slate-400" x-text="sourceFuelUnit(waypoint.remainingFuel)"')
             ->assertSeeHtml('text-slate-400 dark:text-slate-600')
-            ->assertSeeHtml('x-show="hasActualFob(waypoint)"')
+            ->assertSeeHtml(':hidden="!hasActualFob(waypoint)"')
+            ->assertSeeHtml(':hidden="!destinationReason(waypoint)" x-text="destinationReason(waypoint)"')
             ->assertViewHas('calculator', function (array $calculator): bool {
                 return $calculator['fuelUnit'] === 'lb'
                     && $calculator['takeoffFuel'] === ['amount' => 150000.0, 'unit' => 'lb']

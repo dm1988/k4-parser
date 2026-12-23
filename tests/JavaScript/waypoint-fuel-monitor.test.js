@@ -130,6 +130,72 @@ test('interprets short pound entries as thousands and long pound or kilogram ent
     }
 });
 
+test('short pound entries convert to exact pounds without floating-point remainders', () => {
+    const monitor = waypointFuelMonitor({
+        fuelUnit: 'lb',
+        takeoffFuel: { amount: 128200, unit: 'lb' },
+        estimatedLandingFuel: { amount: 12300, unit: 'lb' },
+        waypoints: [{ tbo: '0000', remainingFuel: { amount: 64900, unit: 'lb' } }],
+    });
+    const waypoint = monitor.waypoints[0];
+
+    for (const [input, pounds] of [['16.1', 16100], ['32.3', 32300], ['64.9', 64900], ['128.2', 128200], ['147.9', 147900]]) {
+        assert.equal(parseFuelInput(input, 'lb'), pounds, input);
+    }
+
+    monitor.startingFob = '128.2';
+    waypoint.actualFob = '128200';
+    assert.equal(monitor.actualBurn(waypoint), 0);
+    assert.equal(monitor.burnReason(waypoint), '');
+    waypoint.actualFob = '64.9';
+    assert.equal(monitor.fobVariance(waypoint), 0);
+    assert.equal(monitor.varianceLabel(monitor.fobVariance(waypoint)), '0 LB');
+});
+
+test('on-plan readings explain nothing while every comparison is calculable', () => {
+    const monitor = waypointFuelMonitor({
+        fuelUnit: 'lb',
+        takeoffFuel: { amount: 176000, unit: 'lb' },
+        estimatedLandingFuel: { amount: 12300, unit: 'lb' },
+        waypoints: [{ identifier: 'TOC', tbo: '0281', cumulativeDurationMinutes: 22, remainingFuel: { amount: 147900, unit: 'lb' } }],
+    });
+    const waypoint = monitor.waypoints[0];
+    monitor.offTime = '0800';
+    monitor.startingFob = '176';
+    waypoint.ata = '0822';
+
+    for (const actualFob of ['147.9', '147900']) {
+        waypoint.actualFob = actualFob;
+
+        assert.equal(monitor.fobVariance(waypoint), 0);
+        assert.equal(monitor.fobReason(waypoint), '');
+        assert.equal(monitor.burnVariance(waypoint), 0);
+        assert.equal(monitor.burnReason(waypoint), '');
+        assert.equal(monitor.estimatedDestinationFuel(waypoint), 12300);
+        assert.equal(monitor.destinationReason(waypoint), '');
+        assert.equal(monitor.etaAtaDifference(waypoint), 0);
+        assert.equal(monitor.etaAtaReason(waypoint), '');
+    }
+});
+
+test('fuel reasons remain for comparisons that genuinely cannot be calculated', () => {
+    const monitor = waypointFuelMonitor({
+        fuelUnit: 'lb',
+        takeoffFuel: { amount: 176000, unit: 'lb' },
+        estimatedLandingFuel: { amount: 150000, unit: 'lb' },
+        waypoints: [{ tbo: '0281', remainingFuel: { amount: 67000, unit: 'kg' } }],
+    });
+    const waypoint = monitor.waypoints[0];
+    monitor.startingFob = '176';
+    waypoint.actualFob = '147.9';
+
+    assert.equal(monitor.fobReason(waypoint), 'Fuel units do not match.');
+    assert.equal(monitor.burnReason(waypoint), '');
+    waypoint.remainingFuel = { amount: 147900, unit: 'lb' };
+    assert.equal(monitor.fobReason(waypoint), '');
+    assert.equal(monitor.destinationReason(waypoint), 'Confirmed fuel values or projected fuel are inconsistent.');
+});
+
 test('mixed short and exact pound entries agree across fuel, burn, and destination calculations', () => {
     const monitor = waypointFuelMonitor({
         fuelUnit: 'lb',
