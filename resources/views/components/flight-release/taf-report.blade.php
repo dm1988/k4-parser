@@ -4,7 +4,7 @@
     $emphasisClasses = [
         \App\Services\FlightPlan\TafTimeMatcher::PRIMARY => 'rounded-sm border-l-4 border-[#C5A059] bg-[#C5A059]/25 px-1 box-decoration-clone dark:bg-[#C5A059]/35 dark:text-white',
         \App\Services\FlightPlan\TafTimeMatcher::ALSO_APPLIES => 'rounded-sm border-l-4 border-dashed border-[#C5A059] bg-[#C5A059]/15 px-1 box-decoration-clone',
-        \App\Services\FlightPlan\TafTimeMatcher::SUPERSEDED_OPENING => 'rounded-sm border-l-2 border-[#1B365D]/40 bg-[#1B365D]/[0.06] px-1 box-decoration-clone dark:border-slate-500 dark:bg-slate-700/40',
+        \App\Services\FlightPlan\TafTimeMatcher::SUPERSEDED => 'rounded-sm border-l-2 border-[#1B365D]/40 bg-[#1B365D]/[0.06] px-1 box-decoration-clone dark:border-slate-500 dark:bg-slate-700/40',
     ];
 @endphp
 

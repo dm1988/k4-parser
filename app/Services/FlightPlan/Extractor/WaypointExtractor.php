@@ -250,12 +250,17 @@ class WaypointExtractor
         return $identifier;
     }
 
-    /** @return array{identifier: string, time: ?string, remaining_fuel: ?string, tbo: ?string}|null */
+    /**
+     * Reads a navigation log row. ETOPS entry and exit points are printed in parentheses, such as
+     * "(EENT)", and their rows carry a dashed frequency placeholder straight after the EFB dots.
+     *
+     * @return array{identifier: string, time: ?string, remaining_fuel: ?string, tbo: ?string}|null
+     */
     private function detail(string $line): ?array
     {
         $matches = [];
 
-        if (preg_match('/^\h*(?<identifier>-?[A-Z0-9]{2,7})\h+(?:\d{4}|----)\h+(?<details>.+)$/i', $line, $matches) !== 1) {
+        if (preg_match('/^\h*(?:\((?<boundary>[A-Z0-9]{2,7})\)|(?<identifier>-?[A-Z0-9]{2,7}))\h+(?:\d{4}|----)\h+(?<details>.+)$/i', $line, $matches) !== 1) {
             return null;
         }
 
@@ -268,12 +273,12 @@ class WaypointExtractor
         $tbo = preg_match('/\h(?:\d{3}|---)\h+(?:\.{2,3}|\d{4})\h+(?:\.{2,3}|\d{4})\h+(?<tbo>\d{4}|----)\h+(?:\d{4}|----)(?:\h|$)/', $matches['details'], $tboMatches) === 1
             ? $tboMatches['tbo']
             : null;
-        $remainingFuel = preg_match('/\h(?:\d{4}|----)\h+(?<fuel>\d{4}|----)\h+(?:\d{4}|\.{2,4})(?:\h|$)/', $matches['details'], $fuelMatches) === 1
+        $remainingFuel = preg_match('/\h(?:\d{4}|----)\h+(?<fuel>\d{4}|----)\h+(?:\d{4}|\.{2,4})(?:\h|$|(?=-{4}))/', $matches['details'], $fuelMatches) === 1
             ? $fuelMatches['fuel']
             : null;
 
         return [
-            'identifier' => Str::upper($matches['identifier']),
+            'identifier' => Str::upper($matches['boundary'] !== '' ? $matches['boundary'] : $matches['identifier']),
             'time' => $time === '---' ? null : $time,
             'remaining_fuel' => $remainingFuel === '----' ? null : $remainingFuel,
             'tbo' => $tbo === '----' ? null : $tbo,

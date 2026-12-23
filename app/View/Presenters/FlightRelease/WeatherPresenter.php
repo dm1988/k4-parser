@@ -8,9 +8,9 @@ use App\View\Models\FlightPlanPageData;
 use Carbon\CarbonImmutable;
 
 /**
- * @phpstan-type TafSegment array{text: string, emphasis: ?string, label: ?string}
+ * @phpstan-type TafSegment array{text: string, emphasis: ?string, kind: ?string, label: ?string}
  * @phpstan-type TafReport array{segments: list<TafSegment>}
- * @phpstan-type AirportGroup array{role: string, airport: ?string, referenceLabel: string, metars: list<string>, tafs: list<TafReport>, earlierTafs: list<TafReport>, earlierTafsInEffect: bool, tafNotice: ?string}
+ * @phpstan-type AirportGroup array{role: string, airport: ?string, referenceLabel: string, nextChangeLabel: ?string, metars: list<string>, tafs: list<TafReport>, earlierTafs: list<TafReport>, earlierTafsInEffect: bool, tafNotice: ?string}
  */
 final readonly class WeatherPresenter
 {
@@ -77,6 +77,7 @@ final readonly class WeatherPresenter
             'role' => $role,
             'airport' => $weather?->airport->value ?? $routeAirport,
             'referenceLabel' => $referenceLabel,
+            'nextChangeLabel' => $match['nextChangeAt'] === null ? null : 'Next change '.$this->timeLabel($match['nextChangeAt']),
             'metars' => $weather->metars ?? [],
             'tafs' => array_map(fn (int $index): array => $reports[$index], $latestIndexes),
             'earlierTafs' => array_map(fn (int $index): array => $reports[$index], $earlierIndexes),
@@ -88,8 +89,8 @@ final readonly class WeatherPresenter
     }
 
     /**
-     * @param  list<array{text: string, emphasis: ?string}>  $segments
-     * @return list<array{text: string, emphasis: ?string, label: ?string}>
+     * @param  list<array{text: string, emphasis: ?string, kind: ?string}>  $segments
+     * @return list<TafSegment>
      */
     private function labelledSegments(array $segments, ?CarbonImmutable $time): array
     {
@@ -97,10 +98,12 @@ final readonly class WeatherPresenter
 
         return array_map(static fn (array $segment): array => [
             ...$segment,
-            'label' => match ($segment['emphasis']) {
-                TafTimeMatcher::PRIMARY => "In effect at {$timeLabel}: ",
-                TafTimeMatcher::SUPERSEDED_OPENING => "Opening conditions of the TAF in use at {$timeLabel}, since replaced: ",
-                TafTimeMatcher::ALSO_APPLIES => "Also applies at {$timeLabel}: ",
+            'label' => match (true) {
+                $segment['emphasis'] === TafTimeMatcher::PRIMARY => "In effect at {$timeLabel}: ",
+                $segment['emphasis'] === TafTimeMatcher::SUPERSEDED && $segment['kind'] === 'opening' => "Opening conditions of the TAF in use at {$timeLabel}, since replaced: ",
+                $segment['emphasis'] === TafTimeMatcher::SUPERSEDED => "Replaced by a later change before {$timeLabel}: ",
+                $segment['emphasis'] === TafTimeMatcher::ALSO_APPLIES && $segment['kind'] === 'prob' => "Probability, active at {$timeLabel}: ",
+                $segment['emphasis'] === TafTimeMatcher::ALSO_APPLIES => "Temporary, active at {$timeLabel}: ",
                 default => null,
             },
         ], $segments);

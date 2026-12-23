@@ -19,6 +19,9 @@
                                 {{ $airportWeather['airport'] ?? 'Not listed' }}
                             </h4>
                             <p class="font-mono text-xs font-semibold text-[#4A5568] dark:text-slate-300">{{ $airportWeather['referenceLabel'] }}</p>
+                            @if ($airportWeather['nextChangeLabel'])
+                                <p class="font-mono text-xs text-[#4A5568] dark:text-slate-400">{{ $airportWeather['nextChangeLabel'] }}</p>
+                            @endif
                         </div>
                         <x-heroicon-o-cloud class="h-6 w-6 shrink-0 text-[#C5A059]" aria-hidden="true" />
                     </header>

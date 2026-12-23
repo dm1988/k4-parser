@@ -51,26 +51,34 @@ class WeatherDataBuilder
     }
 
     /**
-     * Drops repeated reports, including a copy the release lists again without its trailing remarks.
+     * Drops repeated reports: a copy the release lists again without its trailing remarks, and a
+     * METAR and SPECI with the same station, time and conditions. The version with remarks is kept,
+     * otherwise the first one listed.
      *
      * @param  list<string>  $reports
      * @return list<string>
      */
     private function withoutTruncatedRepeats(array $reports): array
     {
-        $reports = array_values(array_unique($reports));
+        $bodies = array_map(
+            static fn (string $report): string => (string) preg_replace('/^(?:METAR|SPECI)\s+/', '', $report),
+            $reports,
+        );
 
         return array_values(array_filter(
             $reports,
-            static function (string $report) use ($reports): bool {
-                foreach ($reports as $other) {
-                    if ($other !== $report && str_starts_with($other, $report) && ctype_space($other[strlen($report)])) {
+            static function (int $index) use ($bodies): bool {
+                foreach ($bodies as $otherIndex => $other) {
+                    $isLongerCopy = str_starts_with($other, $bodies[$index].' ') || str_starts_with($other, $bodies[$index]."\n");
+
+                    if ($isLongerCopy || ($other === $bodies[$index] && $otherIndex < $index)) {
                         return false;
                     }
                 }
 
                 return true;
             },
+            ARRAY_FILTER_USE_KEY,
         ));
     }
 

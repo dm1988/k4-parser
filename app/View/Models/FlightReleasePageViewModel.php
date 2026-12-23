@@ -343,6 +343,12 @@ readonly class FlightReleasePageViewModel
     }
 
     /** @return list<string> */
+    public function overviewSlotTimes(): array
+    {
+        return $this->schedulePresenter->overviewSlotTimes();
+    }
+
+    /** @return list<string> */
     public function overviewSlotAlerts(): array
     {
         return $this->schedulePresenter->overviewSlotAlerts();

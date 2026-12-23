@@ -12,6 +12,7 @@
 
         <dl class="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <x-flight-release.metric label="Source applicability" :value="$model->etopsApplicabilityLabel()" :mono="false" />
+            <x-flight-release.metric label="ETOPS time" :value="$model->overviewEtopsTime()" empty-text="Not listed in the release" />
             <x-flight-release.metric label="Confirmed points" :value="$model->overviewEtopsSummary()" empty-text="Not present" />
         </dl>
     </section>
@@ -109,7 +110,7 @@
             </ul>
         @endif
 
-        <p class="text-xs leading-5 text-[#4A5568] dark:text-slate-400">Diversion calculations, critical fuel values, and source remarks are not shown until supported typed values are present.</p>
+        <p class="text-xs leading-5 text-[#4A5568] dark:text-slate-400">This page doesn't show diversion times, critical fuel or scenario remarks yet. Check them in the release.</p>
     </section>
 
     <aside class="rounded-lg border border-amber-300/70 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-100">

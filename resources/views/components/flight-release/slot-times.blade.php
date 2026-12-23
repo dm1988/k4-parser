@@ -30,7 +30,12 @@
                             <dt class="text-xs font-bold uppercase tracking-[0.14em] text-[#4A5568] dark:text-slate-400">Time (UTC)</dt>
                             <dd class="font-mono text-lg font-bold tabular-nums text-[#1B365D] dark:text-blue-200">{{ $slot['time'] }}</dd>
                         </div>
-                        @if ($slot['tolerance'] !== null)
+                        @if ($slot['tolerance'] === null)
+                            <div class="col-span-2 flex flex-col gap-1 border-t border-[#1B365D]/10 pt-3 dark:border-slate-700">
+                                <dt class="text-xs font-bold uppercase tracking-[0.14em] text-[#4A5568] dark:text-slate-400">Approved window</dt>
+                                <dd class="text-sm font-semibold text-[#4A5568] dark:text-slate-300">No slot window listed in the release</dd>
+                            </div>
+                        @else
                             <div class="col-span-2 flex flex-col gap-1 border-t border-[#1B365D]/10 pt-3 dark:border-slate-700">
                                 <dt class="text-xs font-bold uppercase tracking-[0.14em] text-[#4A5568] dark:text-slate-400">Approved window</dt>
                                 <dd class="flex flex-wrap items-baseline justify-between gap-2 font-mono text-sm font-semibold tabular-nums text-[#0B0E14] dark:text-slate-100">
@@ -38,15 +43,15 @@
                                     <span class="text-[#B8860B] dark:text-amber-300">{{ $slot['tolerance'] }}</span>
                                 </dd>
                             </div>
+                            <div class="col-span-2 flex flex-col gap-1 border-t border-[#1B365D]/10 pt-3 dark:border-slate-700">
+                                <dt class="text-xs font-bold uppercase tracking-[0.14em] text-[#4A5568] dark:text-slate-400">Buffer from earliest slot time</dt>
+                                <dd class="font-mono text-sm font-semibold tabular-nums text-[#0B0E14] dark:text-slate-100">{{ $slot['buffer'] ?? 'Unable to calculate' }}</dd>
+                                <dd class="text-xs text-[#4A5568] dark:text-slate-400">{{ $slot['bufferBasis'] }}</dd>
+                                @if ($slot['buffer'] === null)
+                                    <dd class="text-xs text-[#4A5568] dark:text-slate-400">A planned UTC time is required.</dd>
+                                @endif
+                            </div>
                         @endif
-                        <div class="col-span-2 flex flex-col gap-1 border-t border-[#1B365D]/10 pt-3 dark:border-slate-700">
-                            <dt class="text-xs font-bold uppercase tracking-[0.14em] text-[#4A5568] dark:text-slate-400">Buffer from earliest slot time</dt>
-                            <dd class="font-mono text-sm font-semibold tabular-nums text-[#0B0E14] dark:text-slate-100">{{ $slot['buffer'] ?? 'Unable to calculate' }}</dd>
-                            <dd class="text-xs text-[#4A5568] dark:text-slate-400">{{ $slot['bufferBasis'] }}</dd>
-                            @if ($slot['buffer'] === null)
-                                <dd class="text-xs text-[#4A5568] dark:text-slate-400">A planned UTC time and confirmed slot window are required.</dd>
-                            @endif
-                        </div>
                         @if ($slot['comparison'] !== null)
                             <x-flight-release.slot-time-comparison
                                 :heading="$slot['comparisonHeading']"

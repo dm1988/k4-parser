@@ -39,9 +39,29 @@ final readonly class MaintenancePresenter
             static fn (DispatcherNoteData $note): string => $note->text,
             array_filter(
                 $this->pageData?->flightPlan->dispatcherNotes ?? [],
-                static fn (DispatcherNoteData $note): bool => preg_match(self::MAINTENANCE_NOTE_PATTERN, $note->text) === 1,
+                fn (DispatcherNoteData $note): bool => $this->mentionsMaintenance($note->text),
             ),
         ));
+    }
+
+    /**
+     * Whether a dispatcher note mentions maintenance. A labelled entry such as
+     * "AIRCRAFT REPETITIVE MAINTENANCE ITEMS: N/A" counts only when it lists something: an empty,
+     * N/A, NA, NIL or NONE value means the dispatcher had nothing to report.
+     */
+    private function mentionsMaintenance(string $text): bool
+    {
+        if (preg_match(self::MAINTENANCE_NOTE_PATTERN, $text) !== 1) {
+            return false;
+        }
+
+        $parts = explode(':', $text, 2);
+
+        if (count($parts) === 2 && preg_match(self::MAINTENANCE_NOTE_PATTERN, $parts[1]) !== 1) {
+            return preg_match('/^\s*(?:N\/?A|NIL|NONE)?[\s.]*$/i', $parts[1]) !== 1;
+        }
+
+        return true;
     }
 
     public function hasSection(): bool

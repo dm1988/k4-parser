@@ -92,6 +92,19 @@ final readonly class SchedulePresenter
         return $slotCount === null ? null : $slotCount.' '.$this->overviewSlotLabel();
     }
 
+    /**
+     * Each approved slot as the airport and UTC time, such as "VHHH 0225Z".
+     *
+     * @return list<string>
+     */
+    public function overviewSlotTimes(): array
+    {
+        return array_map(
+            static fn (SlotTimeData $slot): string => $slot->airport->value.' '.$slot->instantUtc->format('Hi').'Z',
+            $this->pageData?->flightPlan->schedule->slots ?? [],
+        );
+    }
+
     /** @return list<string> */
     public function overviewSlotAlerts(): array
     {

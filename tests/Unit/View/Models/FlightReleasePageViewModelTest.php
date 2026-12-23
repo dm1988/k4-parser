@@ -578,6 +578,7 @@ class FlightReleasePageViewModelTest extends TestCase
             'taxiLabel' => null,
         ], $viewModel->overviewRampFuel());
         $this->assertSame('2 approved slot times', $viewModel->overviewSlotSummary());
+        $this->assertSame(['PANC 1845Z', 'KMIA 0230Z'], $viewModel->overviewSlotTimes());
         $this->assertSame(2, $viewModel->overviewSlotCount());
         $this->assertSame([], $viewModel->overviewSlotAlerts());
         $this->assertNull($viewModel->overviewSlotCardClasses());
@@ -693,7 +694,7 @@ class FlightReleasePageViewModelTest extends TestCase
             $this->assertNull($slot['plannedPosition']);
             $this->assertNull($slot['comparison']);
             $detail = $this->renderWorkspace($viewModel, FlightPlanTask::SlotTimes);
-            $this->assertStringContainsString('Unable to calculate', $detail);
+            $this->assertStringContainsString($tolerance === null ? 'No slot window listed in the release' : 'Unable to calculate', $detail);
             $this->assertStringNotContainsString('Do not depart early', $detail);
         }
 
@@ -758,6 +759,33 @@ class FlightReleasePageViewModelTest extends TestCase
         $this->assertStringContainsString('0 min', $detail);
         $this->assertStringContainsString('Do not depart early', $detail);
         $this->assertStringContainsString('Planned ETD equals the earliest approved departure time (UTC).', $detail);
+    }
+
+    #[Test]
+    public function it_says_no_slot_window_is_listed_and_shows_the_slot_airport_and_time_on_overview(): void
+    {
+        $payload = $this->resultPayload();
+        $payload['flight_plan_data']['schedule'] = [
+            'etdUtc' => '2026-12-03T02:25:00+00:00',
+            'slotSourceText' => 'APPROVED SLOT TIMES: VHHH: 0225Z',
+            'slots' => [[
+                'direction' => 'unspecified',
+                'airport' => 'VHHH',
+                'instantUtc' => '2026-12-03T02:25:00+00:00',
+                'sourceTime' => '0225Z',
+                'toleranceMinutes' => null,
+            ]],
+        ];
+        $model = $this->viewModel($payload);
+
+        $this->assertSame(['VHHH 0225Z'], $model->overviewSlotTimes());
+        $this->assertStringContainsString('<li>VHHH 0225Z</li>', Blade::render('<x-flight-release.overview :model="$model" />', ['model' => $model]));
+
+        $detail = $this->renderWorkspace($model, FlightPlanTask::SlotTimes);
+        $this->assertStringContainsString('No slot window listed in the release', $detail);
+        $this->assertStringNotContainsString('Unable to calculate', $detail);
+        $this->assertStringNotContainsString('A confirmed slot direction is required', $detail);
+        $this->assertStringNotContainsString('Buffer from earliest slot time', $detail);
     }
 
     #[Test]
@@ -1015,6 +1043,12 @@ class FlightReleasePageViewModelTest extends TestCase
                 'MEL 21-51-01 APPLIES',
                 'ALTERNATE YMML MELBOURNE',
                 'FUEL BURN INCLUDES 0.5% PENALTY FOR PERISHABLES',
+                'AIRCRAFT REPETITIVE MAINTENANCE ITEMS: N/A',
+                'AIRCRAFT REPETITIVE MAINTENANCE ITEMS: NA',
+                'AIRCRAFT REPETITIVE MAINTENANCE ITEMS: nil.',
+                'AIRCRAFT REPETITIVE MAINTENANCE ITEMS: NONE',
+                'AIRCRAFT REPETITIVE MAINTENANCE ITEMS:',
+                'OPEN MEL ITEMS: MEL 21-1 PACK',
             ],
         );
 
@@ -1025,7 +1059,9 @@ class FlightReleasePageViewModelTest extends TestCase
             '#2 PACK INOP',
             'CONTACT MX CONTROL BEFORE DEPARTURE',
             'MEL 21-51-01 APPLIES',
+            'OPEN MEL ITEMS: MEL 21-1 PACK',
         ], $viewModel->maintenanceRelatedNotes());
+        $this->assertCount(13, $viewModel->dispatcherNotes());
     }
 
     #[Test]
@@ -1235,7 +1271,7 @@ class FlightReleasePageViewModelTest extends TestCase
         $viewModel = $this->viewModel($payload);
 
         $this->assertSame([
-            ['Departure', 'PANC', 'Departure time not listed', ['METAR PANC 250553Z 22006KT 10SM FEW060 14/06 A2991'], [[['text' => 'TAF PANC 250521Z 2506/2612 28006KT P6SM BKN070', 'emphasis' => null, 'label' => null]]], [], null],
+            ['Departure', 'PANC', 'Departure time not listed', ['METAR PANC 250553Z 22006KT 10SM FEW060 14/06 A2991'], [[['text' => 'TAF PANC 250521Z 2506/2612 28006KT P6SM BKN070', 'emphasis' => null, 'kind' => null, 'label' => null]]], [], null],
             ['Destination', 'KMIA', 'Arrival time not listed', ['METAR KMIA 250553Z 00000KT 10SM SCT250 25/22 A3003'], [], [], null],
             ['Alternate', 'KRSW', 'Alternate, arrival time not listed', [], [], [], null],
         ], array_map(static fn (array $group): array => [

@@ -103,6 +103,11 @@
                         :label="$model->overviewSlotLabel()"
                         :accessible-label="$model->overviewSlotSummary()"
                     />
+                    <ul class="flex flex-wrap gap-x-4 gap-y-1 font-mono text-sm font-semibold text-[#1B365D] dark:text-slate-100">
+                        @foreach ($model->overviewSlotTimes() as $slotTime)
+                            <li>{{ $slotTime }}</li>
+                        @endforeach
+                    </ul>
                     @foreach ($model->overviewSlotAlerts() as $alert)
                         <p class="flex items-start gap-2 text-sm font-medium text-amber-800 dark:text-amber-200">
                             <x-heroicon-o-exclamation-triangle class="h-4 w-4 shrink-0" aria-hidden="true" />

@@ -148,4 +148,20 @@ class SubdomainDataBuilderTest extends TestCase
             $this->assertSame([$taf], $weather->departure->tafs);
         }
     }
+
+    public function test_weather_shows_a_metar_and_speci_with_the_same_station_time_and_conditions_once(): void
+    {
+        $speci = 'SPECI PAED 022315Z 05005KT 10SM BKN009 M02/M04 A2927 RMK AO2A SLP910';
+        $differentConditions = 'SPECI PAED 022315Z 05005KT 3SM BR BKN009 M02/M04 A2927';
+        $source = ['alternate' => [
+            'airport' => 'PAED',
+            'metars' => ['METAR PAED 022315Z 05005KT 10SM BKN009 M02/M04 A2927', $speci, $differentConditions, 'METAR PAED 022315Z 05005KT 3SM BR BKN009 M02/M04 A2927'],
+        ]];
+        $builder = app(WeatherDataBuilder::class);
+
+        foreach ([$builder->fromExtracted($source), $builder->fromSerialized($source)] as $weather) {
+            $this->assertNotNull($weather?->alternate);
+            $this->assertSame([$speci, $differentConditions], $weather->alternate->metars);
+        }
+    }
 }

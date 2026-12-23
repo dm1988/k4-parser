@@ -10,17 +10,27 @@ use Carbon\CarbonImmutable;
  * Each TAF is split into its opening block and change groups (FM, BECMG, TEMPO, PROB30/40).
  * Only the most recently issued TAF whose validity covers the time is marked. Text that cannot
  * be read completely is returned unmarked, so nothing is highlighted on a guess.
+ *
+ * @phpstan-type TafBlock array{start: int, end: int, kind: string, from: ?CarbonImmutable, to: ?CarbonImmutable, restatesAll: bool}
+ * @phpstan-type ParsedTaf array{issued: CarbonImmutable, validFrom: CarbonImmutable, validTo: CarbonImmutable, blocks: list<TafBlock>}
+ * @phpstan-type TafSegment array{text: string, emphasis: ?string, kind: ?string}
  */
 class TafTimeMatcher
 {
-    /** The FM group in effect, or the opening block before any FM group starts. */
+    /**
+     * Conditions in effect: the opening block or FM group in use, and any BECMG group that has
+     * started since, unless a later finished BECMG group has restated them.
+     */
     public const string PRIMARY = 'primary';
 
-    /** The opening block once a later FM group has replaced its initial conditions. */
-    public const string SUPERSEDED_OPENING = 'superseded_opening';
+    /** Conditions of the TAF in use that a later FM or finished BECMG group has replaced. */
+    public const string SUPERSEDED = 'superseded';
 
-    /** A TEMPO, PROB or BECMG group that also applies at the time. */
+    /** A TEMPO or PROB group whose period includes the time. */
     public const string ALSO_APPLIES = 'also_applies';
+
+    /** How far ahead, in minutes, the next change group is reported. */
+    public const int NEXT_CHANGE_WINDOW_MINUTES = 120;
 
     private const string HEADER_PATTERN = '/^TAF(?:\s+(?:AMD|COR))*\s+[A-Z]{4}\s+(?<issued>\d{6})Z\s+(?<from>\d{4})\/(?<to>\d{4})(?=\s|$)/';
 
@@ -28,7 +38,7 @@ class TafTimeMatcher
 
     /**
      * @param  list<string>  $tafs
-     * @return array{matchedIndex: ?int, hasUnreadable: bool, segments: list<list<array{text: string, emphasis: ?string}>>}
+     * @return array{matchedIndex: ?int, hasUnreadable: bool, nextChangeAt: ?CarbonImmutable, segments: list<list<TafSegment>>}
      */
     public function match(array $tafs, ?CarbonImmutable $time, ?CarbonImmutable $releaseDate): array
     {
@@ -38,14 +48,16 @@ class TafTimeMatcher
             $tafs,
         );
         $matchedIndex = $time === null ? null : $this->coveringIndex($parsed, $time->utc());
+        $matchedTaf = $matchedIndex === null ? null : $parsed[$matchedIndex];
 
         return [
             'matchedIndex' => $matchedIndex,
             'hasUnreadable' => in_array(null, $parsed, true),
+            'nextChangeAt' => $matchedTaf === null || $time === null ? null : $this->nextChangeAt($matchedTaf, $time->utc()),
             'segments' => array_map(
                 fn (string $taf, ?array $parsedTaf, int $index): array => $index === $matchedIndex && $parsedTaf !== null && $time !== null
                     ? $this->markedSegments($taf, $parsedTaf, $time->utc())
-                    : [['text' => $taf, 'emphasis' => null]],
+                    : [['text' => $taf, 'emphasis' => null, 'kind' => null]],
                 $tafs,
                 $parsed,
                 array_keys($tafs),
@@ -53,9 +65,7 @@ class TafTimeMatcher
         ];
     }
 
-    /**
-     * @param  list<array{issued: CarbonImmutable, validFrom: CarbonImmutable, validTo: CarbonImmutable, blocks: list<array{start: int, end: int, kind: string, from: ?CarbonImmutable, to: ?CarbonImmutable}>}|null>  $parsed
-     */
+    /** @param  list<ParsedTaf|null>  $parsed */
     private function coveringIndex(array $parsed, CarbonImmutable $time): ?int
     {
         $matchedIndex = null;
@@ -73,9 +83,7 @@ class TafTimeMatcher
         return $matchedIndex;
     }
 
-    /**
-     * @return array{issued: CarbonImmutable, validFrom: CarbonImmutable, validTo: CarbonImmutable, blocks: list<array{start: int, end: int, kind: string, from: ?CarbonImmutable, to: ?CarbonImmutable}>}|null
-     */
+    /** @return ParsedTaf|null */
     private function parse(string $taf, CarbonImmutable $anchor): ?array
     {
         $header = [];
@@ -96,7 +104,7 @@ class TafTimeMatcher
         preg_match_all(self::GROUP_PATTERN, $taf, $groups, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL);
         $blocks = [];
         $openingEnd = $groups[0][0][1] ?? strlen($taf);
-        $blocks[] = ['start' => 0, 'end' => $openingEnd, 'kind' => 'opening', 'from' => null, 'to' => null];
+        $blocks[] = ['start' => 0, 'end' => $openingEnd, 'kind' => 'opening', 'from' => null, 'to' => null, 'restatesAll' => true];
 
         foreach ($groups as $index => $group) {
             $block = $this->groupBlock($group, $anchor);
@@ -105,10 +113,15 @@ class TafTimeMatcher
                 return null;
             }
 
+            $start = $group[0][1];
+            $end = $groups[$index + 1][0][1] ?? strlen($taf);
+            $headingLength = strlen((string) $group[0][0]);
+
             $blocks[] = [
-                'start' => $group[0][1],
-                'end' => $groups[$index + 1][0][1] ?? strlen($taf),
+                'start' => $start,
+                'end' => $end,
                 ...$block,
+                'restatesAll' => $block['kind'] === 'fm' || $this->restatesWindVisibilityAndCloud(substr($taf, $start + $headingLength, $end - $start - $headingLength)),
             ];
         }
 
@@ -142,28 +155,22 @@ class TafTimeMatcher
     }
 
     /**
-     * @param  array{issued: CarbonImmutable, validFrom: CarbonImmutable, validTo: CarbonImmutable, blocks: list<array{start: int, end: int, kind: string, from: ?CarbonImmutable, to: ?CarbonImmutable}>}  $taf
-     * @return list<array{text: string, emphasis: ?string}>
+     * @param  ParsedTaf  $taf
+     * @return list<TafSegment>
      */
     private function markedSegments(string $text, array $taf, CarbonImmutable $time): array
     {
-        $fmStarts = array_values(array_filter(array_map(
-            static fn (array $block): ?CarbonImmutable => $block['kind'] === 'fm' ? $block['from'] : null,
-            $taf['blocks'],
-        )));
-        $startedFm = array_values(array_filter($fmStarts, static fn (CarbonImmutable $start): bool => $start->lte($time)));
-        $activeFmStart = $startedFm === [] ? null : max($startedFm);
+        $emphases = $this->emphases($taf['blocks'], $time);
         $segments = [];
 
-        foreach ($taf['blocks'] as $block) {
+        foreach ($taf['blocks'] as $index => $block) {
             $blockText = substr($text, $block['start'], $block['end'] - $block['start']);
             $trimmed = rtrim($blockText);
-            $emphasis = $this->emphasis($block, $time, $activeFmStart, $fmStarts);
 
-            $segments[] = ['text' => $trimmed, 'emphasis' => $emphasis];
+            $segments[] = ['text' => $trimmed, 'emphasis' => $emphases[$index], 'kind' => $block['kind']];
 
             if ($trimmed !== $blockText) {
-                $segments[] = ['text' => substr($blockText, strlen($trimmed)), 'emphasis' => null];
+                $segments[] = ['text' => substr($blockText, strlen($trimmed)), 'emphasis' => null, 'kind' => null];
             }
         }
 
@@ -171,30 +178,77 @@ class TafTimeMatcher
     }
 
     /**
-     * @param  array{start: int, end: int, kind: string, from: ?CarbonImmutable, to: ?CarbonImmutable}  $block
-     * @param  list<CarbonImmutable>  $fmStarts
+     * Marks the conditions in effect at the time. The latest FM group that has started replaces
+     * everything before it. A BECMG group is in effect from its start; once it has finished and
+     * restates wind, visibility and cloud, it replaces the conditions in effect before it, while
+     * one that changes only some of them leaves the earlier block in effect alongside it.
+     *
+     * @param  list<TafBlock>  $blocks
+     * @return list<?string>
      */
-    private function emphasis(array $block, CarbonImmutable $time, ?CarbonImmutable $activeFmStart, array $fmStarts): ?string
+    private function emphases(array $blocks, CarbonImmutable $time): array
     {
-        return match ($block['kind']) {
-            'opening' => $activeFmStart === null ? self::PRIMARY : self::SUPERSEDED_OPENING,
-            'fm' => $activeFmStart !== null && $block['from']?->eq($activeFmStart) ? self::PRIMARY : null,
-            'tempo', 'prob' => $block['from']?->lte($time) && $block['to']?->gt($time) ? self::ALSO_APPLIES : null,
-            'becmg' => $block['from']?->lte($time) && ! $this->replacedByLaterFm($block['from'], $time, $fmStarts) ? self::ALSO_APPLIES : null,
-            default => null,
-        };
-    }
+        $startedFm = array_filter($blocks, static fn (array $block): bool => $block['kind'] === 'fm' && $block['from']?->lte($time) === true);
+        $activeFmIndex = $startedFm === [] ? null : array_key_last($startedFm);
+        $emphases = [];
 
-    /** @param  list<CarbonImmutable>  $fmStarts */
-    private function replacedByLaterFm(CarbonImmutable $becmgStart, CarbonImmutable $time, array $fmStarts): bool
-    {
-        foreach ($fmStarts as $fmStart) {
-            if ($fmStart->gt($becmgStart) && $fmStart->lte($time)) {
-                return true;
+        foreach ($blocks as $index => $block) {
+            $emphases[] = match ($block['kind']) {
+                'opening' => $activeFmIndex === null ? self::PRIMARY : self::SUPERSEDED,
+                'fm' => $index === $activeFmIndex ? self::PRIMARY : null,
+                'becmg' => $block['from']?->lte($time) === true && ($activeFmIndex === null || $index > $activeFmIndex) ? self::PRIMARY : null,
+                'tempo', 'prob' => $block['from']?->lte($time) === true && $block['to']?->gt($time) === true ? self::ALSO_APPLIES : null,
+                default => null,
+            };
+        }
+
+        $replacingIndex = null;
+
+        foreach ($blocks as $index => $block) {
+            if ($block['kind'] === 'becmg' && $emphases[$index] === self::PRIMARY && $block['restatesAll'] && $block['to']?->lte($time) === true) {
+                $replacingIndex = $index;
             }
         }
 
-        return false;
+        foreach ($emphases as $index => $emphasis) {
+            if ($replacingIndex !== null && $index < $replacingIndex && $emphasis === self::PRIMARY) {
+                $emphases[$index] = self::SUPERSEDED;
+            }
+        }
+
+        return $emphases;
+    }
+
+    /** @param  ParsedTaf  $taf */
+    private function nextChangeAt(array $taf, CarbonImmutable $time): ?CarbonImmutable
+    {
+        $limit = $time->addMinutes(self::NEXT_CHANGE_WINDOW_MINUTES);
+        $next = null;
+
+        foreach ($taf['blocks'] as $block) {
+            $from = $block['from'];
+
+            if ($from !== null && $from->gt($time) && $from->lte($limit) && ($next === null || $from->lt($next))) {
+                $next = $from;
+            }
+        }
+
+        return $next;
+    }
+
+    /**
+     * Whether a change group states wind, visibility and cloud, so it replaces all of them. CAVOK
+     * stands for both visibility and cloud.
+     */
+    private function restatesWindVisibilityAndCloud(string $body): bool
+    {
+        $tokens = preg_split('/\s+/', trim($body)) ?: [];
+        $has = static fn (string $pattern): bool => preg_grep($pattern, $tokens) !== [];
+        $cavok = in_array('CAVOK', $tokens, true);
+
+        return $has('/^(?:VRB|\d{3})\d{2,3}(?:G\d{2,3})?(?:KT|MPS|KMH)$/')
+            && ($cavok || $has('/^(?:\d{4}(?:NDV)?|[PM]?\d+(?:\/\d+)?SM)$/'))
+            && ($cavok || $has('/^(?:(?:FEW|SCT|BKN|OVC)\d{3}(?:CB|TCU)?|VV(?:\d{3}|\/{3})|NSC|SKC|CLR|NCD)$/'));
     }
 
     /**
