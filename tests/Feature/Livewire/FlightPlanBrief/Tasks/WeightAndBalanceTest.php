@@ -61,7 +61,7 @@ class WeightAndBalanceTest extends FlightPlanBriefTestCase
             ->assertSeeHtml('aria-label="3 operational weight alerts"')
             ->assertSeeHtml('border-slate-200 border-l-4 border-l-rose-600 bg-rose-500/5')
             ->assertSeeHtml('font-mono text-5xl font-black leading-none text-[#0B0E14] dark:text-slate-100')
-            ->assertSeeText('Heavy weight operation · 1 caution item · 1 exceeded item')
+            ->assertSeeText('1 over limit, 1 near limit, 1 heavy')
             ->assertSeeHtml('wire:click="selectTask(\'weight_and_balance\')"')
             ->assertSeeText('Verify Weight & Balance')
             ->call('selectTask', FlightPlanTask::WeightAndBalance->value)
@@ -118,7 +118,7 @@ class WeightAndBalanceTest extends FlightPlanBriefTestCase
             ->assertSeeHtml('cc-weight-progress-exceeded')
             ->assertSeeHtml('aria-label="Weight &amp; Balance: 3 operational weight alerts"')
             ->assertSeeHtml('border border-rose-600/20 bg-rose-100 text-rose-700')
-            ->assertSeeText('Derived server-side from confirmed zero-fuel weight and ramp fuel.')
+            ->assertSeeText('Calculated from confirmed zero-fuel weight and ramp fuel.')
             ->assertDontSeeText('Limit unavailable')
             ->assertDontSeeText('Confirmed');
 

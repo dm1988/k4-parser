@@ -17,8 +17,8 @@
             'inline-flex shrink-0 items-center rounded-full',
             'h-2.5 w-2.5 ring-1 ring-inset ring-black/10 dark:ring-white/10' => $dot,
             'font-bold uppercase tracking-[0.12em]' => ! $dot,
-            'px-2 py-1 text-[9px]' => ! $dot && $compact,
-            'px-2.5 py-1 text-[10px]' => ! $dot && ! $compact,
+            'px-2 py-1 text-xs' => ! $dot && $compact,
+            'px-2.5 py-1 text-xs' => ! $dot && ! $compact,
             ($tone ?? $availability->tone())->dotColor() => $dot,
             ($tone ?? $availability->tone())->badgeColor() => ! $dot,
         ]) }}

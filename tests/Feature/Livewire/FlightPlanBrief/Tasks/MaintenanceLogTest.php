@@ -210,7 +210,7 @@ class MaintenanceLogTest extends FlightPlanBriefTestCase
             ->assertSeeText('Source-listed operations procedure.')
             ->assertSeeText('No airworthiness determination')
             ->assertSeeText('does not determine dispatchability')
-            ->assertSeeText('remain private to this extraction result');
+            ->assertDontSeeText('Source evidence protected');
 
         $this->assertSame($flightPlanKey, $component->get('flightPlanKey'));
     }

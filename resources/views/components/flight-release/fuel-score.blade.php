@@ -4,7 +4,7 @@
     <section aria-labelledby="fuel-score-summary-heading" class="flex min-w-0 flex-col gap-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-                <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Source release fields</p>
+                <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Source release fields</p>
                 <h3 id="fuel-score-summary-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">Fuel summary <x-flight-release.planning-qualifier :show="$model->isPreliminary()" /></h3>
             </div>
 
@@ -19,7 +19,7 @@
         <dl class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
             @foreach ($model->fuelScoreFields() as $field)
                 <div class="flex min-w-0 flex-col gap-1 rounded-lg border border-[#1B365D]/10 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900">
-                    <dt class="text-[9px] font-normal uppercase tracking-[0.16em] text-[#4A5568] dark:text-slate-400">
+                    <dt class="text-xs font-normal uppercase tracking-[0.16em] text-[#4A5568] dark:text-slate-400">
                         {{ $field['label'] }}
                     </dt>
                     <dd class="flex flex-wrap items-baseline gap-1 break-words font-mono leading-tight text-[#0B0E14] dark:text-slate-100">
@@ -36,13 +36,13 @@
     @if ($model->fuelScoreWaypoints() !== [])
         <section aria-labelledby="fuel-waypoint-heading" class="flex min-w-0 flex-col gap-3">
             <div>
-                <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Source-backed monitoring</p>
+                <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Source-backed monitoring</p>
                 <h3 id="fuel-waypoint-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">Waypoint fuel <x-flight-release.planning-qualifier :show="$model->isPreliminary()" /></h3>
             </div>
 
             <div class="overflow-x-auto rounded-lg border border-[#1B365D]/10 bg-white dark:border-slate-700 dark:bg-slate-900">
                 <table class="min-w-full divide-y divide-[#1B365D]/10 text-left text-xs dark:divide-slate-700">
-                    <thead class="bg-[#F4F7FA] text-[9px] uppercase tracking-[0.14em] text-[#4A5568] dark:bg-slate-800 dark:text-slate-400">
+                    <thead class="bg-[#F4F7FA] text-xs uppercase tracking-[0.14em] text-[#4A5568] dark:bg-slate-800 dark:text-slate-400">
                         <tr>
                             <th class="px-3 py-2 font-semibold" scope="col">Waypoint</th>
                             <th class="px-3 py-2 font-semibold" scope="col">Leg</th>
@@ -70,10 +70,8 @@
             <x-heroicon-o-exclamation-triangle class="h-5 w-5 shrink-0" />
             <div class="flex min-w-0 flex-col gap-1">
                 <p class="font-bold">Source values only</p>
-                <p class="leading-5">This view repeats source release fuel quantities. It does not calculate a fuel score, determine compliance, or assess dispatchability.</p>
+                <p class="leading-5">This view repeats source release fuel quantities. It does not determine compliance or assess dispatchability.</p>
             </div>
         </div>
     </aside>
-
-    <x-flight-release.source-evidence message="Fuel summary and waypoint source evidence remain private to this extraction result and are not included in the Livewire snapshot." />
 </div>

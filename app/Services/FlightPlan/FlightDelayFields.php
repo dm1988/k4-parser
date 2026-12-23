@@ -34,6 +34,9 @@ class FlightDelayFields
         'additional_facts' => 'Additional facts to include in report',
     ];
 
+    /** @var list<string> Text fields whose purpose overlaps Notes and the event timeline. */
+    public const array LEGACY_TEXT = ['delay_timeline', 'additional_facts'];
+
     /** @return array<string, string> */
     public static function timestamps(): array
     {

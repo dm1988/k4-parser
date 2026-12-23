@@ -35,7 +35,7 @@ class FlightPlanTaskTest extends TestCase
         $this->assertSame('ACARS Initialize Flight', FlightPlanTask::FlightInit->actionLabel());
         $this->assertSame('Program FMS', FlightPlanTask::Fms->actionLabel());
         $this->assertSame('Review Slot Times', FlightPlanTask::SlotTimes->actionLabel());
-        $this->assertSame('Score Fuel', FlightPlanTask::FuelScore->actionLabel());
+        $this->assertSame('Review Fuel', FlightPlanTask::FuelScore->actionLabel());
         $this->assertSame('Review ETOPS', FlightPlanTask::Etops->actionLabel());
         $this->assertSame('Review notes', FlightPlanTask::Notes->actionLabel());
         $this->assertSame('document-text', FlightPlanTask::Notes->icon());

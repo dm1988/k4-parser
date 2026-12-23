@@ -8,7 +8,14 @@
     'preliminary' => false,
 ])
 
-<header {{ $attributes->merge(['class' => 'flex flex-wrap items-start justify-between gap-3 border-b border-[#1B365D]/10 bg-[#F8F9FA] px-4 py-4 dark:border-slate-700 dark:bg-slate-800 sm:px-5']) }}>
+@php
+    $hasBadge = $preliminary || $statusTone !== null || $availability !== \App\Enums\FlightPlanTaskAvailability::Available;
+@endphp
+
+<header {{ $attributes->class([
+    'flex flex-wrap items-start justify-between gap-3 border-b border-[#1B365D]/10 bg-[#F8F9FA] px-4 py-4 dark:border-slate-700 dark:bg-slate-800 sm:px-5',
+    'max-lg:border-0 max-lg:p-0' => $hideTitleOnMobile && ! $hasBadge,
+]) }}>
     <div @class([
         'min-w-0 items-center gap-3',
         'flex' => ! $hideTitleOnMobile,
@@ -18,7 +25,7 @@
             <x-dynamic-component :component="'heroicon-o-'.$icon" class="h-5 w-5" />
         </span>
         <div class="min-w-0">
-            <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Task workspace</p>
+            <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Task workspace</p>
             <h2 class="truncate text-lg font-bold text-[#1B365D] dark:text-slate-100">{{ $title }}</h2>
         </div>
     </div>

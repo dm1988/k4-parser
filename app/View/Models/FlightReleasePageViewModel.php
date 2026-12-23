@@ -180,6 +180,22 @@ readonly class FlightReleasePageViewModel
         return $this->pageData?->flightPlan->identity->flightNumber;
     }
 
+    /**
+     * The flight number and route on one line, for the sticky task bar once the release header scrolls away.
+     */
+    public function stickyFlightSummary(): string
+    {
+        $route = implode(' → ', array_filter(
+            [$this->departure(), $this->destination()],
+            fn (string $airport): bool => $airport !== '',
+        ));
+
+        return implode(' · ', array_filter(
+            [$this->flightNumber(), $route],
+            fn (?string $part): bool => $part !== null && $part !== '',
+        ));
+    }
+
     public function flightDate(): ?string
     {
         return $this->pageData?->flightPlan->identity->flightDate?->format('M j, Y');

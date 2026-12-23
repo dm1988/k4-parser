@@ -15,10 +15,10 @@
             </h2>
 
             <div class="flex shrink-0 flex-col justify-center gap-px leading-tight">
-                <p class="text-[10px] font-extrabold uppercase text-[#4A5568] dark:text-slate-400">
+                <p class="text-xs font-extrabold uppercase text-[#4A5568] dark:text-slate-400">
                     {{ $model->aircraftType() ?? 'Aircraft not present' }}
                 </p>
-                <p class="font-mono text-[10px] font-medium text-[#4A5568] opacity-70 dark:text-slate-400">
+                <p class="font-mono text-xs font-medium text-[#4A5568] dark:text-slate-400">
                     {{ $model->tailNumber() ?? 'Tail not present' }}
                 </p>
             </div>
@@ -29,12 +29,12 @@
                 <p class="font-mono text-xl font-black tracking-[0.06em] text-[#1B365D] dark:text-slate-100 sm:text-2xl">
                     {{ $model->departure() }}
                 </p>
-                <p class="text-[10px] font-bold uppercase tracking-[0.1em] text-[#4A5568] dark:text-slate-400">
+                <p class="text-xs font-bold uppercase tracking-[0.1em] text-[#4A5568] dark:text-slate-400">
                     {{ $model->releaseHeaderDepartureDate() ?? 'Date not present' }}
                 </p>
                 <p class="font-mono text-xs font-bold text-blue-700 dark:text-blue-300">
                     @if ($model->releaseHeaderDepartureTime())
-                        {{ $model->releaseHeaderDepartureTime() }}<span class="text-[10px]">z</span>
+                        {{ $model->releaseHeaderDepartureTime() }}<span class="text-xs">z</span>
                     @else
                         Time not present
                     @endif
@@ -43,7 +43,7 @@
 
             <div class="flex min-w-12 flex-1 flex-col items-center gap-1.5">
                 <x-flight-release.planning-qualifier :show="$model->isPreliminary()" label="Preliminary route" />
-                <p class="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#4A5568] dark:text-slate-400">
+                <p class="font-mono text-xs font-bold uppercase tracking-[0.12em] text-[#4A5568] dark:text-slate-400">
                     {{ $model->duration() !== '' ? $model->duration() : 'Duration not present' }}
                 </p>
                 <div class="flex w-full items-center" aria-hidden="true">
@@ -52,7 +52,7 @@
                     <div class="h-px flex-1 bg-[#1B365D]/20 dark:bg-slate-600"></div>
                 </div>
                 @if ($model->etopsBadgeLabel())
-                    <span class="inline-flex rounded-full bg-[#C5A059]/20 px-2 py-0.5 font-mono text-[10px] font-bold text-[#1B365D] dark:bg-[#C5A059]/15 dark:text-[#E7C873]">
+                    <span class="inline-flex rounded-full bg-[#C5A059]/20 px-2 py-0.5 font-mono text-xs font-bold text-[#1B365D] dark:bg-[#C5A059]/15 dark:text-[#E7C873]">
                         {{ $model->etopsBadgeLabel() }}
                     </span>
                 @endif
@@ -62,12 +62,12 @@
                 <p class="font-mono text-xl font-black tracking-[0.06em] text-[#1B365D] dark:text-slate-100 sm:text-2xl">
                     {{ $model->destination() }}
                 </p>
-                <p class="text-[10px] font-bold uppercase tracking-[0.1em] text-[#4A5568] dark:text-slate-400">
+                <p class="text-xs font-bold uppercase tracking-[0.1em] text-[#4A5568] dark:text-slate-400">
                     {{ $model->releaseHeaderArrivalDate() ?? 'Date not present' }}
                 </p>
                 <p class="font-mono text-xs font-bold text-blue-700 dark:text-blue-300">
                     @if ($model->releaseHeaderArrivalTime())
-                        {{ $model->releaseHeaderArrivalTime() }}<span class="text-[10px]">z</span>
+                        {{ $model->releaseHeaderArrivalTime() }}<span class="text-xs">z</span>
                     @else
                         Time not present
                     @endif
@@ -77,7 +77,7 @@
 
         @if ($model->releaseRevision())
             <div class="flex justify-end lg:w-28 lg:shrink-0">
-                <span class="inline-flex rounded-full bg-slate-200 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                <span class="inline-flex rounded-full bg-slate-200 px-2.5 py-1 font-mono text-xs font-bold uppercase tracking-[0.12em] text-slate-700 dark:bg-slate-700 dark:text-slate-200">
                     Release revision {{ $model->releaseRevision() }}
                 </span>
             </div>

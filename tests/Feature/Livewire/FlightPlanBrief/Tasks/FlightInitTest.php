@@ -77,7 +77,7 @@ class FlightInitTest extends FlightPlanBriefTestCase
             ->assertSeeHtml('wire:key="flight-plan-task-panel-flight_init"')
             ->assertSeeText('Initialization fields')
             ->assertSeeTextInOrder(['PANC', 'May 25, 2026', '1355z'])
-            ->assertSeeHtml('<span class="text-[10px]">z</span>')
+            ->assertSeeHtml('<span class="text-xs">z</span>')
             ->assertSeeHtml('max-w-xl')
             ->assertSeeHtmlInOrder([
                 'id="flight-init-acars-init-date"',
@@ -124,7 +124,7 @@ class FlightInitTest extends FlightPlanBriefTestCase
             ->assertSeeText('1957')
             ->assertDontSee('data-copy-target="flight-init-', escape: false)
             ->assertDontSee('data-copy-label="MORGAN A employee number"', escape: false)
-            ->assertSeeText('Flight Init source fragments remain private');
+            ->assertDontSeeText('Source evidence protected');
 
         $component
             ->call('$refresh')

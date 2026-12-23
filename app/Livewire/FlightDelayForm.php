@@ -9,6 +9,7 @@ use App\Services\FlightPlan\FlightDelayFields;
 use App\Services\FlightPlan\FlightDelayReportFormatter;
 use App\Services\Infrastructure\FlightPlanResultStore;
 use App\Validation\FlightDelayValidationRules;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -39,6 +40,14 @@ class FlightDelayForm extends Component
     #[Locked]
     public bool $reportVisible = false;
 
+    /**
+     * Text fields no longer offered for new reports, kept visible only where a saved report already uses them.
+     *
+     * @var list<string>
+     */
+    #[Locked]
+    public array $legacyTextFields = [];
+
     protected SaveFlightDelay $saveFlightDelay;
 
     protected FlightPlanResultStore $resultStore;
@@ -57,6 +66,10 @@ class FlightDelayForm extends Component
         $delay = $this->currentReport($user);
         $this->inputs = FlightDelayFields::inputs($delay);
         $this->savedInputs = $this->inputs;
+        $this->legacyTextFields = array_values(array_filter(
+            FlightDelayFields::LEGACY_TEXT,
+            fn (string $field): bool => trim($this->inputs[$field] ?? '') !== '',
+        ));
         $this->revision = $delay->revision ?? 0;
         $this->savedAt = $delay?->updated_at?->utc()->format(FlightDelayReportFormatter::UTC_FORMAT);
     }
@@ -132,10 +145,15 @@ class FlightDelayForm extends Component
             'flight_context' => FlightDelayFields::flightContext($this->resultStore->get($user, $this->flightPlanKey) ?? []),
         ]);
 
+        $flightDate = $context->flight_context['flight_date'] ?? null;
+
         return view('livewire.flight-delay-form', [
-            'events' => FlightDelayFields::EVENTS,
+            'events' => array_diff_key(FlightDelayFields::EVENTS, ['other_at' => true]),
             'durationFields' => FlightDelayFields::DURATION,
             'textFields' => FlightDelayFields::TEXT,
+            'defaultDate' => is_string($flightDate) && CarbonImmutable::canBeCreatedFromFormat($flightDate, '!Y-m-d')
+                ? $flightDate
+                : now('UTC')->format('Y-m-d'),
             'flightDetails' => $formatter->context($context),
             'reportText' => $this->reportVisible && $this->inputs === $this->savedInputs && $this->getErrorBag()->isEmpty()
                 && ($delay->revision ?? 0) === $this->revision

@@ -4,7 +4,7 @@
     <section aria-labelledby="approved-slot-times-heading" class="flex min-w-0 flex-col gap-3">
         <div class="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
             <div>
-                <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Confirmed release values</p>
+                <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Confirmed release values</p>
                 <h3 id="approved-slot-times-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">Approved slot times</h3>
             </div>
             <p class="text-xs font-semibold text-[#4A5568] dark:text-slate-400">All displayed times are UTC</p>
@@ -15,24 +15,24 @@
                 <li class="overflow-hidden rounded-xl border border-[#1B365D]/10 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
                     <div class="flex items-center justify-between gap-3 border-b border-[#1B365D]/10 bg-[#F8F9FA] px-4 py-3 dark:border-slate-700 dark:bg-slate-800">
                         <div class="flex min-w-0 items-center gap-2">
-                            <span class="rounded-full bg-[#1B365D] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-white dark:bg-blue-500/20 dark:text-blue-200">{{ $slot['direction'] }}</span>
+                            <span class="rounded-full bg-[#1B365D] px-2.5 py-1 text-xs font-bold uppercase tracking-[0.14em] text-white dark:bg-blue-500/20 dark:text-blue-200">{{ $slot['direction'] }}</span>
                             <span class="font-mono text-sm font-bold text-[#1B365D] dark:text-slate-100">{{ $slot['airport'] }}</span>
                         </div>
-                        <span class="text-[10px] font-bold uppercase tracking-[0.16em] text-[#B8860B] dark:text-amber-300">{{ $slot['timeBasis'] }}</span>
+                        <span class="text-xs font-bold uppercase tracking-[0.16em] text-[#B8860B] dark:text-amber-300">{{ $slot['timeBasis'] }}</span>
                     </div>
 
                     <dl class="grid grid-cols-2 gap-3 p-4">
                         <div class="flex flex-col gap-1">
-                            <dt class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#4A5568] dark:text-slate-400">Date</dt>
+                            <dt class="text-xs font-bold uppercase tracking-[0.14em] text-[#4A5568] dark:text-slate-400">Date</dt>
                             <dd class="font-mono text-sm font-semibold tabular-nums text-[#0B0E14] dark:text-slate-100">{{ $slot['date'] }}</dd>
                         </div>
                         <div class="flex flex-col gap-1 text-right">
-                            <dt class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#4A5568] dark:text-slate-400">Time (UTC)</dt>
+                            <dt class="text-xs font-bold uppercase tracking-[0.14em] text-[#4A5568] dark:text-slate-400">Time (UTC)</dt>
                             <dd class="font-mono text-lg font-bold tabular-nums text-[#1B365D] dark:text-blue-200">{{ $slot['time'] }}</dd>
                         </div>
                         @if ($slot['tolerance'] !== null)
                             <div class="col-span-2 flex flex-col gap-1 border-t border-[#1B365D]/10 pt-3 dark:border-slate-700">
-                                <dt class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#4A5568] dark:text-slate-400">Approved window</dt>
+                                <dt class="text-xs font-bold uppercase tracking-[0.14em] text-[#4A5568] dark:text-slate-400">Approved window</dt>
                                 <dd class="flex flex-wrap items-baseline justify-between gap-2 font-mono text-sm font-semibold tabular-nums text-[#0B0E14] dark:text-slate-100">
                                     <span>{{ $slot['window'] }}</span>
                                     <span class="text-[#B8860B] dark:text-amber-300">{{ $slot['tolerance'] }}</span>
@@ -40,7 +40,7 @@
                             </div>
                         @endif
                         <div class="col-span-2 flex flex-col gap-1 border-t border-[#1B365D]/10 pt-3 dark:border-slate-700">
-                            <dt class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#4A5568] dark:text-slate-400">Buffer from earliest slot time</dt>
+                            <dt class="text-xs font-bold uppercase tracking-[0.14em] text-[#4A5568] dark:text-slate-400">Buffer from earliest slot time</dt>
                             <dd class="font-mono text-sm font-semibold tabular-nums text-[#0B0E14] dark:text-slate-100">{{ $slot['buffer'] ?? 'Unable to calculate' }}</dd>
                             <dd class="text-xs text-[#4A5568] dark:text-slate-400">{{ $slot['bufferBasis'] }}</dd>
                             @if ($slot['buffer'] === null)
@@ -77,5 +77,5 @@
         </details>
     @endif
 
-    <x-flight-release.source-evidence message="Approved slots and confirmed tolerance windows are repeated from the flight release with complete UTC dates. Local times, permits, and statuses are not inferred." />
+    <x-flight-release.data-note message="Approved slots and tolerance windows are shown as listed in the release, with full UTC dates. Local times, permits, and statuses are not inferred." />
 </div>

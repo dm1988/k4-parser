@@ -95,7 +95,7 @@ class EnvelopeTest extends FlightPlanBriefTestCase
             ->assertSeeText('MX')
             ->assertSeeText('GARCIA T')
             ->assertSeeText('LM')
-            ->assertSeeText('Envelope source fragments remain private')
+            ->assertDontSeeText('Source evidence protected')
             ->assertDontSeeText('Confirmed provenance')
             ->assertDontSeeText('Takeoff and Landing Report')
             ->assertDontSeeText('TLR-30 SEQ-48273190 25MAY26 0115Z')

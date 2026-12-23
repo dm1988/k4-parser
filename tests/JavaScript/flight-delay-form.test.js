@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFlightDelayForm } from '../../resources/js/flight-delay-form.js';
+import { createDelayTimestamp, createFlightDelayForm } from '../../resources/js/flight-delay-form.js';
 
 const deferred = () => {
     let resolve;
@@ -101,7 +101,7 @@ test('partial datetime input cannot be sent as an empty value or followed by nav
     await form.guardClick(eventFor(target));
     assert.equal(saveCalls, 0);
     assert.equal(target.clickCount, 0);
-    assert.match(form.clientError, /Complete the UTC date and time/);
+    assert.match(form.clientError, /Complete the UTC time as HHMM/);
 });
 
 test('report generation waits for pending edits and uses the acknowledged values', async () => {
@@ -158,4 +158,87 @@ test('timestamp actions inside the form and new-tab links are not intercepted', 
     modifiedEvent.ctrlKey = true;
     await form.guardClick(modifiedEvent);
     assert.equal(modifiedEvent.prevented, false);
+});
+
+function timestampSetup(saved = '') {
+    const watchers = new Map();
+    const sets = [];
+    const timestamp = createDelayTimestamp('delay_started_at', '2026-10-25');
+    timestamp.$watch = () => {};
+    timestamp.$nextTick = (callback) => callback();
+    timestamp.$dispatch = () => {};
+    timestamp.$wire = {
+        inputs: { delay_started_at: saved },
+        $watch: (path, callback) => watchers.set(path, callback),
+        set(path, value) { sets.push([path, value]); this.inputs[path.split('.')[1]] = value; },
+    };
+    timestamp.init();
+    return { timestamp, watchers, sets };
+}
+
+test('a timestamp starts on the flight date with no time and saves a 24-hour HHMM entry in UTC', () => {
+    const { timestamp, sets } = timestampSetup();
+
+    assert.equal(timestamp.date, '2026-10-25');
+    assert.equal(timestamp.time, '');
+    assert.equal(timestamp.value(), '');
+
+    timestamp.time = '2345';
+    timestamp.push();
+    timestamp.date = '2026-10-26';
+    timestamp.time = '0015';
+    timestamp.push();
+    timestamp.push();
+
+    assert.deepEqual(sets, [['inputs.delay_started_at', '2026-10-25T23:45'], ['inputs.delay_started_at', '2026-10-26T00:15']]);
+});
+
+test('an invalid or partial time is reported at the field and never saved', () => {
+    const { timestamp, sets } = timestampSetup('2026-10-25T23:45');
+
+    for (const time of ['2575', '2400', '08', '8:15']) {
+        timestamp.time = time;
+        timestamp.push();
+
+        assert.equal(timestamp.error(), 'Enter the time as four-digit UTC (0000–2359).', time);
+        assert.equal(timestamp.value(), null, time);
+    }
+
+    timestamp.time = '0815';
+    timestamp.date = '2026-02-30';
+    assert.equal(timestamp.error(), 'Enter the UTC date.');
+    timestamp.push();
+    assert.deepEqual(sets, []);
+
+    timestamp.time = '';
+    assert.equal(timestamp.error(), '');
+    assert.equal(timestamp.value(), '');
+});
+
+test('a saved or server-set time fills the date and HHMM fields', () => {
+    const { timestamp, watchers } = timestampSetup('2026-10-25T23:58');
+
+    assert.equal(timestamp.date, '2026-10-25');
+    assert.equal(timestamp.time, '2358');
+
+    watchers.get('inputs.delay_started_at')('2026-10-26T00:07');
+    assert.equal(timestamp.date, '2026-10-26');
+    assert.equal(timestamp.time, '0007');
+
+    watchers.get('inputs.delay_started_at')('');
+    assert.equal(timestamp.date, '2026-10-25');
+    assert.equal(timestamp.time, '');
+});
+
+test('an incomplete timestamp keeps the form dirty and blocks saving', async () => {
+    const form = createFlightDelayForm({ documentObject: { addEventListener() {}, removeEventListener() {} }, windowObject: { addEventListener() {}, removeEventListener() {} } });
+    const fields = [{ dataset: { delayInput: 'delay_started_at', incomplete: 'true' }, value: '', validity: { badInput: false } }];
+    let saveCalls = 0;
+    form.$root = { querySelectorAll: () => fields };
+    form.$wire = { savedInputs: { delay_started_at: '' }, $set() {}, async savePending() { saveCalls++; return true; } };
+
+    assert.equal(form.dirty, true);
+    assert.equal(await form.flush(), false);
+    assert.equal(saveCalls, 0);
+    assert.equal(form.clientError, 'Complete the UTC time as HHMM, or clear it.');
 });

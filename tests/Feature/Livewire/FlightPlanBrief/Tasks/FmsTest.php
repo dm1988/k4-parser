@@ -88,7 +88,7 @@ class FmsTest extends FlightPlanBriefTestCase
             ->assertDontSeeText('Planned Duration')
             ->assertSeeText('07h12m')
             ->assertSeeText('Alternate airport burn')
-            ->assertSeeText('5,600 LB')
+            ->assertSeeText('5.6 k lbs')
             ->assertSeeText('FMS reserve fuel')
             ->assertSeeText('13.6 k lbs')
             ->assertSeeText('PANC')
@@ -113,7 +113,7 @@ class FmsTest extends FlightPlanBriefTestCase
                 'Distance to Destination',
                 '5,549 NM',
                 'Alternate airport burn',
-                '5,600 LB',
+                '5.6 k lbs',
                 'FMS reserve fuel',
                 '13.6 k lbs',
                 'FMS initial altitude',
@@ -185,7 +185,7 @@ class FmsTest extends FlightPlanBriefTestCase
             ->set('flightRelease', UploadedFile::fake()->create('flight-release.pdf', 120, 'application/pdf'))
             ->call('selectTask', FlightPlanTask::Fms->value)
             ->assertSeeText('Alternate airport burn')
-            ->assertSeeText('5,600 LB')
+            ->assertSeeText('5.6 k lbs')
             ->assertSeeText('FMS reserve fuel')
             ->assertSeeText('Aircraft reserve additive unavailable')
             ->assertDontSeeText('13.6 k lbs');

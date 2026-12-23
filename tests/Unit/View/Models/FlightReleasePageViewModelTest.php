@@ -34,6 +34,7 @@ class FlightReleasePageViewModelTest extends TestCase
         $this->assertSame('', $viewModel->route());
         $this->assertSame([], $viewModel->taskAvailability());
         $this->assertNull($viewModel->flightNumber());
+        $this->assertSame('', $viewModel->stickyFlightSummary());
         $this->assertNull($viewModel->flightDate());
         $this->assertNull($viewModel->envelopeDate());
         $this->assertSame(OperationsSpecification::Unknown, $viewModel->operationsSpecification());
@@ -182,7 +183,7 @@ class FlightReleasePageViewModelTest extends TestCase
 
         $this->assertSame('62930', $viewModel->recallNumber());
         $this->assertSame('5,549 NM', $viewModel->fmsDistanceToDestination());
-        $this->assertSame('5,600 LB', $viewModel->fmsAlternateBurn());
+        $this->assertSame('5.6 k lbs', $viewModel->fmsAlternateBurn());
         $this->assertSame('13.6 k lbs', $viewModel->fmsReserveFuel());
         $this->assertSame([
             ['label' => 'AC Type', 'value' => 'B777-200F'],
@@ -190,7 +191,7 @@ class FlightReleasePageViewModelTest extends TestCase
             ['label' => 'Recall Number', 'value' => '62930'],
             ['label' => 'Alternate', 'value' => 'KRSW'],
             ['label' => 'Distance to Destination', 'value' => '5,549 NM'],
-            ['label' => 'Alternate airport burn', 'value' => '5,600 LB'],
+            ['label' => 'Alternate airport burn', 'value' => '5.6 k lbs'],
             ['label' => 'FMS reserve fuel', 'value' => '13.6 k lbs', 'emptyText' => 'Unavailable for this saved release'],
             ['label' => 'FMS initial altitude', 'value' => 'FL290'],
             ['label' => 'Cost Index', 'value' => '200'],
@@ -400,6 +401,7 @@ class FlightReleasePageViewModelTest extends TestCase
         $viewModel = $this->viewModel($payload);
 
         $this->assertSame('CKS241', $viewModel->flightNumber());
+        $this->assertSame('CKS241 · PANC → KMIA', $viewModel->stickyFlightSummary());
         $this->assertSame('May 25, 2026', $viewModel->flightDate());
         $this->assertSame('5/25/2026', $viewModel->envelopeDate());
         $this->assertSame('B777-200F', $viewModel->aircraftType());
@@ -759,7 +761,7 @@ class FlightReleasePageViewModelTest extends TestCase
             'border-slate-200 border-l-4 border-l-sky-600 bg-sky-500/5 dark:border-slate-700 dark:border-l-sky-400 dark:bg-sky-400/10',
             $heavyViewModel->overviewWeightBalanceAlertCardClasses(),
         );
-        $this->assertSame('Heavy weight operation', $heavyViewModel->overviewWeightBalanceAlertSummary());
+        $this->assertSame('1 heavy', $heavyViewModel->overviewWeightBalanceAlertSummary());
         $this->assertStringContainsString(
             'wire:key="flight-plan-overview-card-weight_and_balance"',
             $this->renderWorkspace($heavyViewModel, FlightPlanTask::Overview),

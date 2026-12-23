@@ -39,7 +39,7 @@ final readonly class FuelPresenter
 
     public function alternateBurn(): ?string
     {
-        return $this->pageData?->flightPlan->fuelPlan?->alternate?->format();
+        return $this->formatFuel($this->pageData?->flightPlan->fuelPlan?->alternate);
     }
 
     public function fmsReserve(): ?string
@@ -91,7 +91,7 @@ final readonly class FuelPresenter
                 'kind' => $waypoint->kind->value,
                 'legDurationMinutes' => $waypoint->legDurationMinutes,
                 'cumulativeDurationMinutes' => $waypoint->cumulativeDurationMinutes,
-                'remainingFuel' => $this->formatWaypointFuel($waypoint->remainingFuel),
+                'remainingFuel' => $this->formatFuel($waypoint->remainingFuel),
             ],
             $this->pageData?->flightPlan->waypoints ?? [],
         );
@@ -151,7 +151,7 @@ final readonly class FuelPresenter
         ];
     }
 
-    private function formatWaypointFuel(?FuelQuantity $quantity): ?string
+    private function formatFuel(?FuelQuantity $quantity): ?string
     {
         if ($quantity === null) {
             return null;

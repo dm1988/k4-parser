@@ -4,7 +4,7 @@
     <section aria-labelledby="weather-source-heading" class="flex min-w-0 flex-col gap-3">
         <div class="flex flex-wrap items-end justify-between gap-2">
             <div>
-                <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Confirmed release reports</p>
+                <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Confirmed release reports</p>
                 <h3 id="weather-source-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">Airport weather</h3>
             </div>
             <p class="text-xs font-semibold text-[#4A5568] dark:text-slate-400">Raw source text · No conditions inferred</p>
@@ -15,7 +15,7 @@
                 <article class="flex min-w-0 flex-col gap-4 overflow-hidden rounded-xl border border-[#1B365D]/10 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
                     <header class="flex items-center justify-between gap-3 border-b border-[#1B365D]/10 pb-3 dark:border-slate-700">
                         <div>
-                            <p class="text-[10px] font-bold uppercase tracking-[0.16em] text-[#4A5568] dark:text-slate-400">{{ $airportWeather['role'] }}</p>
+                            <p class="text-xs font-bold uppercase tracking-[0.16em] text-[#4A5568] dark:text-slate-400">{{ $airportWeather['role'] }}</p>
                             <h4 class="font-mono text-lg font-black tracking-[0.06em] text-[#1B365D] dark:text-sky-300">
                                 {{ $airportWeather['airport'] ?? 'Not listed' }}
                             </h4>
@@ -47,7 +47,7 @@
 
     <section aria-labelledby="weather-raim-heading" class="flex min-w-0 flex-col gap-2">
         <div>
-            <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Release-level source status</p>
+            <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">Release-level source status</p>
             <h3 id="weather-raim-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">RAIM</h3>
         </div>
 
@@ -68,5 +68,5 @@
         </div>
     </aside>
 
-    <x-flight-release.source-evidence message="Weather extraction evidence remains private to this result. The operational report text shown above is retained without decoding." />
+    <x-flight-release.data-note message="Reports are shown as issued in the release, without decoding." />
 </div>
