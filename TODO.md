@@ -99,6 +99,12 @@ Priority order. Production checks come first because they confirm live fuel and 
 
 Usage: keep only the 5 most recent completed tasks. Add the newest at the top, just below this line.
 
+## Completed: Clarify Flight Release schedule presentation
+
+Grouped the departure and arrival methods and reused their parsed UTC times for display and slot comparisons. Raw release values, the departure-date fallback, and slot labels retain their existing behavior. All 26 focused tests passed, along with Pint and Larastan.
+
+Commit message `refactor: clarify Flight Release schedule presentation`
+
 ## Completed: Sunday-first K4 Bids days-off calendar
 
 The days-off picker now matches the awards calendar's Sunday-first week. Dates align with weekday headings and keep their UTC labels.
@@ -131,16 +137,3 @@ Outcome (2026-12-21). K4 Bids and the submission page show whether the bid windo
 The status lives in the cache, so clearing the cache falls back to the contract deadline until the next check. The portal was unreachable during this work, so the status has only been tested against saved Bid Sheet fixtures. The notice was checked in Chrome at two widths in both themes; the full page has not been checked in a browser. The bid and architecture tests, Pint, Larastan and the build passed. The `reserved dirty alias` JavaScript test still fails as before.
 
 Commit message `feat: show the bid window status and add a bid sandbox`
-
-## Completed: Restore a passing full test suite
-
-(2026-12-20) The full suite had 13 failures on `main`.
-
-- `phpunit.xml` now sets `FEATURES_FLIGHT_RELEASE_FOR_ALL_USERS` and `FEATURES_SCHEDULE_EXTRACTOR_DUTY_EXPORT_FOR_ALL_USERS` to `false`. A local `.env` set the first to `true`, which opened the Flight Plan Brief to every user and broke four authorization tests.
-- `UserModelTest` now lists the `crew_bid_fleet_preference` fillable attribute.
-- An unavailable awards selection in K4 Bids now aborts with 404 instead of throwing `ModelNotFoundException`, so Livewire tests see the 404 that real requests already return.
-- The Sail image dated from 2026-07-27, before Poppler was added to `docker/8.4/Dockerfile`. Rebuilding it with `vendor/bin/sail build laravel.test` and recreating the container provided `pdftotext` and `pdftoppm`. That fixed the six award PDF tests and the image-only OCR test.
-
-The full parallel suite passed: 2,046 tests passed and 15 were skipped. Pint passed and Larastan reported no errors.
-
-Commit message: `fix: isolate test feature flags and return 404 for unavailable award reports`
