@@ -6,7 +6,12 @@
     'flightPlanKey' => null,
 ])
 
-@php($availability = $model->availabilityFor($activeTask))
+@php
+    $availability = $model->availabilityFor($activeTask);
+    $listingStatus = $activeTask === \App\Enums\FlightPlanTask::ReviewMelCdl && $availability === \App\Enums\FlightPlanTaskAvailability::Available
+        ? $model->maintenanceItemStatus()
+        : null;
+@endphp
 
 <div {{ $attributes->merge(['class' => 'flex min-w-0 flex-col gap-4']) }}>
     <x-flight-release.release-header id="release-summary" class="scroll-mt-6" :model="$model" />
@@ -30,7 +35,8 @@
                 :title="$activeTask->label()"
                 :icon="$activeTask->icon()"
                 :availability="$availability"
-                :absence-is-good="$activeTask->absenceIsGood()"
+                :status-label="$listingStatus?->label()"
+                :status-tone="$listingStatus?->tone()"
                 :preliminary="$model->hasPreliminaryPlanningData($activeTask)"
                 hide-title-on-mobile
             />

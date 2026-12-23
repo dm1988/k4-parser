@@ -69,10 +69,9 @@
                 />
             @endif
 
-            @unless ($task === \App\Enums\FlightPlanTask::ReviewMelCdl)
+            @unless ($task === \App\Enums\FlightPlanTask::ReviewMelCdl && $taskCounter !== null)
                 <x-flight-release.status
                     :availability="$model->availabilityFor($task)"
-                    :absence-is-good="$task->absenceIsGood()"
                     dot
                 />
             @endunless

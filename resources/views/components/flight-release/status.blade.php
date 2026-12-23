@@ -4,11 +4,10 @@
     'compact' => false,
     'dot' => false,
     'showAvailable' => false,
-    'absenceIsGood' => false,
     'tone' => null,
 ])
 
-@if ($availability !== \App\Enums\FlightPlanTaskAvailability::Available || $showAvailable || $absenceIsGood)
+@if ($availability !== \App\Enums\FlightPlanTaskAvailability::Available || $showAvailable || $tone !== null)
     <span
         @if ($dot)
             role="img"
@@ -20,8 +19,8 @@
             'font-bold uppercase tracking-[0.12em]' => ! $dot,
             'px-2 py-1 text-[9px]' => ! $dot && $compact,
             'px-2.5 py-1 text-[10px]' => ! $dot && ! $compact,
-            ($tone ?? $availability->tone($absenceIsGood))->dotColor() => $dot,
-            ($tone ?? $availability->tone($absenceIsGood))->badgeColor() => ! $dot,
+            ($tone ?? $availability->tone())->dotColor() => $dot,
+            ($tone ?? $availability->tone())->badgeColor() => ! $dot,
         ]) }}
     >
         @unless ($dot)

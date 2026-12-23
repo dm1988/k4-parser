@@ -60,26 +60,19 @@
             <h3 id="maintenance-items-heading" class="text-base font-bold text-[#1B365D] dark:text-slate-100">Source-listed items</h3>
         </div>
 
-        @if (! $model->hasMaintenanceSection())
-            <x-flight-release.empty-state
-                title="No maintenance section found"
-                message="Flight and crew context remains available from confirmed shared release fields. No MEL, CDL, or DMI items were found."
-                icon="document-magnifying-glass"
-                class="min-h-44 rounded-lg bg-[#F8F9FA] dark:bg-slate-800/60"
-            />
-        @elseif ($model->maintenanceItems() === [])
-            <x-flight-release.empty-state
-                title="No maintenance items listed"
-                message="The confirmed maintenance section is present and contains no supported MEL, CDL, NEF, or DMI items."
-                icon="clipboard-document-check"
-                class="min-h-44 rounded-lg bg-[#F8F9FA] dark:bg-slate-800/60"
-            />
-        @else
+        @if ($model->maintenanceItemStatus() === \App\Enums\MaintenanceListingStatus::Listed)
             <x-flight-release.maintenance-items
                 :items="$model->maintenanceItems()"
                 id-prefix="maintenance-item-number"
             />
+        @else
+            <x-flight-release.maintenance-listing-empty-state
+                :status="$model->maintenanceItemStatus()"
+                class="min-h-44 rounded-lg bg-[#F8F9FA] dark:bg-slate-800/60"
+            />
         @endif
+
+        <x-flight-release.maintenance-related-notes :notes="$model->maintenanceRelatedNotes()" />
     </section>
 
     <x-flight-release.source-evidence message="Maintenance source fragments and control evidence remain private to this extraction result and are not included in the Livewire snapshot." />

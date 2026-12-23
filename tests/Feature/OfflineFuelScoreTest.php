@@ -65,6 +65,13 @@ class OfflineFuelScoreTest extends TestCase
             ->assertHeader('X-Offline-Fuel-Key', $key)
             ->assertSeeText('Browser storage is unavailable.')
             ->assertSeeHtml('x-show="draftUnavailable"')
+            ->assertSeeInOrder(['Reset inputs</button>', 'id="fuel-score-off-time"', 'id="fuel-score-starting-fob"'], escape: false)
+            ->assertSeeHtml(':disabled="!hasInputs()"')
+            ->assertSeeHtml('x-on:click="undoReset()" :hidden="!canUndoReset()"')
+            ->assertSeeHtml('aria-describedby="fuel-score-off-time-error"')
+            ->assertSeeHtml(':hidden="!offTimeReason()" x-text="offTimeReason()"')
+            ->assertSeeHtml(':hidden="!startingFobWarning()" x-text="startingFobWarning()"')
+            ->assertSeeHtml(':hidden="!actualFobWarning(waypoint)" x-text="actualFobWarning(waypoint)"')
             ->assertViewHas('draftScope', [
                 'ownerId' => (string) $owner->getKey(),
                 'flightPlanKey' => $key,

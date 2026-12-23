@@ -13,33 +13,45 @@
                 <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#C5A059]">Flight Plan Brief</p>
                 <h1 class="mt-2 text-2xl font-bold sm:text-3xl">Offline fuel calculator</h1>
                 <p class="mt-2 font-mono text-sm text-slate-200">{{ $flightNumber ?? 'Flight number not present' }} · {{ $flightDate ?? 'Flight date not present' }}</p>
-                <p class="mt-3 max-w-3xl text-sm leading-6 text-slate-200">Enter Off time for waypoint ETAs. Add actual fuel readings to compare fuel and burn against the release and estimate fuel at destination. Inputs are saved on this device for this flight and restored after switching apps, refreshing, or reopening the calculator. Use Reset inputs to clear them. Once offline recovery is ready, this tab can reload without a connection, including after the browser unloads it.</p>
+                <p class="mt-3 max-w-3xl text-sm leading-6 text-slate-200">Enter Off time for waypoint ETAs. Add actual fuel readings to compare fuel and burn against the release and estimate fuel at destination. Inputs are saved on this device for this flight and restored after switching apps, refreshing, or reopening the calculator. Use Reset inputs to clear them; Undo reset restores them until you edit again. Once offline recovery is ready, this tab can reload without a connection, including after the browser unloads it.</p>
                 <p role="status" class="mt-2 text-sm font-semibold text-[#C5A059]" x-text="offlineMessage">Preparing offline recovery…</p>
             </header>
 
             <x-flight-release.release-status :status="$releaseStatus" />
 
             <section aria-labelledby="calculator-inputs-heading" class="rounded-xl border border-[#1B365D]/10 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900 sm:p-6">
-                <h2 id="calculator-inputs-heading" class="text-lg font-bold text-[#1B365D] dark:text-slate-100">Inputs <x-flight-release.planning-qualifier :show="$releaseStatus['preliminary']" label="Preliminary plan comparisons" /></h2>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 id="calculator-inputs-heading" class="text-lg font-bold text-[#1B365D] dark:text-slate-100">Inputs <x-flight-release.planning-qualifier :show="$releaseStatus['preliminary']" label="Preliminary plan comparisons" /></h2>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <p role="status" class="text-xs text-[#4A5568] dark:text-slate-400"><span :hidden="!canUndoReset()">Inputs reset.</span></p>
+                        <button type="button" x-ref="undoReset" x-on:click="undoReset()" :hidden="!canUndoReset()" class="h-11 rounded-lg px-3 py-2 text-sm font-semibold text-[#1B365D] underline decoration-[#C5A059] underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-[#C5A059]">Undo reset</button>
+                        <button type="button" x-on:click="reset(); $nextTick(() => $refs.undoReset.focus())" :disabled="!hasInputs()" class="h-11 rounded-lg border border-[#1B365D]/20 px-4 py-2 text-sm font-semibold text-[#1B365D] transition hover:bg-[#F8F9FA] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:text-slate-100 dark:hover:bg-slate-800">Reset inputs</button>
+                    </div>
+                </div>
                 <div class="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-xs text-[#4A5568] dark:text-slate-400">
                     <p>Release takeoff: <span class="font-mono font-semibold" x-text="sourceFuelLabel(takeoffFuel)">Not present in this release</span></p>
                     <p>Release est. landing: <span class="font-mono font-semibold" x-text="sourceFuelLabel(estimatedLandingFuel)">Not present in this release</span></p>
                 </div>
-                <div class="mt-4 grid items-end gap-4 sm:grid-cols-[12rem_minmax(0,1fr)] lg:grid-cols-[12rem_24rem_auto]">
-                    <label for="fuel-score-off-time" class="flex min-w-0 flex-col gap-1.5 text-sm font-semibold text-[#1B365D] dark:text-slate-200">
-                        Off time (UTC, HHMM)
-                        <input id="fuel-score-off-time" name="off_time" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000–2359" x-model="offTime" x-on:input="saveDraft()"
-                            class="h-11 w-full rounded-lg border-[#1B365D]/20 bg-white px-3 py-2 font-mono text-sm text-[#0B0E14] focus:border-[#1B365D] focus:ring-[#C5A059] dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100">
-                    </label>
-                    <label for="fuel-score-starting-fob" class="relative flex min-w-0 flex-col gap-1.5 text-sm font-semibold text-[#1B365D] dark:text-slate-200">
-                        <span>Starting FOB at takeoff (<span x-text="fuelUnit?.toUpperCase() ?? 'unit unavailable'"></span>)</span>
-                        <input id="fuel-score-starting-fob" name="starting_fob" type="text" inputmode="decimal" autocomplete="off" placeholder="Fuel amount" x-model="startingFob" x-on:input="saveDraft()" :disabled="fuelUnit === null" aria-describedby="fuel-score-input-help fuel-score-starting-fob-value"
-                            class="h-11 w-full rounded-lg border-[#1B365D]/20 bg-white py-2 pl-3 pr-32 font-mono text-sm text-[#0B0E14] focus:border-[#1B365D] focus:ring-[#C5A059] disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100">
-                        <span id="fuel-score-starting-fob-value" class="pointer-events-none absolute bottom-0 right-3 flex h-11 items-center gap-1 whitespace-nowrap font-mono text-xs font-normal text-[#4A5568] dark:text-slate-400" :hidden="!fuelInputLabel(startingFob)" x-cloak>
-                            <span aria-hidden="true">=</span><span x-text="fuelInputLabel(startingFob)"></span>
-                        </span>
-                    </label>
-                    <button type="button" x-on:click="reset()" class="h-11 justify-self-start rounded-lg border border-[#1B365D]/20 px-4 py-2 text-sm font-semibold text-[#1B365D] transition hover:bg-[#F8F9FA] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-600 dark:text-slate-100 dark:hover:bg-slate-800">Reset inputs</button>
+                <div class="mt-4 grid items-start gap-4 sm:grid-cols-[12rem_minmax(0,24rem)]">
+                    <div class="flex min-w-0 flex-col gap-1.5">
+                        <label for="fuel-score-off-time" class="flex min-w-0 flex-col gap-1.5 text-sm font-semibold text-[#1B365D] dark:text-slate-200">
+                            Off time (UTC, HHMM)
+                            <input id="fuel-score-off-time" name="off_time" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000–2359" x-model="offTime" x-on:input="saveDraft()" :aria-invalid="(offTimeReason() !== '').toString()" aria-describedby="fuel-score-off-time-error"
+                                class="h-11 w-full rounded-lg border-[#1B365D]/20 bg-white px-3 py-2 font-mono text-sm text-[#0B0E14] focus:border-[#1B365D] focus:ring-[#C5A059] aria-invalid:border-red-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:aria-invalid:border-red-400">
+                        </label>
+                        <span id="fuel-score-off-time-error" class="text-xs text-red-700 dark:text-red-400" :hidden="!offTimeReason()" x-text="offTimeReason()"></span>
+                    </div>
+                    <div class="flex min-w-0 flex-col gap-1.5">
+                        <label for="fuel-score-starting-fob" class="relative flex min-w-0 flex-col gap-1.5 text-sm font-semibold text-[#1B365D] dark:text-slate-200">
+                            <span>Starting FOB at takeoff (<span x-text="fuelUnit?.toUpperCase() ?? 'unit unavailable'"></span>)</span>
+                            <input id="fuel-score-starting-fob" name="starting_fob" type="text" inputmode="decimal" autocomplete="off" placeholder="Fuel amount" x-model="startingFob" x-on:input="saveDraft()" :disabled="fuelUnit === null" aria-describedby="fuel-score-input-help fuel-score-starting-fob-value fuel-score-starting-fob-warning"
+                                class="h-11 w-full rounded-lg border-[#1B365D]/20 bg-white py-2 pl-3 pr-32 font-mono text-sm text-[#0B0E14] focus:border-[#1B365D] focus:ring-[#C5A059] disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100">
+                            <span id="fuel-score-starting-fob-value" class="pointer-events-none absolute bottom-0 right-3 flex h-11 items-center gap-1 whitespace-nowrap font-mono text-xs font-normal text-[#4A5568] dark:text-slate-400" :hidden="!fuelInputLabel(startingFob)" x-cloak>
+                                <span aria-hidden="true">=</span><span x-text="fuelInputLabel(startingFob)"></span>
+                            </span>
+                        </label>
+                        <span id="fuel-score-starting-fob-warning" class="text-xs text-amber-800 dark:text-amber-300" :hidden="!startingFobWarning()" x-text="startingFobWarning()"></span>
+                    </div>
                 </div>
                 <p id="fuel-score-input-help" class="mt-3 text-xs text-[#4A5568] dark:text-slate-400" x-show="fuelUnit === 'lb'" x-cloak>LB: 85 or 85000 = 85,000 LB; 85.5 = 85,500 LB.</p>
                 <p x-show="draftUnavailable" x-cloak role="status" class="mt-3 text-sm text-amber-800 dark:text-amber-300">Browser storage is unavailable. Saved inputs may not match this page after a reload.</p>
@@ -124,12 +136,13 @@
                                                 <span class="font-semibold text-[#1B365D] dark:text-slate-200">Fuel and burn</span>
                                                 <label :for="`fuel-score-waypoint-${index}-actual-fob`" class="relative flex min-w-0 flex-col gap-1 font-semibold text-[#1B365D] dark:text-slate-200">
                                                     <span>AFOB (<span x-text="fuelUnit?.toUpperCase() ?? 'unit unavailable'"></span>) at <span x-text="waypoint.displayLabel"></span></span>
-                                                    <input :id="`fuel-score-waypoint-${index}-actual-fob`" :name="`waypoints[${index}][actual_fob]`" type="text" inputmode="decimal" autocomplete="off" placeholder="Actual fuel" x-model="waypoint.actualFob" x-on:input="saveDraft()" :disabled="fuelUnit === null" :aria-describedby="`fuel-score-input-help fuel-score-waypoint-${index}-actual-fob-value`"
+                                                    <input :id="`fuel-score-waypoint-${index}-actual-fob`" :name="`waypoints[${index}][actual_fob]`" type="text" inputmode="decimal" autocomplete="off" placeholder="Actual fuel" x-model="waypoint.actualFob" x-on:input="saveDraft()" :disabled="fuelUnit === null" :aria-describedby="`fuel-score-input-help fuel-score-waypoint-${index}-actual-fob-value fuel-score-waypoint-${index}-actual-fob-warning`"
                                                         class="h-11 w-full rounded-md border-[#1B365D]/20 bg-white py-2 pl-3 pr-28 font-mono text-sm text-[#0B0E14] focus:border-[#1B365D] focus:ring-[#C5A059] disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100">
                                                     <span :id="`fuel-score-waypoint-${index}-actual-fob-value`" class="pointer-events-none absolute bottom-0 right-3 flex h-11 items-center gap-1 whitespace-nowrap font-mono text-[11px] font-normal text-[#4A5568] dark:text-slate-400" :hidden="!fuelInputLabel(waypoint.actualFob)" x-cloak>
                                                         <span aria-hidden="true">=</span><span x-text="fuelInputLabel(waypoint.actualFob)"></span>
                                                     </span>
                                                 </label>
+                                                <span :id="`fuel-score-waypoint-${index}-actual-fob-warning`" class="text-amber-800 dark:text-amber-300" :hidden="!actualFobWarning(waypoint)" x-text="actualFobWarning(waypoint)"></span>
                                                 <span class="text-[#4A5568] dark:text-slate-400">TBO (source, cumulative): <span class="font-mono" x-text="plannedBurnLabel(waypoint)"></span></span>
                                                 <div :hidden="!hasActualFob(waypoint)" class="flex flex-col gap-1">
                                                     <span :class="varianceClasses(fobVariance(waypoint))">FOB vs plan: <span class="font-mono" x-text="varianceLabel(fobVariance(waypoint))"></span></span>

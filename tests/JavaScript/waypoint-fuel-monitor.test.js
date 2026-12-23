@@ -382,3 +382,93 @@ test('empty inputs keep each waypoint compact without calculation prompts', () =
     assert.equal(waypoint.expanded, false);
     assert.equal(waypoint.actualFob, '');
 });
+
+test('explains an invalid Off time at the field and accepts valid or empty entries', () => {
+    const monitor = waypointFuelMonitor({ fuelUnit: 'lb', takeoffFuel: null, estimatedLandingFuel: null, waypoints: [] });
+
+    for (const [offTime, reason] of [
+        ['', ''],
+        ['0820', ''],
+        ['2359', ''],
+        ['2575', 'Enter Off time as four-digit UTC (0000–2359).'],
+        ['2400', 'Enter Off time as four-digit UTC (0000–2359).'],
+        ['82', 'Enter Off time as four-digit UTC (0000–2359).'],
+    ]) {
+        monitor.offTime = offTime;
+
+        assert.equal(monitor.offTimeReason(), reason, offTime);
+    }
+});
+
+test('warns when a fuel entry is far from the release value it is compared with', () => {
+    const monitor = waypointFuelMonitor({
+        fuelUnit: 'lb',
+        takeoffFuel: { amount: 176000, unit: 'lb' },
+        estimatedLandingFuel: { amount: 12300, unit: 'lb' },
+        waypoints: [{ displayLabel: 'TOC', tbo: '0281', remainingFuel: { amount: 147900, unit: 'lb' } }],
+    });
+    const waypoint = monitor.waypoints[0];
+
+    for (const startingFob of ['', '176', '176000', '88', '352', 'invalid']) {
+        monitor.startingFob = startingFob;
+        assert.equal(monitor.startingFobWarning(), '', startingFob);
+    }
+
+    monitor.startingFob = '850';
+    assert.equal(
+        monitor.startingFobWarning(),
+        '850,000 LB is far from the release takeoff fuel (176,000 LB). Check the entry. Entries with 1–3 digits before the decimal are read as thousands.',
+    );
+    monitor.startingFob = '1760';
+    assert.equal(monitor.startingFobWarning(), '1,760 LB is far from the release takeoff fuel (176,000 LB). Check the entry.');
+
+    waypoint.actualFob = '147.9';
+    assert.equal(monitor.actualFobWarning(waypoint), '');
+    waypoint.actualFob = '14.79';
+    assert.equal(
+        monitor.actualFobWarning(waypoint),
+        '14,790 LB is far from the planned FOB at TOC (147,900 LB). Check the entry. Entries with 1–3 digits before the decimal are read as thousands.',
+    );
+
+    waypoint.remainingFuel = { amount: 67000, unit: 'kg' };
+    assert.equal(monitor.actualFobWarning(waypoint), '');
+});
+
+test('reset can be undone until an input is edited and does nothing without inputs', () => {
+    const monitor = waypointFuelMonitor({
+        fuelUnit: 'lb',
+        takeoffFuel: null,
+        estimatedLandingFuel: null,
+        waypoints: [{ tbo: '0100' }, { tbo: '0200' }],
+    });
+
+    monitor.reset();
+    assert.equal(monitor.canUndoReset(), false);
+
+    monitor.offTime = '0800';
+    monitor.startingFob = '176';
+    monitor.waypoints[1].ata = '0830';
+    monitor.waypoints[1].actualFob = '140';
+    monitor.waypoints[1].expanded = true;
+    monitor.reset();
+
+    assert.equal(monitor.hasInputs(), false);
+    assert.equal(monitor.canUndoReset(), true);
+    monitor.discardResetUndoAfterEdit();
+    assert.equal(monitor.canUndoReset(), true);
+
+    monitor.undoReset();
+
+    assert.equal(monitor.offTime, '0800');
+    assert.equal(monitor.startingFob, '176');
+    assert.deepEqual(
+        monitor.waypoints.map(({ ata, actualFob, expanded }) => ({ ata, actualFob, expanded })),
+        [{ ata: '', actualFob: '', expanded: false }, { ata: '0830', actualFob: '140', expanded: true }],
+    );
+    assert.equal(monitor.canUndoReset(), false);
+
+    monitor.reset();
+    monitor.startingFob = '1';
+    monitor.discardResetUndoAfterEdit();
+    assert.equal(monitor.canUndoReset(), false);
+});

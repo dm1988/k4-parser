@@ -266,7 +266,7 @@ class OverviewTest extends FlightPlanBriefTestCase
             ->assertDontSeeText('Flight plan filing')
             ->assertSeeText('Weather / RAIM')
             ->assertSeeText('MEL / CDL restrictions')
-            ->assertSeeText('No active MEL/CDL restrictions')
+            ->assertSeeText('No maintenance section was found, so MEL/CDL status is unknown.')
             ->assertDontSeeText('On plan')
             ->assertDontSeeText('Dispatchable');
 

@@ -49,6 +49,7 @@ const isValidQuantity = (quantity) => quantity !== null
     && ['lb', 'kg'].includes(quantity.unit);
 
 const fuelNumberFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+const implausibleFuelRatio = 2;
 const isValidDuration = (minutes) => Number.isInteger(minutes) && minutes >= 0;
 
 export const calculateFobVariance = (actualFob, plannedRemainingFuel) => {
@@ -102,8 +103,23 @@ export const waypointFuelMonitor = (calculator) => ({
     takeoffFuel: calculator.takeoffFuel,
     estimatedLandingFuel: calculator.estimatedLandingFuel,
     waypoints: calculator.waypoints.map((waypoint) => ({ ...waypoint, ata: '', actualFob: '', expanded: false })),
+    resetSnapshot: null,
+
+    hasInputs() {
+        return this.offTime !== '' || this.startingFob !== ''
+            || this.waypoints.some((waypoint) => waypoint.ata !== '' || waypoint.actualFob !== '');
+    },
 
     reset() {
+        if (!this.hasInputs()) {
+            return;
+        }
+
+        this.resetSnapshot = {
+            offTime: this.offTime,
+            startingFob: this.startingFob,
+            waypoints: this.waypoints.map(({ ata, actualFob, expanded }) => ({ ata, actualFob, expanded })),
+        };
         this.offTime = '';
         this.startingFob = '';
         this.waypoints.forEach((waypoint) => {
@@ -111,6 +127,56 @@ export const waypointFuelMonitor = (calculator) => ({
             waypoint.actualFob = '';
             waypoint.expanded = false;
         });
+    },
+
+    canUndoReset() {
+        return this.resetSnapshot !== null;
+    },
+
+    undoReset() {
+        if (this.resetSnapshot === null) {
+            return;
+        }
+
+        this.offTime = this.resetSnapshot.offTime;
+        this.startingFob = this.resetSnapshot.startingFob;
+        this.waypoints.forEach((waypoint, index) => Object.assign(waypoint, this.resetSnapshot.waypoints[index]));
+        this.resetSnapshot = null;
+    },
+
+    discardResetUndoAfterEdit() {
+        if (this.hasInputs()) {
+            this.resetSnapshot = null;
+        }
+    },
+
+    offTimeReason() {
+        return this.offTime.trim() !== '' && !isValidOffTime(this.offTime.trim())
+            ? 'Enter Off time as four-digit UTC (0000–2359).'
+            : '';
+    },
+
+    fuelEntryWarning(value, reference, referenceLabel) {
+        const amount = parseFuelInput(value, this.fuelUnit);
+
+        if (amount === null || !isValidQuantity(reference) || reference.amount <= 0 || reference.unit !== this.fuelUnit
+            || (amount <= reference.amount * implausibleFuelRatio && amount >= reference.amount / implausibleFuelRatio)) {
+            return '';
+        }
+
+        const shorthand = this.fuelUnit === 'lb' && value.trim().split('.')[0].length <= 3
+            ? ' Entries with 1–3 digits before the decimal are read as thousands.'
+            : '';
+
+        return `${this.fuelLabel(amount)} is far from the ${referenceLabel} (${this.fuelLabel(reference.amount)}). Check the entry.${shorthand}`;
+    },
+
+    startingFobWarning() {
+        return this.fuelEntryWarning(this.startingFob, this.takeoffFuel, 'release takeoff fuel');
+    },
+
+    actualFobWarning(waypoint) {
+        return this.fuelEntryWarning(waypoint.actualFob, waypoint.remainingFuel, `planned FOB at ${waypoint.displayLabel}`);
     },
 
     toggleWaypoint(waypoint) {

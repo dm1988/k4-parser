@@ -7,6 +7,7 @@ use App\Enums\EtopsApplicability;
 use App\Enums\FlightPlanTask;
 use App\Enums\FlightPlanTaskAvailability;
 use App\Enums\FlightType;
+use App\Enums\MaintenanceListingStatus;
 use App\Enums\OperationsSpecification;
 use App\Enums\ReleaseStatus;
 use App\Enums\RouteTokenType;
@@ -139,7 +140,9 @@ readonly class FlightReleasePageViewModel
     public function taskCounter(FlightPlanTask $task): ?int
     {
         return match ($task) {
-            FlightPlanTask::ReviewMelCdl => $this->maintenanceItemCount(),
+            FlightPlanTask::ReviewMelCdl => $this->maintenanceItemStatus() === MaintenanceListingStatus::NotPresent
+                ? null
+                : $this->maintenanceItemCount(),
             FlightPlanTask::SlotTimes => count($this->slotTimes()),
             FlightPlanTask::Etops => count($this->etps()),
             FlightPlanTask::WeightAndBalance => $this->weightBalancePresenter->operationalAlertCount() ?: null,
@@ -448,7 +451,7 @@ readonly class FlightReleasePageViewModel
     }
 
     /**
-     * @return list<array{label: string, availability: FlightPlanTaskAvailability, statusLabel?: string, absenceIsGood?: bool, tone?: TaskTone}>
+     * @return list<array{label: string, availability: FlightPlanTaskAvailability, statusLabel?: string, tone?: TaskTone}>
      */
     public function overviewUnsupportedIndicators(): array
     {
@@ -514,6 +517,22 @@ readonly class FlightReleasePageViewModel
     public function maintenanceItemCount(): int
     {
         return $this->maintenancePresenter->itemCount();
+    }
+
+    public function maintenanceItemStatus(): MaintenanceListingStatus
+    {
+        return $this->maintenancePresenter->itemStatus();
+    }
+
+    public function overviewMelCdlStatus(): MaintenanceListingStatus
+    {
+        return $this->maintenancePresenter->melCdlStatus();
+    }
+
+    /** @return list<string> */
+    public function maintenanceRelatedNotes(): array
+    {
+        return $this->maintenancePresenter->relatedNotes();
     }
 
     public function overviewMelCdlItemCount(): int

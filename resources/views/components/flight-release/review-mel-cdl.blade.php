@@ -10,10 +10,19 @@
             <p class="font-mono text-xs font-semibold tabular-nums text-[#4A5568] dark:text-slate-400">{{ $model->maintenanceItemCountLabel() }}</p>
         </div>
 
-        <x-flight-release.maintenance-items
-            :items="$model->maintenanceItems()"
-            id-prefix="review-maintenance-item"
-        />
+        @if ($model->maintenanceItemStatus() === \App\Enums\MaintenanceListingStatus::Listed)
+            <x-flight-release.maintenance-items
+                :items="$model->maintenanceItems()"
+                id-prefix="review-maintenance-item"
+            />
+        @else
+            <x-flight-release.maintenance-listing-empty-state
+                :status="$model->maintenanceItemStatus()"
+                class="min-h-44 rounded-lg bg-[#F8F9FA] dark:bg-slate-800/60"
+            />
+        @endif
+
+        <x-flight-release.maintenance-related-notes :notes="$model->maintenanceRelatedNotes()" />
     </section>
 
     <x-flight-release.maintenance-caution />

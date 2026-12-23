@@ -34,9 +34,10 @@ final readonly class FlightPlanPageData
             FlightPlanTask::Envelope,
             FlightPlanTask::DelayReporting,
             FlightPlanTask::Fms => FlightPlanTaskAvailability::Available,
-            FlightPlanTask::ReviewMelCdl => ($this->flightPlan->maintenanceLog->items ?? []) === []
-                ? FlightPlanTaskAvailability::NotPresent
-                : FlightPlanTaskAvailability::Available,
+            FlightPlanTask::ReviewMelCdl => $this->flightPlan->maintenanceLog?->sectionPresent === true
+                || ($this->flightPlan->maintenanceLog->items ?? []) !== []
+                ? FlightPlanTaskAvailability::Available
+                : FlightPlanTaskAvailability::NotPresent,
             FlightPlanTask::FlightInit => $this->flightPlan->flightInit !== null || $this->flightPlan->crewMembers !== []
                 ? FlightPlanTaskAvailability::Available
                 : FlightPlanTaskAvailability::NotPresent,

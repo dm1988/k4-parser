@@ -29,6 +29,7 @@
                         <button
                             type="button"
                             wire:click="clearResults"
+                            wire:confirm="Clear these results? The extracted flight plan will be deleted, and you will need to upload the release again."
                             wire:loading.attr="disabled"
                             class="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-[#F8F9FA]/20 bg-transparent px-3 py-2 text-sm font-semibold text-[#F8F9FA] transition hover:border-red-300/50 hover:bg-red-500/10 hover:text-red-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C5A059] disabled:cursor-wait disabled:opacity-60"
                         >

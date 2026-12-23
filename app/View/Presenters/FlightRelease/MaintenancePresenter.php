@@ -2,15 +2,47 @@
 
 namespace App\View\Presenters\FlightRelease;
 
+use App\DTOs\DispatcherNoteData;
 use App\DTOs\Maintenance\MaintenanceItemData;
 use App\Enums\MaintenanceItemType;
+use App\Enums\MaintenanceListingStatus;
 use App\View\Models\FlightPlanPageData;
 use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 
 final readonly class MaintenancePresenter
 {
+    private const MAINTENANCE_NOTE_PATTERN = '/\b(?:maint(?:enance)?|mx|mel|cdl|dmi|inop(?:erative)?|deferred|defects?)\b/i';
+
+    private const NOT_PRESENT_CARD_CLASSES = 'border-amber-500/30 border-l-4 border-l-amber-500 bg-amber-500/5 backdrop-blur dark:border-amber-400/30 dark:border-l-amber-400 dark:bg-amber-400/10';
+
     public function __construct(private ?FlightPlanPageData $pageData) {}
+
+    public function itemStatus(): MaintenanceListingStatus
+    {
+        return MaintenanceListingStatus::fromSource($this->hasSection(), $this->itemCount());
+    }
+
+    public function melCdlStatus(): MaintenanceListingStatus
+    {
+        return MaintenanceListingStatus::fromSource($this->hasSection(), $this->melCdlItemCount());
+    }
+
+    /**
+     * Dispatcher notes that mention maintenance, which the release does not list as maintenance items.
+     *
+     * @return list<string>
+     */
+    public function relatedNotes(): array
+    {
+        return array_values(array_map(
+            static fn (DispatcherNoteData $note): string => $note->text,
+            array_filter(
+                $this->pageData?->flightPlan->dispatcherNotes ?? [],
+                static fn (DispatcherNoteData $note): bool => preg_match(self::MAINTENANCE_NOTE_PATTERN, $note->text) === 1,
+            ),
+        ));
+    }
 
     public function hasSection(): bool
     {
@@ -57,6 +89,10 @@ final readonly class MaintenancePresenter
 
     public function overviewCardClasses(): ?string
     {
+        if ($this->melCdlStatus() === MaintenanceListingStatus::NotPresent) {
+            return self::NOT_PRESENT_CARD_CLASSES;
+        }
+
         return $this->highestPriorityItemType()?->overviewCardClasses();
     }
 

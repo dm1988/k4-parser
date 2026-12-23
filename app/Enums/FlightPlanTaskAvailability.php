@@ -17,22 +17,22 @@ enum FlightPlanTaskAvailability: string
         };
     }
 
-    public function tone(bool $absenceIsGood = false): TaskTone
+    public function tone(): TaskTone
     {
         return match ($this) {
-            self::Available => $absenceIsGood ? TaskTone::Warning : TaskTone::Neutral,
-            self::NotPresent => $absenceIsGood ? TaskTone::Success : TaskTone::Danger,
+            self::Available => TaskTone::Neutral,
+            self::NotPresent => TaskTone::Danger,
             self::NotSupported => TaskTone::Warning,
         };
     }
 
-    public function badgeColor(bool $absenceIsGood = false): string
+    public function badgeColor(): string
     {
-        return $this->tone($absenceIsGood)->badgeColor();
+        return $this->tone()->badgeColor();
     }
 
-    public function dotColor(bool $absenceIsGood = false): string
+    public function dotColor(): string
     {
-        return $this->tone($absenceIsGood)->dotColor();
+        return $this->tone()->dotColor();
     }
 }

@@ -35,12 +35,22 @@ export const offlineFuelScoreState = (calculator, scope, storageProvider) => {
         },
 
         saveDraft() {
+            this.discardResetUndoAfterEdit();
             this.draftUnavailable = !draft.save(this);
         },
 
         reset() {
+            if (!this.hasInputs()) {
+                return;
+            }
+
             monitor.reset.call(this);
             this.draftUnavailable = !draft.clear();
+        },
+
+        undoReset() {
+            monitor.undoReset.call(this);
+            this.saveDraft();
         },
     };
 };

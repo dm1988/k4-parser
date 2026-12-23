@@ -2,7 +2,8 @@
     'title',
     'icon',
     'availability',
-    'absenceIsGood' => false,
+    'statusLabel' => null,
+    'statusTone' => null,
     'hideTitleOnMobile' => false,
     'preliminary' => false,
 ])
@@ -24,6 +25,6 @@
 
     <div class="flex flex-wrap items-center gap-2">
         <x-flight-release.planning-qualifier :show="$preliminary" label="Preliminary planning data" />
-        <x-flight-release.status :availability="$availability" :absence-is-good="$absenceIsGood" />
+        <x-flight-release.status :availability="$availability" :label="$statusLabel" :tone="$statusTone" />
     </div>
 </header>

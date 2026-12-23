@@ -88,6 +88,7 @@ class SavedResultTest extends FlightPlanBriefTestCase
         $this->assertMatchesRegularExpression('/<header\b[^>]*>.*wire:click="extractAnotherFlightPlan".*wire:click="clearResults".*<\/header>/s', $html);
         $this->assertSame(1, substr_count($html, 'wire:click="extractAnotherFlightPlan"'));
         $this->assertSame(1, substr_count($html, 'wire:click="clearResults"'));
+        $this->assertMatchesRegularExpression('/wire:click="clearResults"\s+wire:confirm="Clear these results\? The extracted flight plan will be deleted, and you will need to upload the release again\."/', $html);
     }
 
     #[DataProvider('workspaceModes')]

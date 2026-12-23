@@ -5,6 +5,7 @@ namespace Tests\Unit\View\Models;
 use App\Actions\FlightPlan\BuildFlightPlanPageData;
 use App\Enums\FlightPlanTask;
 use App\Enums\FlightPlanTaskAvailability;
+use App\Enums\MaintenanceListingStatus;
 use App\Enums\OperationsSpecification;
 use App\Enums\RouteTokenType;
 use App\Enums\TaskTone;
@@ -880,6 +881,44 @@ class FlightReleasePageViewModelTest extends TestCase
         $this->assertSame(0, $missingSectionViewModel->overviewMelCdlItemCount());
         $this->assertFalse($missingSectionViewModel->hasOverviewMelCdlItems());
         $this->assertNotContains('Maintenance', array_column($missingSectionViewModel->overviewUnsupportedIndicators(), 'label'));
+
+        $this->assertSame(MaintenanceListingStatus::NoneListed, $emptyViewModel->overviewMelCdlStatus());
+        $this->assertSame(MaintenanceListingStatus::NoneListed, $emptyViewModel->maintenanceItemStatus());
+        $this->assertSame(MaintenanceListingStatus::NotPresent, $missingSectionViewModel->overviewMelCdlStatus());
+        $this->assertSame(MaintenanceListingStatus::NotPresent, $missingSectionViewModel->maintenanceItemStatus());
+        $this->assertNull($missingSectionViewModel->taskCounter(FlightPlanTask::ReviewMelCdl));
+        $this->assertSame(FlightPlanTaskAvailability::NotPresent, $missingSectionViewModel->availabilityFor(FlightPlanTask::ReviewMelCdl));
+        $this->assertSame(
+            'border-amber-500/30 border-l-4 border-l-amber-500 bg-amber-500/5 backdrop-blur dark:border-amber-400/30 dark:border-l-amber-400 dark:bg-amber-400/10',
+            $missingSectionViewModel->overviewMelCdlCardClasses(),
+        );
+    }
+
+    #[Test]
+    public function it_surfaces_dispatcher_notes_that_mention_maintenance_terms_but_not_other_notes(): void
+    {
+        $payload = $this->resultPayload();
+        $payload['flight_plan_data']['dispatcherNotes'] = array_map(
+            static fn (string $text): array => ['text' => $text],
+            [
+                "AIRCRAFT REPETITIVE MAINTENANCE ITEMS:\nSTATIC FEEDBACK IN FLIGHT INTERPHONE",
+                'MAINTAIN FL350 UNTIL ADVISED',
+                '#2 PACK INOP',
+                'CONTACT MX CONTROL BEFORE DEPARTURE',
+                'MEL 21-51-01 APPLIES',
+                'ALTERNATE YMML MELBOURNE',
+                'FUEL BURN INCLUDES 0.5% PENALTY FOR PERISHABLES',
+            ],
+        );
+
+        $viewModel = $this->viewModel($payload);
+
+        $this->assertSame([
+            "AIRCRAFT REPETITIVE MAINTENANCE ITEMS:\nSTATIC FEEDBACK IN FLIGHT INTERPHONE",
+            '#2 PACK INOP',
+            'CONTACT MX CONTROL BEFORE DEPARTURE',
+            'MEL 21-51-01 APPLIES',
+        ], $viewModel->maintenanceRelatedNotes());
     }
 
     #[Test]
