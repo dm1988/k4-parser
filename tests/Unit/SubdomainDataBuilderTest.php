@@ -129,4 +129,23 @@ class SubdomainDataBuilderTest extends TestCase
         ]);
         $this->assertSame($serialized, json_decode(json_encode($rehydrated, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR));
     }
+
+    public function test_weather_drops_a_report_repeated_without_its_remarks_in_new_and_saved_briefs(): void
+    {
+        $full = 'METAR PANC 120553Z 33009G15KT 10SM FEW007 OVC110 M05/M06 A2943 RMK AO2 SLP968';
+        $earlier = 'METAR PANC 120453Z 33008KT 10SM FEW007 OVC110 M05/M06 A2944 RMK AO2 SLP970';
+        $taf = "TAF PANC 120549Z 1206/1312 33010KT P6SM SCT020 OVC120\nFM120800 33010KT P6SM BKN090";
+        $source = ['departure' => [
+            'airport' => 'PANC',
+            'metars' => ['METAR PANC 120553Z 33009G15KT 10SM FEW007 OVC110 M05/M06 A2943', $full, $earlier, $full],
+            'tafs' => ['TAF PANC 120549Z 1206/1312 33010KT P6SM SCT020 OVC120', $taf],
+        ]];
+        $builder = app(WeatherDataBuilder::class);
+
+        foreach ([$builder->fromExtracted($source), $builder->fromSerialized($source)] as $weather) {
+            $this->assertNotNull($weather?->departure);
+            $this->assertSame([$full, $earlier], $weather->departure->metars);
+            $this->assertSame([$taf], $weather->departure->tafs);
+        }
+    }
 }

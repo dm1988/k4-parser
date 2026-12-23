@@ -1,4 +1,6 @@
 <x-app-layout>
+    <x-slot:title>Saved delay report{{ filled($flightDetails['Flight'] ?? null) ? ' · '.$flightDetails['Flight'] : '' }}</x-slot>
+
     <div class="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6 sm:px-6">
         <header class="flex flex-wrap items-center justify-between gap-3">
             <h1 class="text-2xl font-bold text-[#1B365D] dark:text-slate-100">Saved delay report</h1>

@@ -42,12 +42,36 @@ class WeatherDataBuilder
         try {
             return new AirportWeatherData(
                 airport: new AirportCode($source['airport']),
-                metars: $this->strings($source['metars'] ?? null),
-                tafs: $this->strings($source['tafs'] ?? null),
+                metars: $this->withoutTruncatedRepeats($this->strings($source['metars'] ?? null)),
+                tafs: $this->withoutTruncatedRepeats($this->strings($source['tafs'] ?? null)),
             );
         } catch (InvalidArgumentException) {
             return null;
         }
+    }
+
+    /**
+     * Drops repeated reports, including a copy the release lists again without its trailing remarks.
+     *
+     * @param  list<string>  $reports
+     * @return list<string>
+     */
+    private function withoutTruncatedRepeats(array $reports): array
+    {
+        $reports = array_values(array_unique($reports));
+
+        return array_values(array_filter(
+            $reports,
+            static function (string $report) use ($reports): bool {
+                foreach ($reports as $other) {
+                    if ($other !== $report && str_starts_with($other, $report) && ctype_space($other[strlen($report)])) {
+                        return false;
+                    }
+                }
+
+                return true;
+            },
+        ));
     }
 
     /** @return list<string> */

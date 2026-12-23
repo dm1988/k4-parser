@@ -32,7 +32,8 @@ class FlightPlanTaskRouteTest extends TestCase
         $this->actingAs($user)
             ->get(route('flight-release.index'))
             ->assertOk()
-            ->assertSeeText('Drop your flight plan here');
+            ->assertSeeText('Drop your flight plan here')
+            ->assertSee('<title>Flight Plan Brief · '.config('app.name').'</title>', false);
 
         app(FlightPlanResultStore::class)->save($user, $this->flightPlanResult());
 
@@ -49,12 +50,14 @@ class FlightPlanTaskRouteTest extends TestCase
             ->get(route('flight-release.task', ['task' => 'fms']))
             ->assertOk()
             ->assertSeeHtml('wire:key="flight-plan-task-panel-fms"')
+            ->assertSee('<title>FMS · CKS241 · '.config('app.name').'</title>', false)
             ->assertSeeText('FMS route setup')
             ->assertSeeHtml('aria-current="page"');
 
         $this->get(route('flight-release.task', ['task' => 'notes']))
             ->assertOk()
             ->assertSeeHtml('wire:key="flight-plan-task-panel-notes"')
+            ->assertSee('<title>Notes · CKS241 · '.config('app.name').'</title>', false)
             ->assertSeeText('Route test note.');
     }
 

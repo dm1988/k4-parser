@@ -37,7 +37,8 @@ class FlightDelayHistoryTest extends TestCase
     public function test_empty_history_is_available_without_a_loaded_flight_plan(): void
     {
         $this->actingAs(User::factory()->admin()->create())->get(route('flight-delays.index'))
-            ->assertOk()->assertSeeText('No delay reports recorded yet.');
+            ->assertOk()->assertSeeText('No delay reports recorded yet.')
+            ->assertSee('<title>Delay history · '.config('app.name').'</title>', false);
     }
 
     public function test_history_survives_replacement_and_clearing_without_changing_the_active_brief(): void
@@ -50,6 +51,7 @@ class FlightDelayHistoryTest extends TestCase
 
         $this->actingAs($user)->get(route('flight-delays.show', $delay))
             ->assertOk()->assertSeeText('CKS241')->assertSeeText('Copy report text')
+            ->assertSee('<title>Saved delay report · CKS241 · '.config('app.name').'</title>', false)
             ->assertDontSeeHtml('wire:model');
         $this->assertSame($newKey, $store->latest($user)->result_key);
         $store->delete($user, $newKey);

@@ -196,6 +196,17 @@ readonly class FlightReleasePageViewModel
         ));
     }
 
+    /**
+     * The browser tab title for a task page: the task, then the flight number when the release has one.
+     */
+    public function pageTitle(FlightPlanTask $task): string
+    {
+        return implode(' · ', array_filter(
+            [$task->label(), $this->flightNumber()],
+            fn (?string $part): bool => $part !== null && $part !== '',
+        ));
+    }
+
     public function flightDate(): ?string
     {
         return $this->pageData?->flightPlan->identity->flightDate?->format('M j, Y');

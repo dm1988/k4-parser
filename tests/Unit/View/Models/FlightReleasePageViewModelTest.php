@@ -35,6 +35,7 @@ class FlightReleasePageViewModelTest extends TestCase
         $this->assertSame([], $viewModel->taskAvailability());
         $this->assertNull($viewModel->flightNumber());
         $this->assertSame('', $viewModel->stickyFlightSummary());
+        $this->assertSame('Weather', $viewModel->pageTitle(FlightPlanTask::Weather));
         $this->assertNull($viewModel->flightDate());
         $this->assertNull($viewModel->envelopeDate());
         $this->assertSame(OperationsSpecification::Unknown, $viewModel->operationsSpecification());
@@ -402,6 +403,7 @@ class FlightReleasePageViewModelTest extends TestCase
 
         $this->assertSame('CKS241', $viewModel->flightNumber());
         $this->assertSame('CKS241 · PANC → KMIA', $viewModel->stickyFlightSummary());
+        $this->assertSame('Weather · CKS241', $viewModel->pageTitle(FlightPlanTask::Weather));
         $this->assertSame('May 25, 2026', $viewModel->flightDate());
         $this->assertSame('5/25/2026', $viewModel->envelopeDate());
         $this->assertSame('B777-200F', $viewModel->aircraftType());
