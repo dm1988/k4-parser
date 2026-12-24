@@ -6,7 +6,10 @@ import { copyBidText, createBidAction, createBidDisclosure, createBidGoalPrefere
 
 test('saved local state and review actions work through Livewire’s reserved dirty alias', async () => {
     const livewire = await readFile(new URL('../../vendor/livewire/livewire/dist/livewire.esm.js', import.meta.url), 'utf8');
-    const source = livewire.slice(livewire.indexOf('var properties = {};'), livewire.indexOf('import_alpinejs6.default.magic("wire"'));
+    const start = livewire.indexOf('var properties = {};');
+    const end = livewire.search(/import_alpinejs\d+\.default\.magic\("wire"/);
+    assert.ok(start !== -1 && end > start, 'Livewire’s $wire setup was not found in livewire.esm.js; update the markers for this Livewire build.');
+    const source = livewire.slice(start, end);
     const createWire = vm.runInNewContext(`${source};
         wireProperty('$dirty', component => () => component.localEdits);
         wireProperty('$get', component => name => component.state[name]);
