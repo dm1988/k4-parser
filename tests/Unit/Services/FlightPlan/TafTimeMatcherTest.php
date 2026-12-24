@@ -186,6 +186,25 @@ class TafTimeMatcherTest extends TestCase
         }
     }
 
+    public function test_a_change_group_with_an_unreadable_time_leaves_the_report_unmarked(): void
+    {
+        foreach (['TAF KMIA 120520Z 1206/1312 VRB04KT P6SM FM1208 10012KT', "TAF KMIA 120520Z 1206/1312 VRB04KT P6SM\nBECMG 1214 10012KT"] as $taf) {
+            $result = $this->match([$taf], '2026-12-12T18:01:00Z');
+
+            $this->assertTrue($result['hasUnreadable']);
+            $this->assertNull($result['matchedIndex']);
+            $this->assertSame([['text' => $taf, 'emphasis' => null, 'kind' => null]], $result['segments'][0]);
+        }
+    }
+
+    public function test_a_station_whose_code_starts_like_a_change_group_is_still_read(): void
+    {
+        $result = $this->match(["TAF FMEE 120500Z 1206/1312 12010KT 9999 FEW020\nFM121500 14012KT 9999 SCT025"], '2026-12-12T18:01:00Z');
+
+        $this->assertFalse($result['hasUnreadable']);
+        $this->assertSame(0, $result['matchedIndex']);
+    }
+
     public function test_segments_keep_the_raw_text_and_its_order(): void
     {
         foreach ([self::PANC_LATEST, self::KMIA_LATEST, self::KRSW_EARLIER] as $taf) {

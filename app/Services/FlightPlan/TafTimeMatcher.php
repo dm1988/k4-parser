@@ -36,6 +36,9 @@ class TafTimeMatcher
 
     private const string GROUP_PATTERN = '/(?<=\s)(?:FM(?<fm>\d{6})|BECMG\s+(?<becmgFrom>\d{4})\/(?<becmgTo>\d{4})|PROB(?:30|40)(?:\s+TEMPO)?\s+(?<probFrom>\d{4})\/(?<probTo>\d{4})|TEMPO\s+(?<tempoFrom>\d{4})\/(?<tempoTo>\d{4}))(?=\s|$)/';
 
+    /** Any token that starts a change group, read or not, so a malformed heading is never skipped. */
+    private const string HEADING_PATTERN = '/(?<=\s)(?:FM|BECMG|TEMPO|PROB)\S*/';
+
     /**
      * @param  list<string>  $tafs
      * @return array{matchedIndex: ?int, hasUnreadable: bool, nextChangeAt: ?CarbonImmutable, segments: list<list<TafSegment>>}
@@ -112,6 +115,11 @@ class TafTimeMatcher
 
         $groups = [];
         preg_match_all(self::GROUP_PATTERN, $taf, $groups, PREG_SET_ORDER | PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL);
+
+        if (! $this->readsEveryChangeGroup($taf, strlen($header[0]), $groups)) {
+            return null;
+        }
+
         $blocks = [];
         $openingEnd = $groups[0][0][1] ?? strlen($taf);
         $blocks[] = ['start' => 0, 'end' => $openingEnd, 'kind' => 'opening', 'from' => null, 'to' => null, 'restatesAll' => true];
@@ -136,6 +144,32 @@ class TafTimeMatcher
         }
 
         return ['issued' => $issued, 'validFrom' => $validFrom, 'validTo' => $validTo, 'blocks' => $blocks];
+    }
+
+    /**
+     * Whether every change-group heading after the header was read as a group. A heading with a
+     * truncated or malformed time, such as FM1208, would otherwise be absorbed into the block
+     * before it and its conditions shown as in effect for that block's whole period.
+     *
+     * @param  list<array<int|string, array{0: ?string, 1: int}>>  $groups
+     */
+    private function readsEveryChangeGroup(string $taf, int $headerLength, array $groups): bool
+    {
+        $headings = [];
+        preg_match_all(self::HEADING_PATTERN, $taf, $headings, PREG_OFFSET_CAPTURE, $headerLength);
+
+        foreach ($headings[0] as [, $offset]) {
+            $isRead = array_any(
+                $groups,
+                static fn (array $group): bool => $offset >= $group[0][1] && $offset < $group[0][1] + strlen((string) $group[0][0]),
+            );
+
+            if (! $isRead) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

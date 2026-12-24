@@ -18,7 +18,7 @@
         @endforeach
     </dl>
 
-    <form wire:submit="savePending" x-on:input.capture="inspectInput($event)" x-on:delay-timestamp-input="editVersion++" x-on:submit.capture="validateClient($event)" class="flex flex-col gap-5">
+    <form x-on:submit.prevent="flush()" x-on:input.capture="inspectInput($event)" x-on:delay-timestamp-input="editVersion++" class="flex flex-col gap-5">
         <fieldset class="grid gap-4 sm:grid-cols-2">
             <legend class="mb-3 text-sm font-bold text-[#1B365D] dark:text-slate-100">Delay</legend>
             @foreach ($durationFields as $field => $label)
