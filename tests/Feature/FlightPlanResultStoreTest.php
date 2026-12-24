@@ -46,6 +46,37 @@ class FlightPlanResultStoreTest extends TestCase
         );
     }
 
+    public function test_ramp_fuel_for_a_brief_replaced_mid_save_is_not_written_onto_the_replacement(): void
+    {
+        $store = app(FlightPlanResultStore::class);
+        $owner = User::factory()->create();
+        $oldResultKey = $store->save($owner, ['flight_plan_data' => ['revision' => 1]]);
+        $newResultKey = null;
+
+        DB::beforeExecuting(function (string $query) use ($store, $owner, &$newResultKey): void {
+            if ($newResultKey === null && str_starts_with(strtolower($query), 'update')) {
+                $newResultKey = 'pending';
+                $newResultKey = $store->save($owner, ['flight_plan_data' => ['revision' => 2]]);
+            }
+        });
+
+        $saved = $store->saveUserRampFuel($owner, $oldResultKey, 165000);
+
+        $this->assertFalse($saved);
+        $this->assertNull($store->userRampFuel($owner, $newResultKey));
+    }
+
+    public function test_saving_the_same_ramp_fuel_again_still_succeeds(): void
+    {
+        $store = app(FlightPlanResultStore::class);
+        $owner = User::factory()->create();
+        $resultKey = $store->save($owner, ['flight_plan_data' => []]);
+        $store->saveUserRampFuel($owner, $resultKey, 165000);
+
+        $this->assertTrue($store->saveUserRampFuel($owner, $resultKey, 165000));
+        $this->assertSame(165000, $store->userRampFuel($owner, $resultKey));
+    }
+
     public function test_lookup_rejects_malformed_and_foreign_result_keys(): void
     {
         $store = app(FlightPlanResultStore::class);

@@ -62,18 +62,28 @@ class FlightPlanResultStore
         return $amount === null ? null : (int) $amount;
     }
 
+    /**
+     * Saves the pilot's ramp fuel only while this result is still the user's current one.
+     *
+     * The owner and result key are matched in the same UPDATE, so a replacement release saved
+     * concurrently (which reuses the row) never receives fuel checked against the previous one.
+     * MySQL counts only changed rows, so an unchanged re-save is confirmed by a key lookup.
+     */
     public function saveUserRampFuel(User $user, string $resultKey, ?int $amount): bool
     {
         if (! Str::isUlid($resultKey)) {
             return false;
         }
 
-        $result = FlightPlanResult::query()
+        $currentResult = FlightPlanResult::query()
             ->whereBelongsTo($user)
-            ->where('result_key', $resultKey)
-            ->first(['id', 'user_ramp_fuel']);
+            ->where('result_key', $resultKey);
 
-        return $result?->update(['user_ramp_fuel' => $amount]) ?? false;
+        if ($currentResult->clone()->update(['user_ramp_fuel' => $amount]) > 0) {
+            return true;
+        }
+
+        return $currentResult->where('user_ramp_fuel', $amount)->exists();
     }
 
     public function latest(User $user): ?FlightPlanResult
