@@ -24,6 +24,12 @@
                     <span class="text-xs font-bold tracking-[0.12em] text-[#4A5568] dark:text-slate-400">{{ $field->plannedUnit() }}</span>
                 @endif
             </p>
+            @if ($field->releaseValueLabel() !== null)
+                <div class="mt-1 flex flex-col gap-0.5 text-xs">
+                    <p class="font-semibold text-[#1B365D] dark:text-[#C5A059]">With your ramp fuel</p>
+                    <p class="font-mono text-[#4A5568] dark:text-slate-400">{{ $field->releaseValueLabel() }}</p>
+                </div>
+            @endif
         </div>
 
         @if ($field->showsStandaloneLimit())
@@ -70,7 +76,11 @@
 
     @if ($field->isDerived())
         <footer class="border-t border-[#1B365D]/10 pt-3 text-xs font-medium leading-4 text-[#4A5568] dark:border-slate-700 dark:text-slate-400">
-            Calculated from confirmed zero-fuel weight and ramp fuel.
+            @if ($field->isAdjusted())
+                Calculated from confirmed zero-fuel weight and your ramp fuel.
+            @else
+                Calculated from confirmed zero-fuel weight and ramp fuel.
+            @endif
         </footer>
     @endif
 </article>

@@ -6,6 +6,8 @@ use App\DTOs\WeightBalance\WeightBalanceFieldData;
 use App\Enums\WeightBalanceComparisonTone;
 use App\View\Models\FlightPlanPageData;
 use App\View\Models\FlightRelease\WeightBalanceFieldViewModel;
+use Illuminate\Support\Number;
+use Illuminate\Support\Str;
 
 final readonly class WeightBalancePresenter
 {
@@ -14,9 +16,10 @@ final readonly class WeightBalancePresenter
     /** @return list<array{label: string, description: string, fields: list<WeightBalanceFieldViewModel>}> */
     public function groups(): array
     {
-        $weightBalance = $this->pageData?->flightPlan->weightBalance;
+        $weightBalance = $this->pageData?->weightBalance();
+        $release = $this->pageData?->flightPlan->weightBalance;
 
-        if ($weightBalance === null) {
+        if ($weightBalance === null || $release === null) {
             return [];
         }
 
@@ -27,12 +30,12 @@ final readonly class WeightBalancePresenter
                 'fields' => [
                     $this->field(
                         'Zero-fuel weight',
-                        $weightBalance->plannedZeroFuelWeight,
+                        $weightBalance->plannedZeroFuelWeight, $release->plannedZeroFuelWeight,
                         comparesToLimit: true,
                         integratesLimitInProgress: true,
                     ),
-                    $this->field('Basic operating weight', $weightBalance->basicOperatingWeight),
-                    $this->field('Payload', $weightBalance->plannedPayload),
+                    $this->field('Basic operating weight', $weightBalance->basicOperatingWeight, $release->basicOperatingWeight),
+                    $this->field('Payload', $weightBalance->plannedPayload, $release->plannedPayload),
                 ],
             ],
             [
@@ -41,17 +44,17 @@ final readonly class WeightBalancePresenter
                 'fields' => [
                     $this->field(
                         'Ramp weight',
-                        $weightBalance->plannedRampWeight,
+                        $weightBalance->plannedRampWeight, $release->plannedRampWeight,
                         comparesToLimit: true,
                         integratesLimitInProgress: true,
                     ),
                     $this->field(
                         'Takeoff gross weight',
-                        $weightBalance->plannedTakeoffGrossWeight,
+                        $weightBalance->plannedTakeoffGrossWeight, $release->plannedTakeoffGrossWeight,
                         comparesToLimit: true,
                         integratesLimitInProgress: true,
                     ),
-                    $this->field('Takeoff fuel', $weightBalance->plannedTakeoffFuel),
+                    $this->field('Takeoff fuel', $weightBalance->plannedTakeoffFuel, $release->plannedTakeoffFuel),
                 ],
             ],
             [
@@ -60,7 +63,7 @@ final readonly class WeightBalancePresenter
                 'fields' => [
                     $this->field(
                         'Estimated landing weight',
-                        $weightBalance->plannedEstimatedLandingWeight,
+                        $weightBalance->plannedEstimatedLandingWeight, $release->plannedEstimatedLandingWeight,
                         comparesToLimit: true,
                         integratesLimitInProgress: true,
                     ),
@@ -157,6 +160,7 @@ final readonly class WeightBalancePresenter
     private function field(
         string $label,
         WeightBalanceFieldData $field,
+        WeightBalanceFieldData $releaseField,
         bool $comparesToLimit = false,
         bool $integratesLimitInProgress = false,
     ): WeightBalanceFieldViewModel {
@@ -165,6 +169,24 @@ final readonly class WeightBalancePresenter
             field: $field,
             comparesToLimit: $comparesToLimit,
             integratesLimitInProgress: $integratesLimitInProgress,
+            releaseField: $releaseField,
         );
+    }
+
+    /**
+     * Explains the adjusted figures when the pilot entered a ramp fuel that differs from the plan.
+     */
+    public function userRampFuelNote(): ?string
+    {
+        $difference = $this->pageData?->userRampFuelDifference();
+        $userRampFuel = $this->pageData?->userRampFuel;
+
+        if ($difference === null || $difference === 0 || $userRampFuel === null) {
+            return null;
+        }
+
+        return 'Ramp, takeoff and landing weights include your '.$userRampFuel->format().' ramp fuel ('
+            .($difference > 0 ? '+' : '−').Number::format(abs($difference)).' '.Str::upper($userRampFuel->unit)
+            .' vs planned). Zero-fuel weight is unchanged, and the extra fuel is assumed to be carried to landing.';
     }
 }

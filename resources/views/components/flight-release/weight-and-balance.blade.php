@@ -10,6 +10,9 @@
                 @if ($model->isPreliminary())
                     <p class="leading-5">Comparisons use preliminary planned weights. Aircraft structural limits remain reference values.</p>
                 @endif
+                @if (($userRampFuelNote = $model->weightBalanceUserRampFuelNote()) !== null)
+                    <p class="leading-5 font-semibold">{{ $userRampFuelNote }}</p>
+                @endif
             </div>
         </div>
     </div>

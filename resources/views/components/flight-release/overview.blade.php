@@ -119,23 +119,97 @@
         @endif
 
         @if ($model->showOverviewWeightAndFuel())
+            @php($userRampFuelCautions = $model->overviewUserRampFuelCautions())
             <x-flight-release.overview-card
                 :task="\App\Enums\FlightPlanTask::FuelScore"
                 title="Ramp Fuel"
                 icon="chart-bar-square"
                 :availability="$model->availabilityFor(\App\Enums\FlightPlanTask::FuelScore)"
+                :full-card-action="false"
+                :surface-classes="$userRampFuelCautions === [] ? null : 'border-amber-500/30 border-l-4 border-l-amber-500 bg-amber-500/5 backdrop-blur dark:border-amber-400/30 dark:border-l-amber-400 dark:bg-amber-400/10'"
+                id="overview-ramp-fuel-card"
             >
                 <x-slot:badge>
                     <x-flight-release.b44-badge :label="$model->b44BadgeLabel()" />
                 </x-slot:badge>
 
                 @if ($rampFuel = $model->overviewRampFuel())
-                    <x-flight-release.overview-stat
-                        :value="$rampFuel['value']"
-                        :unit="$rampFuel['unit']"
-                        :label="$rampFuel['taxiLabel']"
-                        :accessible-label="$rampFuel['accessibleLabel']"
-                    />
+                    <div class="flex flex-col gap-4">
+                        <div class="flex flex-col gap-1">
+                            <p class="text-xs font-bold uppercase tracking-[0.16em] text-[#4A5568] dark:text-slate-400">Planned</p>
+                            <x-flight-release.overview-stat
+                                :value="$rampFuel['value']"
+                                :unit="$rampFuel['unit']"
+                                :label="$rampFuel['taxiLabel']"
+                                :accessible-label="$rampFuel['accessibleLabel']"
+                            />
+                        </div>
+
+                        @if ($userRampFuel = $model->overviewUserRampFuel())
+                            <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-[#1B365D]/10 pt-3 dark:border-slate-700">
+                                <p class="text-xs font-bold uppercase tracking-[0.16em] text-[#4A5568] dark:text-slate-400">Your ramp fuel</p>
+                                <p class="flex items-baseline gap-1.5" aria-label="{{ $userRampFuel['accessibleLabel'] }}">
+                                    <span aria-hidden="true" class="font-mono text-2xl font-black text-[#1B365D] dark:text-[#C5A059]">{{ $userRampFuel['value'] }}</span>
+                                    <span aria-hidden="true" class="text-sm font-medium text-[#4A5568] dark:text-slate-300">{{ $userRampFuel['unit'] }}</span>
+                                </p>
+                                @if ($userRampFuel['takeoffLabel'] !== null)
+                                    <p class="w-full text-xs text-[#4A5568] dark:text-slate-400">{{ $userRampFuel['takeoffLabel'] }}</p>
+                                @endif
+                            </div>
+                        @endif
+
+                        <form wire:submit="saveUserRampFuel" class="flex flex-col gap-1.5">
+                            <label for="overview-user-ramp-fuel" class="text-xs font-semibold text-[#1B365D] dark:text-slate-200">
+                                {{ $userRampFuel ? 'Change your ramp fuel' : 'Enter your ramp fuel' }} ({{ $model->overviewUserRampFuelUnit() }})
+                            </label>
+                            <div class="flex gap-2">
+                                <input
+                                    id="overview-user-ramp-fuel"
+                                    type="text"
+                                    inputmode="decimal"
+                                    autocomplete="off"
+                                    placeholder="{{ $model->overviewUserRampFuelUnit() === 'LB' ? 'e.g. 165 or 165000' : 'Fuel amount' }}"
+                                    wire:model="userRampFuelEntry"
+                                    @error('userRampFuelEntry') aria-invalid="true" @enderror
+                                    aria-describedby="overview-user-ramp-fuel-error"
+                                    class="h-10 min-w-0 flex-1 rounded-lg border-slate-300 bg-white font-mono text-sm text-[#0B0E14] focus:border-[#C5A059] focus:ring-[#C5A059] aria-invalid:border-red-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:aria-invalid:border-red-400"
+                                />
+                                <button
+                                    type="submit"
+                                    wire:loading.attr="disabled"
+                                    wire:target="saveUserRampFuel,clearUserRampFuel"
+                                    class="h-10 shrink-0 rounded-lg bg-[#1B365D] px-3 text-xs font-bold text-white transition hover:bg-[#1B365D]/90 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:cursor-wait disabled:opacity-70 dark:bg-[#C5A059] dark:text-[#0B0E14] dark:hover:bg-[#C5A059]/90"
+                                >
+                                    Save
+                                </button>
+                                @if ($userRampFuel)
+                                    <button
+                                        type="button"
+                                        wire:click="clearUserRampFuel"
+                                        wire:loading.attr="disabled"
+                                        wire:target="saveUserRampFuel,clearUserRampFuel"
+                                        class="h-10 shrink-0 rounded-lg px-2 text-xs font-semibold text-[#4A5568] underline-offset-2 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:cursor-wait disabled:opacity-70 dark:text-slate-300"
+                                    >
+                                        Use planned
+                                    </button>
+                                @endif
+                            </div>
+                            <p id="overview-user-ramp-fuel-error" class="text-xs text-red-700 dark:text-red-400" @error('userRampFuelEntry') @else hidden @enderror>
+                                @error('userRampFuelEntry'){{ $message }}@enderror
+                            </p>
+                        </form>
+
+                        @if ($userRampFuelCautions !== [])
+                            <ul class="flex flex-col gap-1.5" aria-label="Ramp fuel cautions">
+                                @foreach ($userRampFuelCautions as $caution)
+                                    <li class="flex items-start gap-2 text-sm font-medium text-amber-800 dark:text-amber-200">
+                                        <x-heroicon-o-exclamation-triangle class="h-4 w-4 shrink-0" aria-hidden="true" />
+                                        <span>{{ $caution }}</span>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
+                    </div>
                 @else
                     <p class="text-sm text-[#4A5568] dark:text-slate-300">Not present in this release</p>
                 @endif

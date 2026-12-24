@@ -22,7 +22,7 @@ class OfflineFuelScoreController extends Controller
     ): Response {
         [$user, $result] = $this->authorizedResult($request, $resultStore, $flightPlanKey);
 
-        $pageData = $buildFlightPlanPageData->handle($result);
+        $pageData = $buildFlightPlanPageData->handle($result, $resultStore->userRampFuel($user, $flightPlanKey));
         abort_if($pageData === null, 404);
         $assets = $offlineAssets->handle();
 

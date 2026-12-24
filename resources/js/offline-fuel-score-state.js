@@ -13,15 +13,21 @@ export const offlineFuelScoreState = (calculator, scope, storageProvider) => {
 
         init() {
             const restored = draft.load();
+            const startingFobPrefill = calculator.startingFobPrefill ?? '';
             this.draftUnavailable = !restored.available;
+            this.startingFob = startingFobPrefill;
 
             if (restored.inputs !== null) {
                 this.offTime = restored.inputs.offTime;
-                this.startingFob = restored.inputs.startingFob;
                 this.waypoints.forEach((waypoint, index) => {
                     waypoint.ata = restored.inputs.waypoints[index].ata;
                     waypoint.actualFob = restored.inputs.waypoints[index].actualFob;
                 });
+
+                // A Starting FOB the pilot typed stays; one still equal to an earlier prefill follows the new ramp fuel.
+                if (restored.inputs.startingFob !== (restored.inputs.startingFobPrefill ?? '')) {
+                    this.startingFob = restored.inputs.startingFob;
+                }
             }
 
             this.$watch('offTime', () => this.saveDraft());

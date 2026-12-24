@@ -27,7 +27,12 @@ final readonly class FlightInitPresenter
 
     public function rampFuel(): ?string
     {
-        return $this->pageData?->flightPlan->fuelPlan?->ramp?->format();
+        return $this->pageData?->rampFuel()?->format();
+    }
+
+    public function rampFuelLabel(): string
+    {
+        return $this->pageData?->userRampFuel === null ? 'Estimated ramp fuel' : 'Ramp fuel (pilot entered)';
     }
 
     public function acarsDate(): ?string
@@ -57,7 +62,7 @@ final readonly class FlightInitPresenter
             ['id' => 'flight-init-alternate', 'label' => 'Alternate airport', 'value' => $this->alternateAirport()],
             ['id' => 'flight-init-duration', 'label' => 'Flight duration', 'value' => $this->flightDuration()],
             ['id' => 'flight-init-etd', 'label' => 'ETD (UTC)', 'value' => $this->etdUtc()],
-            ['id' => 'flight-init-ramp-fuel', 'label' => 'Estimated ramp fuel', 'value' => $this->rampFuel()],
+            ['id' => 'flight-init-ramp-fuel', 'label' => $this->rampFuelLabel(), 'value' => $this->rampFuel()],
         ];
     }
 }

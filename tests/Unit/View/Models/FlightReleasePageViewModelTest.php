@@ -64,13 +64,13 @@ class FlightReleasePageViewModelTest extends TestCase
         $this->assertNull($viewModel->fmsReserveFuel());
         $this->assertSame([], $viewModel->fmsFields());
         $this->assertSame([
-            ['label' => 'Ramp', 'value' => null, 'unit' => null],
-            ['label' => 'Taxi', 'value' => null, 'unit' => null],
-            ['label' => 'Takeoff', 'value' => null, 'unit' => null],
-            ['label' => 'Trip', 'value' => null, 'unit' => null],
-            ['label' => 'Alternate', 'value' => null, 'unit' => null],
-            ['label' => 'Release reserve', 'value' => null, 'unit' => null],
-            ['label' => 'Estimated landing', 'value' => null, 'unit' => null],
+            ['label' => 'Ramp', 'value' => null, 'unit' => null, 'userValue' => null],
+            ['label' => 'Taxi', 'value' => null, 'unit' => null, 'userValue' => null],
+            ['label' => 'Takeoff', 'value' => null, 'unit' => null, 'userValue' => null],
+            ['label' => 'Trip', 'value' => null, 'unit' => null, 'userValue' => null],
+            ['label' => 'Alternate', 'value' => null, 'unit' => null, 'userValue' => null],
+            ['label' => 'Release reserve', 'value' => null, 'unit' => null, 'userValue' => null],
+            ['label' => 'Estimated landing', 'value' => null, 'unit' => null, 'userValue' => null],
         ], $viewModel->fuelScoreFields());
         $this->assertSame([], $viewModel->fuelScoreWaypoints());
         $this->assertSame('Not confirmed', $viewModel->maintenanceEtopsLabel());
@@ -228,13 +228,13 @@ class FlightReleasePageViewModelTest extends TestCase
         ];
 
         $this->assertSame([
-            ['label' => 'Ramp', 'value' => '216.8', 'unit' => 'k lbs'],
-            ['label' => 'Taxi', 'value' => '2.0', 'unit' => 'k lbs'],
-            ['label' => 'Takeoff', 'value' => '214.8', 'unit' => 'k lbs'],
-            ['label' => 'Trip', 'value' => '195.1', 'unit' => 'k lbs'],
-            ['label' => 'Alternate', 'value' => '5.6', 'unit' => 'k lbs'],
-            ['label' => 'Release reserve', 'value' => '6.9', 'unit' => 'k lbs'],
-            ['label' => 'Estimated landing', 'value' => '19.7', 'unit' => 'k lbs'],
+            ['label' => 'Ramp', 'value' => '216.8', 'unit' => 'k lbs', 'userValue' => null],
+            ['label' => 'Taxi', 'value' => '2.0', 'unit' => 'k lbs', 'userValue' => null],
+            ['label' => 'Takeoff', 'value' => '214.8', 'unit' => 'k lbs', 'userValue' => null],
+            ['label' => 'Trip', 'value' => '195.1', 'unit' => 'k lbs', 'userValue' => null],
+            ['label' => 'Alternate', 'value' => '5.6', 'unit' => 'k lbs', 'userValue' => null],
+            ['label' => 'Release reserve', 'value' => '6.9', 'unit' => 'k lbs', 'userValue' => null],
+            ['label' => 'Estimated landing', 'value' => '19.7', 'unit' => 'k lbs', 'userValue' => null],
         ], $this->viewModel($payload)->fuelScoreFields());
     }
 

@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['user_id', 'result_key', 'payload'])]
+#[Fillable(['user_id', 'result_key', 'payload', 'user_ramp_fuel'])]
 #[Hidden(['payload'])]
 class FlightPlanResult extends Model
 {
@@ -22,11 +22,12 @@ class FlightPlanResult extends Model
         return $this->belongsTo(User::class);
     }
 
-    /** @return array{payload: 'encrypted:array'} */
+    /** @return array{payload: 'encrypted:array', user_ramp_fuel: 'integer'} */
     protected function casts(): array
     {
         return [
             'payload' => 'encrypted:array',
+            'user_ramp_fuel' => 'integer',
         ];
     }
 }
