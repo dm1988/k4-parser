@@ -17,6 +17,7 @@ final readonly class WeightBalanceFieldViewModel
         private WeightBalanceFieldData $field,
         private bool $comparesToLimit = false,
         private bool $integratesLimitInProgress = false,
+        private ?WeightBalanceFieldData $releaseField = null,
     ) {
         $this->sourceStatus = $field->sourceStatus;
     }
@@ -150,6 +151,26 @@ final readonly class WeightBalanceFieldViewModel
         return $this->field->plannedValue->unit !== $this->field->permittedLimit->unit
             ? 'Comparison unavailable: units differ'
             : null;
+    }
+
+    /**
+     * Whether this figure differs from the release because of the pilot's ramp fuel.
+     */
+    public function isAdjusted(): bool
+    {
+        $releaseValue = $this->releaseField?->plannedValue;
+        $plannedValue = $this->field->plannedValue;
+
+        return $releaseValue !== null && $plannedValue !== null && $releaseValue->amount !== $plannedValue->amount;
+    }
+
+    public function releaseValueLabel(): ?string
+    {
+        if (! $this->isAdjusted()) {
+            return null;
+        }
+
+        return 'Release: '.Number::format($this->releaseField->plannedValue->amount).' '.Str::upper($this->releaseField->plannedValue->unit);
     }
 
     public function isDerived(): bool

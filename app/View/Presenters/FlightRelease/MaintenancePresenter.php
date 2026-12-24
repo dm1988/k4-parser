@@ -71,7 +71,7 @@ final readonly class MaintenancePresenter
 
     public function rampFuel(): ?string
     {
-        $rampFuel = $this->pageData?->flightPlan->fuelPlan?->ramp;
+        $rampFuel = $this->pageData?->rampFuel();
 
         return $rampFuel === null ? null : Number::format($rampFuel->amount / 1000, precision: 1);
     }
@@ -83,11 +83,12 @@ final readonly class MaintenancePresenter
 
     public function rampFuelLabel(): string
     {
-        $unit = $this->pageData?->flightPlan->fuelPlan?->ramp?->unit;
+        $unit = $this->pageData?->rampFuel()?->unit;
+        $label = $this->pageData?->userRampFuel === null ? 'Estimated ramp fuel' : 'Ramp fuel, pilot entered';
 
         return $unit === null
-            ? 'Estimated ramp fuel'
-            : 'Estimated ramp fuel (1,000 '.Str::upper($unit).')';
+            ? $label
+            : $label.' (1,000 '.Str::upper($unit).')';
     }
 
     public function itemCountLabel(): string

@@ -325,6 +325,39 @@ class OfflineFuelScoreTest extends TestCase
             });
     }
 
+    public function test_starting_fob_is_prefilled_from_the_pilots_ramp_fuel_minus_taxi_fuel(): void
+    {
+        $owner = User::factory()->admin()->create();
+        $result = $this->flightPlanResult();
+        $result['flight_plan_data']['fuelPlan']['ramp'] = ['amount' => 152000.0, 'unit' => 'lb'];
+        $result['flight_plan_data']['fuelPlan']['taxi'] = ['amount' => 2000.0, 'unit' => 'lb'];
+        $store = app(FlightPlanResultStore::class);
+        $key = $store->save($owner, $result);
+        $store->saveUserRampFuel($owner, $key, 155500);
+
+        $this->actingAs($owner)
+            ->get(route('flight-release.fuel-score', ['flightPlanKey' => $key]))
+            ->assertOk()
+            ->assertSeeText('Prefilled from your 155,500 LB ramp fuel minus 2,000 LB taxi fuel.')
+            ->assertViewHas('calculator', fn (array $calculator): bool => $calculator['startingFobPrefill'] === '153500'
+                && $calculator['takeoffFuel'] === ['amount' => 150000.0, 'unit' => 'lb']);
+    }
+
+    public function test_starting_fob_is_not_prefilled_without_a_pilot_ramp_fuel(): void
+    {
+        $owner = User::factory()->admin()->create();
+        $result = $this->flightPlanResult();
+        $result['flight_plan_data']['fuelPlan']['ramp'] = ['amount' => 152000.0, 'unit' => 'lb'];
+        $result['flight_plan_data']['fuelPlan']['taxi'] = ['amount' => 2000.0, 'unit' => 'lb'];
+        $key = app(FlightPlanResultStore::class)->save($owner, $result);
+
+        $this->actingAs($owner)
+            ->get(route('flight-release.fuel-score', ['flightPlanKey' => $key]))
+            ->assertOk()
+            ->assertDontSeeText('Prefilled from your')
+            ->assertViewHas('calculator', fn (array $calculator): bool => $calculator['startingFobPrefill'] === null);
+    }
+
     public function test_route_enforces_the_flight_release_feature_and_entitlement(): void
     {
         $owner = User::factory()->admin()->create();

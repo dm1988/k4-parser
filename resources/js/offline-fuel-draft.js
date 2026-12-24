@@ -27,13 +27,24 @@ export const createFuelScoreDraft = (
     const key = `offline-fuel-score:v${DRAFT_VERSION}:${encodeURIComponent(scope.ownerId)}:${encodeURIComponent(scope.flightPlanKey)}`;
     const signature = sourceSignature(calculator);
     const waypointIds = calculator.waypoints.map(waypointIdentity);
+    const startingFobPrefill = calculator.startingFobPrefill ?? '';
     let savedInputs = null;
+
+    const serializeDraft = (offTime, startingFob, draftPrefill, waypoints) => JSON.stringify({
+        version: DRAFT_VERSION,
+        sourceSignature: signature,
+        offTime,
+        startingFob,
+        startingFobPrefill: draftPrefill,
+        waypoints,
+    });
 
     const emptyDraft = () => ({
         version: DRAFT_VERSION,
         sourceSignature: signature,
         offTime: '',
         startingFob: '',
+        startingFobPrefill,
         waypoints: waypointIds.map((identity) => ({ identity, ata: '', actualFob: '' })),
     });
 
@@ -113,7 +124,7 @@ export const createFuelScoreDraft = (
                     }
                 }
 
-                savedInputs = JSON.stringify(draft);
+                savedInputs = serializeDraft(draft.offTime, draft.startingFob, draft.startingFobPrefill ?? '', draft.waypoints);
                 return { available: true, inputs: draft };
             } catch {
                 return { available: false, inputs: null };
@@ -125,13 +136,7 @@ export const createFuelScoreDraft = (
                 ata: waypoint.ata,
                 actualFob: waypoint.actualFob,
             }));
-            const serialized = JSON.stringify({
-                version: DRAFT_VERSION,
-                sourceSignature: signature,
-                offTime: monitor.offTime,
-                startingFob: monitor.startingFob,
-                waypoints,
-            });
+            const serialized = serializeDraft(monitor.offTime, monitor.startingFob, startingFobPrefill, waypoints);
 
             if (serialized === savedInputs) {
                 return true;

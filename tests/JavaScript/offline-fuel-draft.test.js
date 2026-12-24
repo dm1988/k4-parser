@@ -313,3 +313,32 @@ test('read, write, and reset failures report unavailable recovery without losing
     assert.equal(current.monitor.draftUnavailable, true);
     assert.equal(current.monitor.offTime, '');
 });
+
+test('starting FOB starts from the ramp fuel prefill when nothing is saved', () => {
+    const monitor = state({ ...calculator(), startingFobPrefill: '153500' }, scope(), storage()).monitor;
+
+    assert.equal(monitor.startingFob, '153500');
+});
+
+test('a typed starting FOB is kept when the ramp fuel prefill changes', () => {
+    const session = storage();
+    const first = state({ ...calculator(), startingFobPrefill: '153500' }, scope(), session).monitor;
+    first.startingFob = '151';
+    first.saveDraft();
+
+    const restored = state({ ...calculator(), startingFobPrefill: '160000' }, scope(), session).monitor;
+
+    assert.equal(restored.startingFob, '151');
+});
+
+test('an untouched prefilled starting FOB follows a changed ramp fuel and keeps the other inputs', () => {
+    const session = storage();
+    const first = state({ ...calculator(), startingFobPrefill: '153500' }, scope(), session).monitor;
+    first.offTime = '0915';
+    first.saveDraft();
+
+    const restored = state({ ...calculator(), startingFobPrefill: '160000' }, scope(), session).monitor;
+
+    assert.equal(restored.startingFob, '160000');
+    assert.equal(restored.offTime, '0915');
+});

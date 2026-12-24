@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Actions\FlightPlan\BuildFlightPlanPageData;
 use App\Actions\FlightPlan\HandleFlightPlanExtraction;
+use App\Actions\FlightPlan\SaveUserRampFuel;
 use App\Actions\ShouldPromptForCoffee;
 use App\Enums\FlightPlanTask;
 use App\Exceptions\FlightPlanResultSaveException;
@@ -41,6 +42,8 @@ class FlightPlanBrief extends Component
 
     public ?TemporaryUploadedFile $flightRelease = null;
 
+    public string $userRampFuelEntry = '';
+
     #[Locked]
     public ?string $flightPlanKey = null;
 
@@ -66,12 +69,16 @@ class FlightPlanBrief extends Component
 
     protected FlightReleasePageViewModelFactory $flightReleasePageViewModelFactory;
 
+    protected SaveUserRampFuel $saveUserRampFuelAction;
+
     private ?string $loadedKey = null;
 
     private ?User $loadedOwner = null;
 
     /** @var array<string, mixed>|null */
     private ?array $loadedResult = null;
+
+    private ?int $loadedUserRampFuel = null;
 
     private ?FlightReleasePageViewModel $viewModel = null;
 
@@ -134,12 +141,14 @@ class FlightPlanBrief extends Component
         FlightPlanResultStore $flightPlanResultStore,
         BuildFlightPlanPageData $buildFlightPlanPageData,
         FlightReleasePageViewModelFactory $flightReleasePageViewModelFactory,
+        SaveUserRampFuel $saveUserRampFuelAction,
     ): void {
         $this->handleFlightPlanExtraction = $handleFlightPlanExtraction;
         $this->shouldPromptForCoffee = $shouldPromptForCoffee;
         $this->flightPlanResultStore = $flightPlanResultStore;
         $this->buildFlightPlanPageData = $buildFlightPlanPageData;
         $this->flightReleasePageViewModelFactory = $flightReleasePageViewModelFactory;
+        $this->saveUserRampFuelAction = $saveUserRampFuelAction;
     }
 
     public function mount(?string $task = null, bool $usesTaskRoutes = false): void
@@ -162,6 +171,9 @@ class FlightPlanBrief extends Component
             $this->loadedOwner = $user;
             $payload = $latest->getAttribute('payload');
             $this->loadedResult = is_array($payload) ? $payload : null;
+            $userRampFuel = $latest->getAttribute('user_ramp_fuel');
+            $this->loadedUserRampFuel = is_int($userRampFuel) ? $userRampFuel : null;
+            $this->userRampFuelEntry = $this->currentViewModel()->overviewUserRampFuelEntry();
         }
 
         if ($this->flightPlanKey === null) {
@@ -204,7 +216,7 @@ class FlightPlanBrief extends Component
         }
 
         $this->forgetBrief();
-        $this->reset(['flightRelease', 'flightPlanKey', 'activeTask', 'extractionJustCompleted', 'showReplacementUpload']);
+        $this->reset(['flightRelease', 'flightPlanKey', 'activeTask', 'extractionJustCompleted', 'showReplacementUpload', 'userRampFuelEntry']);
         $this->redirect(route('flight-release.index'), navigate: true);
     }
 
@@ -224,6 +236,7 @@ class FlightPlanBrief extends Component
             $this->streamProgress('Preparing your flight plan…');
             $this->flightPlanKey = $this->handleFlightPlanExtraction->handle($user, $uploadedFile, $this->streamProgress(...));
             $this->forgetBrief();
+            $this->reset('userRampFuelEntry');
             $this->dispatch('offline-fuel-release-changed', ownerId: (string) $user->getKey(), flightPlanKey: $this->flightPlanKey);
             $this->activeTask = FlightPlanTask::Overview->value;
             $this->extractionJustCompleted = true;
@@ -291,6 +304,30 @@ class FlightPlanBrief extends Component
         }
     }
 
+    public function saveUserRampFuel(): void
+    {
+        $user = $this->authorizedUser();
+        $pageData = $this->flightPlanKey === null
+            ? null
+            : $this->buildFlightPlanPageData->handle($this->loadResult($user, $this->flightPlanKey));
+
+        if ($pageData === null) {
+            return;
+        }
+
+        $this->resetValidation('userRampFuelEntry');
+        $rampFuel = $this->saveUserRampFuelAction->handle($user, $this->flightPlanKey, $pageData, $this->userRampFuelEntry);
+
+        $this->forgetBrief();
+        $this->userRampFuelEntry = $rampFuel === null ? '' : (string) (int) $rampFuel->amount;
+    }
+
+    public function clearUserRampFuel(): void
+    {
+        $this->userRampFuelEntry = '';
+        $this->saveUserRampFuel();
+    }
+
     public function selectTask(string $task): void
     {
         $this->authorizedUser();
@@ -341,7 +378,7 @@ class FlightPlanBrief extends Component
         $result = $this->loadResult($user, $this->flightPlanKey);
 
         return $this->viewModel ??= $this->flightReleasePageViewModelFactory->make(
-            $this->buildFlightPlanPageData->handle($result),
+            $this->buildFlightPlanPageData->handle($result, $this->loadedUserRampFuel),
         );
     }
 
@@ -351,6 +388,7 @@ class FlightPlanBrief extends Component
         if ($this->loadedKey !== $key || $this->loadedOwner !== $user) {
             $this->forgetBrief();
             $this->loadedResult = $this->flightPlanResultStore->get($user, $key);
+            $this->loadedUserRampFuel = $this->loadedResult === null ? null : $this->flightPlanResultStore->userRampFuel($user, $key);
             $this->loadedKey = $key;
             $this->loadedOwner = $user;
         }
@@ -363,6 +401,7 @@ class FlightPlanBrief extends Component
         $this->loadedKey = null;
         $this->loadedOwner = null;
         $this->loadedResult = null;
+        $this->loadedUserRampFuel = null;
         $this->viewModel = null;
     }
 
@@ -373,7 +412,7 @@ class FlightPlanBrief extends Component
         }
 
         $this->forgetBrief();
-        $this->reset(['flightRelease', 'flightPlanKey', 'activeTask', 'extractionJustCompleted', 'showReplacementUpload']);
+        $this->reset(['flightRelease', 'flightPlanKey', 'activeTask', 'extractionJustCompleted', 'showReplacementUpload', 'userRampFuelEntry']);
         $this->resetValidation();
         $this->dispatch('offline-fuel-release-changed', ownerId: (string) $user->getKey(), flightPlanKey: null);
     }

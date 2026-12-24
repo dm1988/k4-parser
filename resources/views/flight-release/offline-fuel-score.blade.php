@@ -51,6 +51,9 @@
                             </span>
                         </label>
                         <span id="fuel-score-starting-fob-warning" class="text-xs text-amber-800 dark:text-amber-300" :hidden="!startingFobWarning()" x-text="startingFobWarning()"></span>
+                        @if ($calculator['startingFobPrefillNote'] !== null)
+                            <span id="fuel-score-starting-fob-prefill" class="text-xs text-[#4A5568] dark:text-slate-400" x-show="startingFob === @js($calculator['startingFobPrefill'])">{{ $calculator['startingFobPrefillNote'] }}</span>
+                        @endif
                     </div>
                 </div>
                 <p id="fuel-score-input-help" class="mt-3 text-xs text-[#4A5568] dark:text-slate-400" x-show="fuelUnit === 'lb'" x-cloak>LB: 85 or 85000 = 85,000 LB; 85.5 = 85,500 LB.</p>

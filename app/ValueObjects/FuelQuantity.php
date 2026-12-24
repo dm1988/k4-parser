@@ -70,6 +70,28 @@ final readonly class FuelQuantity implements JsonSerializable
         }
     }
 
+    /**
+     * Reads a pilot's fuel entry the way the offline fuel calculator does: in pounds, an entry with
+     * one to three digits before the decimal is in thousands, so 85 and 85.5 mean 85,000 and 85,500 LB.
+     */
+    public static function fromPilotEntry(string $entry, string $unit): ?self
+    {
+        $entry = trim(str_replace(',', '', $entry));
+
+        if (preg_match('/^\d+(?:\.\d+)?$/', $entry) !== 1) {
+            return null;
+        }
+
+        $amount = (float) $entry;
+        $isThousandsShorthand = strtolower($unit) === 'lb' && strlen(explode('.', $entry)[0]) <= 3;
+
+        try {
+            return new self($isThousandsShorthand ? $amount * 1000 : $amount, $unit);
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+    }
+
     public function toPounds(): self
     {
         return $this->unit === 'lb'

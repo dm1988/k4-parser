@@ -28,6 +28,12 @@
                             <span class="text-xs font-normal text-[#4A5568]/70 dark:text-slate-500">{{ $field['unit'] }}</span>
                         @endif
                     </dd>
+                    @if ($field['userValue'] !== null)
+                        <dd class="text-xs text-[#4A5568] dark:text-slate-400">
+                            <span class="font-semibold text-[#1B365D] dark:text-[#C5A059]">Yours</span>
+                            <span class="font-mono">{{ $field['userValue'] }}</span>
+                        </dd>
+                    @endif
                 </div>
             @endforeach
         </dl>

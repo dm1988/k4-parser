@@ -19,6 +19,7 @@ class FlightPlanResultStore
             [
                 'result_key' => $resultKey,
                 'payload' => $flightPlan,
+                'user_ramp_fuel' => null,
             ],
         );
 
@@ -42,6 +43,37 @@ class FlightPlanResultStore
             ->value('payload');
 
         return is_array($payload) ? $payload : null;
+    }
+
+    /**
+     * The ramp fuel the pilot entered for this result, in the release's ramp fuel unit.
+     */
+    public function userRampFuel(User $user, string $resultKey): ?int
+    {
+        if (! Str::isUlid($resultKey)) {
+            return null;
+        }
+
+        $amount = FlightPlanResult::query()
+            ->whereBelongsTo($user)
+            ->where('result_key', $resultKey)
+            ->value('user_ramp_fuel');
+
+        return $amount === null ? null : (int) $amount;
+    }
+
+    public function saveUserRampFuel(User $user, string $resultKey, ?int $amount): bool
+    {
+        if (! Str::isUlid($resultKey)) {
+            return false;
+        }
+
+        $result = FlightPlanResult::query()
+            ->whereBelongsTo($user)
+            ->where('result_key', $resultKey)
+            ->first(['id', 'user_ramp_fuel']);
+
+        return $result?->update(['user_ramp_fuel' => $amount]) ?? false;
     }
 
     public function latest(User $user): ?FlightPlanResult

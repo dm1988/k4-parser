@@ -129,7 +129,7 @@ class ExtractionTest extends FlightPlanBriefTestCase
         $this->assertArrayNotHasKey('flightPlan', $snapshotData);
         $this->assertArrayHasKey('flightPlanKey', $snapshotData);
         $this->assertIsString($flightPlanKey);
-        $this->assertEqualsCanonicalizing(['flightRelease', 'flightPlanKey', 'activeTask', 'extractionJustCompleted', 'usesTaskRoutes', 'showReplacementUpload'], array_keys($snapshotData));
+        $this->assertEqualsCanonicalizing(['flightRelease', 'flightPlanKey', 'activeTask', 'extractionJustCompleted', 'usesTaskRoutes', 'showReplacementUpload', 'userRampFuelEntry'], array_keys($snapshotData));
         $serializedSnapshot = json_encode($snapshotData, JSON_THROW_ON_ERROR);
         $this->assertStringNotContainsString('must-not-reach-livewire', $serializedSnapshot);
         $this->assertStringNotContainsString($privateEvidence, $serializedSnapshot);

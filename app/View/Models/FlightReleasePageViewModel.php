@@ -302,6 +302,28 @@ readonly class FlightReleasePageViewModel
         return $this->fuelPresenter->overviewRampFuel();
     }
 
+    /** @return array{value: string, unit: string, accessibleLabel: string, takeoffLabel: ?string}|null */
+    public function overviewUserRampFuel(): ?array
+    {
+        return $this->fuelPresenter->userRampFuel();
+    }
+
+    public function overviewUserRampFuelEntry(): string
+    {
+        return $this->fuelPresenter->userRampFuelEntry();
+    }
+
+    public function overviewUserRampFuelUnit(): ?string
+    {
+        return $this->fuelPresenter->userRampFuelUnit();
+    }
+
+    /** @return list<string> */
+    public function overviewUserRampFuelCautions(): array
+    {
+        return $this->fuelPresenter->userRampFuelCautions();
+    }
+
     public function overviewWeightBalanceAlertCount(): int
     {
         return $this->weightBalancePresenter->operationalAlertCount();
@@ -748,6 +770,11 @@ readonly class FlightReleasePageViewModel
     public function weightBalanceGroups(): array
     {
         return $this->weightBalancePresenter->groups();
+    }
+
+    public function weightBalanceUserRampFuelNote(): ?string
+    {
+        return $this->weightBalancePresenter->userRampFuelNote();
     }
 
     public function departure(): string
