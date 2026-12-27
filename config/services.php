@@ -62,6 +62,7 @@ return [
         'tesseract_path' => env('TESSERACT_PATH', '/usr/bin/tesseract'),
         'pdftoppm_path' => env('PDFTOPPM_PATH', '/usr/bin/pdftoppm'),
         'max_processes' => (int) env('OCR_MAX_PROCESSES', 2),
+        'resolution_dpi' => (int) env('OCR_RESOLUTION_DPI', 200),
     ],
 
 ];

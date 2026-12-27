@@ -55,13 +55,36 @@ class FlightPlanTextExtractorTest extends TestCase
         $this->assertIsString($path);
         file_put_contents($path, 'cached pdf bytes');
         $cache = new Repository(new ArrayStore);
-        $cache->put('flight-plan-extractor:v3:pdf-text:'.hash_file('sha256', $path), 'CACHED KALITTA BRIEF PAGE 1 OF 1');
+        $cache->put('flight-plan-extractor:v3:pdf-text:r200:'.hash_file('sha256', $path), 'CACHED KALITTA BRIEF PAGE 1 OF 1');
         $parser = $this->createMock(Parser::class);
         $parser->expects($this->never())->method('parseFile');
         $extractor = new FlightPlanTextExtractor($parser, $cache, app(PdfImagePageTextExtractor::class));
 
         try {
             $this->assertSame("CACHED \f", $extractor->extract($path));
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function test_text_cached_at_another_ocr_resolution_is_read_again(): void
+    {
+        $path = tempnam('/tmp', 'flight-plan-resolution-');
+        $this->assertIsString($path);
+        file_put_contents($path, 'pdf bytes');
+        $cache = new Repository(new ArrayStore);
+        $cache->put('flight-plan-extractor:v3:pdf-text:r200:'.hash_file('sha256', $path), 'TEXT READ AT 200 DPI');
+        config()->set('services.ocr.resolution_dpi', 300);
+        $document = $this->createMock(Document::class);
+        $document->expects($this->once())->method('getPages')->willReturn([]);
+        $document->expects($this->once())->method('getText')->willReturn('TEXT READ AT 300 DPI');
+        $parser = $this->createMock(Parser::class);
+        $parser->expects($this->once())->method('parseFile')->with($path)->willReturn($document);
+        $extractor = new FlightPlanTextExtractor($parser, $cache, app(PdfImagePageTextExtractor::class));
+
+        try {
+            $this->assertSame('TEXT READ AT 300 DPI', $extractor->extract($path));
+            $this->assertSame('TEXT READ AT 300 DPI', $cache->get('flight-plan-extractor:v3:pdf-text:r300:'.hash_file('sha256', $path)));
         } finally {
             unlink($path);
         }

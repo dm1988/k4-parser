@@ -65,16 +65,6 @@ Priority order. Production checks come first because they confirm live fuel and 
 
 **Steps** — Exercise the public behavior without depending on generated variable names. Verify the saved, unsaved and review assertions run.
 
-## 4. Make OCR resolution configurable
-
-**Goal** — Difficult documents can be rendered at 300 DPI.
-
-**Current implementation** — `PdfImagePageTextExtractor` rasterizes Flight Plan PDF pages with `pdftoppm -r 200 -gray`. The OCR page cache key includes `r200-gray-psm6`.
-
-**Problem** — 200 DPI is reasonable for many documents, but small text such as aircraft registrations, flight numbers and timestamps can be misread.
-
-**Constraints** — Include the resolution in the cache key so results from different settings are cached separately.
-
 ## 5. Don't force PSM 6 for every document
 
 **Goal** — Page segmentation mode can be set per extraction call.
@@ -101,6 +91,14 @@ Label the two rows "ETOPS entry" and "ETOPS exit", so they stand out from ordina
 # Completed Tasks
 
 Usage: keep only the 5 most recent completed tasks. Add the newest at the top, just below this line.
+
+## Completed: Make OCR resolution configurable
+
+Outcome (2026-12-26). Flight Plan Brief pages render at `OCR_RESOLUTION_DPI` (`services.ocr.resolution_dpi`). The default is still 200 DPI, and values outside 72–600 fall back to 200. Set it to 300 for documents where small text such as registrations, flight numbers or timestamps is misread. The resolution is part of the OCR page cache key (`r{dpi}-gray-psm6`) and the 7-day document text cache key, so text read at one setting is never served at another. Changing the document key causes one re-read of each cached Flight Plan Brief, even text-only ones.
+
+This was the prerequisite for the [Crew Compass iPhone API](docs/PLAN_CREW_COMPASS_IPHONE_API.md). API implementation is still pending. The plan also asks for a 300 DPI check on a difficult Flight Plan Brief fixture. That check has not been run because the private image-only fixtures are not in this checkout. Before you switch production to 300, OCR one of those fixtures at 300 DPI and compare the results. 62 focused PHP tests ran: 59 passed and 3 were skipped because the private fixtures are missing. Pint and Larastan passed.
+
+Commit message `feat: make Flight Plan OCR resolution configurable`
 
 ## Completed: Clarify Flight Release schedule presentation
 
@@ -132,11 +130,3 @@ Outcome (2026-12-21). Both P1 and both P2 findings from the production readiness
 132 focused PHP tests passed, including the rollover, concurrent send, interrupted send, cache failure and overlapping refresh scenarios. Pint and Larastan passed. No live portal operations were performed. Apply the shared snapshot timestamp migration during deployment.
 
 Commit message `fix: harden K4 Bids submission recovery and sync`
-
-## Completed: Bids: Bid window closed - try sandbox mode
-
-Outcome (2026-12-21). K4 Bids and the submission page show whether the bid window is open, closed or not confirmed. The status comes from the Bid Sheet and is saved per month and fleet each time a user's signed-in K4 check, shared refresh or submission reads it. Without a usable check, the app uses the contract deadline (2100Z on the 16th of the prior month) and labels it as such. Open checks do not outlive that deadline, and an older Closed check from before it counts as not confirmed. While it is closed, K4 Bids hides the lines, preferences and My bid list, and the server rejects changes to them. Submitted bids are listed on the page under the closed notice, from the user's own K4 check or, for a verified employee number, a newer shared refresh. Unless the window is open, users can start a sandbox with a copy of their list and practice submitting. Practice changes are not saved or sent; pay adjustments still save. The K4 sync page is also blocked while the window is closed; if Kalitta reports the close during a sync, the submitted bids are recorded and the saved list is kept. Submission still checks the live status.
-
-The status lives in the cache, so clearing the cache falls back to the contract deadline until the next check. The portal was unreachable during this work, so the status has only been tested against saved Bid Sheet fixtures. The notice was checked in Chrome at two widths in both themes; the full page has not been checked in a browser. The bid and architecture tests, Pint, Larastan and the build passed. The `reserved dirty alias` JavaScript test still fails as before.
-
-Commit message `feat: show the bid window status and add a bid sandbox`

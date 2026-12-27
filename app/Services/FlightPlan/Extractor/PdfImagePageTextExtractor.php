@@ -17,8 +17,12 @@ use Throwable;
  * Pages are rasterized with one pdftoppm call per contiguous page run, and
  * the resulting uncompressed grayscale PGMs are OCRed concurrently (PNG
  * compression was the dominant rendering cost). OCR text is cached by the
- * SHA-256 of the rendered image, so attachments repeated across releases
- * (e.g. airport AICs) are only OCRed once.
+ * SHA-256 of the rendered image and the rendering settings, so attachments
+ * repeated across releases (e.g. airport AICs) are only OCRed once per setting.
+ *
+ * Pages render at `services.ocr.resolution_dpi` (200 by default). Raise it to
+ * 300 when small text such as registrations, flight numbers or timestamps is
+ * misread.
  *
  * Pages recognized with low confidence are retried rotated 180°, because some
  * attachments are scanned upside down; the more confident result wins.
@@ -28,7 +32,13 @@ use Throwable;
  */
 class PdfImagePageTextExtractor
 {
-    private const string CACHE_KEY_PREFIX = 'flight-plan-extractor:ocr-page:v2:r200-gray-psm6:';
+    private const string CACHE_KEY_PREFIX = 'flight-plan-extractor:ocr-page:v2:';
+
+    private const int DEFAULT_RESOLUTION_DPI = 200;
+
+    private const int MIN_RESOLUTION_DPI = 72;
+
+    private const int MAX_RESOLUTION_DPI = 600;
 
     private const int RENDER_TIMEOUT_SECONDS_PER_PAGE = 60;
 
@@ -38,6 +48,20 @@ class PdfImagePageTextExtractor
     private const int UPSIDE_DOWN_CONFIDENCE_THRESHOLD = 60;
 
     public function __construct(private readonly Repository $cache) {}
+
+    /**
+     * The configured rasterization resolution, or the 200 DPI default when the setting is outside 72–600 DPI.
+     */
+    public function resolutionDpi(): int
+    {
+        $resolutionDpi = config('services.ocr.resolution_dpi', self::DEFAULT_RESOLUTION_DPI);
+
+        if (! is_int($resolutionDpi) || $resolutionDpi < self::MIN_RESOLUTION_DPI || $resolutionDpi > self::MAX_RESOLUTION_DPI) {
+            return self::DEFAULT_RESOLUTION_DPI;
+        }
+
+        return $resolutionDpi;
+    }
 
     /**
      * @param  list<int>  $pageIndexes  Zero-based page indexes.
@@ -64,12 +88,13 @@ class PdfImagePageTextExtractor
             throw FlightRouteNotFoundException::ocrFailed();
         }
 
+        $resolutionDpi = $this->resolutionDpi();
         $workingDirectory = $this->makeWorkingDirectory();
 
         try {
-            $imagePaths = $this->renderPages($pdftoppm, $pdfPath, $pageIndexes, $workingDirectory);
+            $imagePaths = $this->renderPages($pdftoppm, $pdfPath, $pageIndexes, $resolutionDpi, $workingDirectory);
 
-            return $this->recognizePages($tesseract, $imagePaths);
+            return $this->recognizePages($tesseract, $imagePaths, $resolutionDpi);
         } catch (FlightRouteNotFoundException $exception) {
             throw $exception;
         } catch (Throwable $throwable) {
@@ -85,7 +110,7 @@ class PdfImagePageTextExtractor
      * @param  list<int>  $pageIndexes
      * @return array<int, string> Image paths keyed by page index.
      */
-    private function renderPages(string $pdftoppm, string $pdfPath, array $pageIndexes, string $workingDirectory): array
+    private function renderPages(string $pdftoppm, string $pdfPath, array $pageIndexes, int $resolutionDpi, string $workingDirectory): array
     {
         $processes = [];
 
@@ -97,7 +122,7 @@ class PdfImagePageTextExtractor
                 '-l',
                 (string) ($lastPageIndex + 1),
                 '-r',
-                '200',
+                (string) $resolutionDpi,
                 '-gray',
                 $pdfPath,
                 $workingDirectory.'/page',
@@ -134,8 +159,10 @@ class PdfImagePageTextExtractor
      * @param  array<int, string>  $imagePaths  Image paths keyed by page index.
      * @return array<int, string>
      */
-    private function recognizePages(string $tesseract, array $imagePaths): array
+    private function recognizePages(string $tesseract, array $imagePaths, int $resolutionDpi): array
     {
+        $cacheKeyPrefix = self::CACHE_KEY_PREFIX.'r'.$resolutionDpi.'-gray-psm6:';
+
         /** @var array<int, string> $cacheKeys */
         $cacheKeys = [];
         /** @var array<string, string> $textsByCacheKey */
@@ -146,7 +173,7 @@ class PdfImagePageTextExtractor
         $processes = [];
 
         foreach ($imagePaths as $pageIndex => $imagePath) {
-            $cacheKey = self::CACHE_KEY_PREFIX.hash_file('sha256', $imagePath);
+            $cacheKey = $cacheKeyPrefix.hash_file('sha256', $imagePath);
             $cacheKeys[$pageIndex] = $cacheKey;
 
             if (isset($textsByCacheKey[$cacheKey]) || isset($queuedCacheKeys[$cacheKey])) {

@@ -63,6 +63,49 @@ class PdfImagePageTextExtractorTest extends TestCase
         $this->assertSame('run', file_get_contents($ocrRunLog));
     }
 
+    public function test_pages_render_at_the_configured_resolution_and_ocr_text_is_cached_per_resolution(): void
+    {
+        $argumentLog = $this->temporaryFile();
+        $ocrRunLog = $this->temporaryFile();
+        config()->set('services.ocr.pdftoppm_path', $this->pdftoppm(
+            'printf "%s\n" "$*" >> '.escapeshellarg($argumentLog),
+            'printf "P5\n2 1\n255\nAB"',
+        ));
+        config()->set('services.ocr.tesseract_path', $this->tesseract(
+            'printf run >> '.escapeshellarg($ocrRunLog).'; text="N705CK"',
+        ));
+        $extractor = $this->extractor();
+
+        $atDefaultResolution = $extractor->extractPages('/tmp/release.pdf', [0]);
+        config()->set('services.ocr.resolution_dpi', 300);
+        $atHighResolution = $extractor->extractPages('/tmp/release.pdf', [0]);
+        $atHighResolutionAgain = $extractor->extractPages('/tmp/release.pdf', [0]);
+
+        $this->assertSame([0 => 'N705CK'], $atDefaultResolution);
+        $this->assertSame([0 => 'N705CK'], $atHighResolution);
+        $this->assertSame([0 => 'N705CK'], $atHighResolutionAgain);
+        $calls = file($argumentLog, FILE_IGNORE_NEW_LINES);
+        $this->assertIsArray($calls);
+        $this->assertStringStartsWith('-f 1 -l 1 -r 200 -gray /tmp/release.pdf ', $calls[0]);
+        $this->assertStringStartsWith('-f 1 -l 1 -r 300 -gray /tmp/release.pdf ', $calls[1]);
+        $this->assertSame('runrun', file_get_contents($ocrRunLog));
+    }
+
+    public function test_an_out_of_range_resolution_falls_back_to_200_dpi(): void
+    {
+        $argumentLog = $this->temporaryFile();
+        config()->set('services.ocr.pdftoppm_path', $this->pdftoppm(
+            'printf "%s\n" "$*" >> '.escapeshellarg($argumentLog),
+            'printf pgm',
+        ));
+        config()->set('services.ocr.tesseract_path', $this->tesseract('text=$(cat "$1")'));
+        config()->set('services.ocr.resolution_dpi', 0);
+
+        $this->extractor()->extractPages('/tmp/release.pdf', [0]);
+
+        $this->assertStringStartsWith('-f 1 -l 1 -r 200 -gray /tmp/release.pdf ', (string) file_get_contents($argumentLog));
+    }
+
     public function test_upside_down_pages_are_recognized_after_a_half_turn(): void
     {
         config()->set('services.ocr.pdftoppm_path', $this->pdftoppm('', 'printf "P5\n2 1\n255\nAB"'));

@@ -48,6 +48,9 @@ class FlightPlanTextExtractor
         return FlightPlanTextNormalizer::normalize($text);
     }
 
+    /**
+     * Includes the OCR resolution, because the cached text contains OCR output for image-only pages.
+     */
     private function cacheKey(string $filePath): ?string
     {
         if (! is_file($filePath)) {
@@ -56,7 +59,11 @@ class FlightPlanTextExtractor
 
         $fileHash = hash_file('sha256', $filePath);
 
-        return $fileHash === false ? null : 'flight-plan-extractor:v3:pdf-text:'.$fileHash;
+        if ($fileHash === false) {
+            return null;
+        }
+
+        return 'flight-plan-extractor:v3:pdf-text:r'.$this->imagePageTextExtractor->resolutionDpi().':'.$fileHash;
     }
 
     /** @param  (Closure(string): void)|null  $onProgress */

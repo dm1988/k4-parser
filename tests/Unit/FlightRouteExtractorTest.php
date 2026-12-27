@@ -316,7 +316,7 @@ TEXT);
             ->willReturn($document);
 
         $cache = app(Repository::class);
-        $cacheKey = 'flight-plan-extractor:v3:pdf-text:'.hash_file('sha256', __FILE__);
+        $cacheKey = 'flight-plan-extractor:v3:pdf-text:r200:'.hash_file('sha256', __FILE__);
         $cache->forget($cacheKey);
         $firstExtractor = $this->makeExtractor($parser, cache: $cache);
         $secondExtractor = $this->makeExtractor($parser, cache: $cache);
