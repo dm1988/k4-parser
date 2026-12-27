@@ -92,7 +92,7 @@ class OfflineFuelScoreTest extends TestCase
             ->assertSeeHtml('x-text="burnVarianceLabel(waypoint)"')
             ->assertSeeText('Fuel on board')
             ->assertSeeText('Collapsed rows show planned FOB from the release; calc marks one worked out from takeoff fuel and TBO')
-            ->assertSeeText('ETAs count from the latest ATA you enter, otherwise from Off time.')
+            ->assertSeeText('Each ETA is Off time plus the waypoint’s cumulative time. Entering an ATA only changes that waypoint’s comparison.')
             ->assertSeeText('Estimated fuel at destination')
             ->assertDontSeeText('Calculated FOB')
             ->assertSeeInOrder([

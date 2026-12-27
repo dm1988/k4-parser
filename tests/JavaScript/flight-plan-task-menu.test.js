@@ -51,10 +51,9 @@ function createEnvironment({ desktop = false, bodyInitiallyLocked = false } = {}
         },
     };
     const trigger = createElement(documentObject);
-    const closeButton = createElement(documentObject);
     const firstTask = createElement(documentObject);
     const activeTask = createElement(documentObject);
-    const dialog = {
+    const taskList = {
         querySelector(selector) {
             if (selector === '[data-flight-plan-active-task]') {
                 return activeTask;
@@ -66,20 +65,16 @@ function createEnvironment({ desktop = false, bodyInitiallyLocked = false } = {}
 
             return null;
         },
-        querySelectorAll() {
-            return [closeButton, firstTask, activeTask];
-        },
     };
     const menu = createFlightPlanTaskMenu({ documentObject, windowObject });
 
     menu.$nextTick = (callback) => callback();
-    menu.$refs = { dialog, trigger };
+    menu.$refs = { taskList, trigger };
     menu.init();
 
     return {
         activeTask,
         bodyClasses,
-        closeButton,
         documentObject,
         firstTask,
         mediaListeners,
@@ -92,13 +87,13 @@ function createEnvironment({ desktop = false, bodyInitiallyLocked = false } = {}
     };
 }
 
-test('opening the mobile task menu locks scrolling and focuses the active task', () => {
+test('opening the mobile task menu keeps page scrolling available and focuses the active task', () => {
     const environment = createEnvironment();
 
     environment.menu.openMenu();
 
     assert.equal(environment.menu.open, true);
-    assert.equal(environment.bodyClasses.has('overflow-y-hidden'), true);
+    assert.equal(environment.bodyClasses.has('overflow-y-hidden'), false);
     assert.equal(environment.activeTask.focusCount, 1);
 });
 
@@ -124,15 +119,14 @@ test('selecting a task closes the menu without moving focus to the trigger', () 
     assert.equal(environment.trigger.focusCount, 0);
 });
 
-test('Tab and Shift+Tab cycle focus within the full-screen dialog', () => {
+test('closing from outside leaves focus on the newly selected control', () => {
     const environment = createEnvironment();
 
-    environment.documentObject.activeElement = environment.activeTask;
-    environment.menu.trapFocus({ shiftKey: false });
-    assert.equal(environment.closeButton.focusCount, 1);
+    environment.menu.openMenu();
+    environment.menu.closeMenu({ restoreFocus: false });
 
-    environment.menu.trapFocus({ shiftKey: true });
-    assert.equal(environment.activeTask.focusCount, 1);
+    assert.equal(environment.menu.open, false);
+    assert.equal(environment.trigger.focusCount, 0);
 });
 
 test('crossing into the desktop breakpoint closes the menu and releases scrolling', () => {
@@ -146,7 +140,7 @@ test('crossing into the desktop breakpoint closes the menu and releases scrollin
     assert.equal(environment.trigger.focusCount, 0);
 });
 
-test('component teardown removes listeners and only releases its own scroll lock', () => {
+test('component teardown removes listeners and preserves existing scroll locks', () => {
     const environment = createEnvironment();
 
     environment.menu.openMenu();

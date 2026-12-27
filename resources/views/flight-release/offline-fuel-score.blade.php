@@ -61,7 +61,7 @@
                 <details class="mt-3 text-xs text-[#4A5568] dark:text-slate-400">
                     <summary class="w-fit rounded font-semibold focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059]">Calculation details</summary>
                     <div class="mt-2 flex max-w-3xl flex-col gap-2 leading-5">
-                        <p>Starting FOB is the actual fuel at takeoff. TBO is planned cumulative burn. ETA counts from the latest ATA entered above a waypoint, or from Off time when there is none, using cumulative duration. Where the release lists TBO but no remaining fuel, planned FOB is release takeoff fuel minus TBO, rounded to the nearest 100 and marked calc. Source fuel units must match. Display rounds to two decimals; calculations retain full precision.</p>
+                        <p>Starting FOB is the actual fuel at takeoff. TBO is planned cumulative burn. ETA uses Off time plus cumulative duration. Where the release lists TBO but no remaining fuel, planned FOB is release takeoff fuel minus TBO, rounded to the nearest 100 and marked calc. Source fuel units must match. Display rounds to two decimals; calculations retain full precision.</p>
                         <p x-show="fuelUnit === 'lb'" x-cloak>For LB, 1–3 digits before the decimal mean thousands; 4+ digits mean exact pounds.</p>
                     </div>
                 </details>
@@ -71,7 +71,7 @@
                 <div class="flex flex-wrap items-end justify-between gap-2 px-4 py-4 sm:px-6">
                     <div class="min-w-0">
                         <h2 id="calculator-waypoints-heading" class="text-lg font-bold text-[#1B365D] dark:text-slate-100">Waypoint estimates <x-flight-release.planning-qualifier :show="$releaseStatus['preliminary']" label="Preliminary plan comparisons" /></h2>
-                        <p class="text-sm text-[#4A5568] dark:text-slate-400">Times are UTC; T/TME is cumulative time. ETAs count from the latest ATA you enter, otherwise from Off time. Collapsed rows show planned FOB from the release; calc marks one worked out from takeoff fuel and TBO, and — means not listed. Expand a waypoint for ATA, AFOB, and burn comparisons. Positive fuel difference means above plan; positive cumulative burn difference means below TBO.</p>
+                        <p class="text-sm text-[#4A5568] dark:text-slate-400">Times are UTC; T/TME is cumulative time. Each ETA is Off time plus the waypoint’s cumulative time. Entering an ATA only changes that waypoint’s comparison. Collapsed rows show planned FOB from the release; calc marks one worked out from takeoff fuel and TBO, and — means not listed. Expand a waypoint for ATA, AFOB, and burn comparisons. Positive fuel difference means above plan; positive cumulative burn difference means below TBO.</p>
                     </div>
                     <button type="button" x-show="firCrossingCount() > 0" x-on:click="showFirCrossings = !showFirCrossings" :aria-pressed="showFirCrossings.toString()"
                         class="min-h-11 rounded-lg px-3 text-sm font-semibold text-[#1B365D] underline decoration-[#C5A059] underline-offset-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200"

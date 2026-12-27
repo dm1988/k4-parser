@@ -31,6 +31,19 @@ Optionally add references and constraints.
 
 Priority order. Production checks come first because they confirm live fuel and upload behavior. The failing test comes next because it hides K4 Bids save-state regressions. OCR tuning follows. Unified upload is the largest change and is last.
 
+## Completed: App regressions
+
+- [x] The Flight Plan task menu expands inline on smaller screens. Tablet widths use two columns, and the list scrolls independently without locking the page. The main application menu is unchanged.
+- [x] Fuel Score calculates each UTC ETA from Off time plus cumulative flight time. Each ATA affects only its own waypoint’s early or late comparison.
+
+## 300ERSF Common messages
+The message "DUE TO THE B777-300ERSF CONVERSION, THE FOLLOWING STATUS MESSAGES MAY BE DISPLAYED: DETECTOR IFES SMOKE, IFES COOLING FAN, NITROGEN GEN SYS THE FOLLOWING EICAS MESSAGE MAY BE DISPLAYED PASS OXYGEN LOW ENGINEERING ORDER (EO) 25-01 COVERS THESE DIFFERENCES AND MAINTENANCE WRITE UP NOT REQUIRED."
+and 
+"TIRE PRESSURE INDICATION SYSTEM DEACTIVATED BY EO 3249-25-01. THE FOLLOWING STATUS MESSAGES MAY BE DISPLAYED AND A MAINTENACE WRITE UP IS NOT REQUIRED TIRE PRESS, TIRE PRESS SYS"
+are common messages and should be omitted from the dashboard dispatcher maintenance notification.
+References:
+/Users/dgonzalez/Documents/Programming/k4-parser/tests/Unit/DispatcherNotesExtractorTest.php
+
 ## 1. Verify reserve fuel configuration
 
 **Goal** — Production fleet records carry the approved reserve fuel values.

@@ -473,7 +473,7 @@ test('reset can be undone until an input is edited and does nothing without inpu
     assert.equal(monitor.canUndoReset(), false);
 });
 
-test('later ETAs count from the latest entered ATA and say what they are based on', () => {
+test('each waypoint measures its own delay from Off time regardless of earlier ATAs', () => {
     const monitor = waypointFuelMonitor({
         fuelUnit: 'lb',
         takeoffFuel: null,
@@ -493,22 +493,25 @@ test('later ETAs count from the latest entered ATA and say what they are based o
 
     deeja.ata = '1145';
     assert.equal(monitor.etaAtaLabel(deeja), '7 min late');
-    assert.deepEqual(monitor.waypoints.map((waypoint) => monitor.plannedEta(waypoint)), ['1101', '1138', '1158', '1242']);
-    assert.equal(monitor.etaBasisLabel(mitom), 'From ATA 1145 at DEEJA');
+    assert.deepEqual(monitor.waypoints.map((waypoint) => monitor.plannedEta(waypoint)), ['1101', '1138', '1151', '1235']);
+    assert.equal(monitor.etaBasisLabel(mitom), 'From Off time');
     assert.equal(monitor.etaBasisLabel(deeja), 'From Off time');
 
     mitom.ata = '1200';
-    assert.equal(monitor.etaAtaLabel(mitom), '2 min late');
-    assert.equal(monitor.plannedEta(yxs), '1244');
-    assert.equal(monitor.etaBasisLabel(yxs), 'From ATA 1200 at MITOM');
+    assert.equal(monitor.etaAtaLabel(mitom), '9 min late');
+    assert.equal(monitor.plannedEta(yxs), '1235');
+    assert.equal(monitor.etaBasisLabel(yxs), 'From Off time');
 
     mitom.ata = '12';
-    assert.equal(monitor.plannedEta(yxs), '1242');
+    assert.equal(monitor.plannedEta(yxs), '1235');
     katat.ata = '1100';
-    assert.equal(monitor.etaBasisLabel(yxs), 'From ATA 1145 at DEEJA');
+    monitor.offTime = '1040';
+    assert.equal(monitor.plannedEta(yxs), '1240');
+    assert.equal(monitor.etaAtaLabel(deeja), '2 min late');
+    assert.equal(monitor.etaBasisLabel(yxs), 'From Off time');
 });
 
-test('an entered ATA gives later ETAs without Off time but never moves earlier ones', () => {
+test('an entered ATA cannot replace missing or invalid Off time', () => {
     const monitor = waypointFuelMonitor({
         fuelUnit: 'lb',
         takeoffFuel: null,
@@ -525,12 +528,17 @@ test('an entered ATA gives later ETAs without Off time but never moves earlier o
 
     assert.equal(monitor.plannedEta(toc), '—');
     assert.equal(monitor.etaReason(toc), '');
-    assert.equal(monitor.plannedEta(yak), '0017');
+    assert.equal(monitor.plannedEta(yak), '—');
     assert.equal(monitor.plannedEta(fir), '—');
     assert.equal(monitor.etaReason(fir), '');
     assert.match(monitor.etaAtaReason(joh), /Enter Off time/);
 
+    monitor.offTime = '2460';
+    assert.equal(monitor.plannedEta(yak), 'Unable to calculate');
+    assert.match(monitor.etaReason(yak), /valid UTC Off time/);
+
     monitor.offTime = '2330';
+    assert.equal(monitor.plannedEta(yak), '0016');
     assert.equal(monitor.plannedEta(toc), '2347');
     assert.equal(monitor.plannedEta(fir), 'Unable to calculate');
     assert.match(monitor.etaReason(fir), /Cumulative duration/);

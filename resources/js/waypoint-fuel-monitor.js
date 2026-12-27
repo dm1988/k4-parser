@@ -228,36 +228,16 @@ export const waypointFuelMonitor = (calculator) => ({
         return isValidDuration(minutes) ? 'min' : '';
     },
 
-    etaBasis(waypoint) {
-        const index = this.waypoints.indexOf(waypoint);
-
-        for (let earlier = index - 1; earlier >= 0; earlier--) {
-            const candidate = this.waypoints[earlier];
-
-            if (isValidOffTime(candidate.ata) && isValidDuration(candidate.cumulativeDurationMinutes)
-                && isValidDuration(waypoint.cumulativeDurationMinutes)
-                && candidate.cumulativeDurationMinutes <= waypoint.cumulativeDurationMinutes) {
-                return candidate;
-            }
-        }
-
-        return null;
-    },
-
     eta(waypoint) {
-        const basis = this.etaBasis(waypoint);
-
-        return basis === null
-            ? calculatePlannedEta(this.offTime, waypoint.cumulativeDurationMinutes)
-            : calculatePlannedEta(basis.ata, waypoint.cumulativeDurationMinutes - basis.cumulativeDurationMinutes);
+        return calculatePlannedEta(this.offTime, waypoint.cumulativeDurationMinutes);
     },
 
-    hasEtaStart(waypoint) {
-        return this.offTime.trim() !== '' || this.etaBasis(waypoint) !== null;
+    hasEtaStart() {
+        return this.offTime.trim() !== '';
     },
 
     plannedEta(waypoint) {
-        if (!this.hasEtaStart(waypoint)) {
+        if (!this.hasEtaStart()) {
             return '—';
         }
 
@@ -265,17 +245,11 @@ export const waypointFuelMonitor = (calculator) => ({
     },
 
     etaBasisLabel(waypoint) {
-        const basis = this.etaBasis(waypoint);
-
-        if (basis !== null) {
-            return `From ATA ${basis.ata} at ${basis.displayLabel}`;
-        }
-
         return this.eta(waypoint) === null ? '' : 'From Off time';
     },
 
     etaReason(waypoint) {
-        if (!this.hasEtaStart(waypoint) || this.eta(waypoint) !== null) {
+        if (!this.hasEtaStart() || this.eta(waypoint) !== null) {
             return '';
         }
 
@@ -332,7 +306,7 @@ export const waypointFuelMonitor = (calculator) => ({
         }
 
         if (this.eta(waypoint) === null) {
-            return this.hasEtaStart(waypoint)
+            return this.hasEtaStart()
                 ? this.etaReason(waypoint)
                 : 'Enter Off time to compare ETA and ATA.';
         }
