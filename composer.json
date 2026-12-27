@@ -12,6 +12,7 @@
         "intervention/image-laravel": "^4.0",
         "laravel/cashier": "^16.5",
         "laravel/framework": "^13.8",
+        "laravel/sanctum": "^4.5",
         "laravel/tinker": "^3.0",
         "smalot/pdfparser": "^2.12",
         "spatie/icalendar-generator": "^3.3",
@@ -57,7 +58,7 @@
         ],
         "dev": [
             "Composer\\Config::disableProcessTimeout",
-            "npx concurrently -c \"#93c5fd,#c4b5fd,#fb7185,#fdba74,#86efac,#C5A059\" \"php artisan serve\" \"php artisan queue:listen --tries=1 --timeout=0\" \"php artisan pail --timeout=0\" \"npm run dev\" \"php artisan schedule:work\" \"php artisan queue:listen crew-bid-refreshes --queue=crew-bid-refreshes --tries=1 --timeout=240\" --names=server,queue,logs,vite,schedule,bids --kill-others"
+            "npx concurrently -c \"#93c5fd,#c4b5fd,#fb7185,#fdba74,#86efac,#C5A059,#fca5a5\" \"php artisan serve\" \"php artisan queue:listen --tries=1 --timeout=0\" \"php artisan pail --timeout=0\" \"npm run dev\" \"php artisan schedule:work\" \"php artisan queue:listen crew-bid-refreshes --queue=crew-bid-refreshes --tries=1 --timeout=240\" \"php artisan queue:listen schedule-extractions --queue=schedule-extractions --tries=3 --timeout=240\" --names=server,queue,logs,vite,schedule,bids,extractions --kill-others"
         ],
         "test": [
             "@php artisan config:clear --ansi @no_additional_args",

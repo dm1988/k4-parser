@@ -3,6 +3,7 @@
 namespace App\Services\Schedule\Extractor;
 
 use Smalot\PdfParser\Parser;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
 class PdfTextExtractor
@@ -32,6 +33,23 @@ class PdfTextExtractor
                 'page_count' => count($pdf->getPages()),
             ],
         ];
+    }
+
+    /** The page count read without parsing the document, or null when it cannot be determined. */
+    public function pageCount(string $path): ?int
+    {
+        $process = new Process(['pdfinfo', $path]);
+        $process->setTimeout(15);
+
+        try {
+            $process->run();
+        } catch (ProcessTimedOutException) {
+            return null;
+        }
+
+        return $process->isSuccessful() && preg_match('/^Pages:\s+(\d+)/m', $process->getOutput(), $matches) === 1
+            ? (int) $matches[1]
+            : null;
     }
 
     public function extractLayout(string $path): string

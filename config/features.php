@@ -13,4 +13,7 @@ return [
         'for_all_users' => env('FEATURES_SCHEDULE_EXTRACTOR_FOR_ALL_USERS', env('FEATURES_SCHEDULE_PARSER_FOR_ALL_USERS', true)),
         'duty_export_for_all_users' => env('FEATURES_SCHEDULE_EXTRACTOR_DUTY_EXPORT_FOR_ALL_USERS', env('FEATURES_SCHEDULE_PARSER_DUTY_EXPORT_FOR_ALL_USERS', false)),
     ],
+    'schedule_api' => [
+        'enabled' => env('FEATURES_SCHEDULE_API_ENABLED', false),
+    ],
 ];

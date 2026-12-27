@@ -2,6 +2,7 @@
 
 namespace App\Exceptions;
 
+use App\Enums\ScheduleExtractionError;
 use RuntimeException;
 use Throwable;
 
@@ -15,6 +16,8 @@ class ExtractSourceResolutionException extends RuntimeException
         private readonly array $errors,
         ?Throwable $previous = null,
         public readonly ?int $failedFileCount = null,
+        public readonly ?ScheduleExtractionError $reason = null,
+        public readonly ?int $filePosition = null,
     ) {
         parent::__construct($message, previous: $previous);
     }
@@ -38,8 +41,8 @@ class ExtractSourceResolutionException extends RuntimeException
         return new self($message, ['file' => $message], $throwable);
     }
 
-    public static function forFile(string $message, ?Throwable $previous = null): self
+    public static function forFile(string $message, ?Throwable $previous = null, ?ScheduleExtractionError $reason = null): self
     {
-        return new self($message, ['file' => $message], $previous);
+        return new self($message, ['file' => $message], $previous, reason: $reason);
     }
 }

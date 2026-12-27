@@ -1,0 +1,276 @@
+openapi: 3.1.0
+info:
+  title: Crew Compass iPhone API
+  version: 1.0.0
+  description: |
+    First-party API for the Crew Compass iPhone app. Sign in with a K4 Extractor account, upload one
+    schedule, poll its status, and read its events.
+
+    - Send every request over HTTPS. Except for sign-in, send `Authorization: Bearer <token>`.
+    - `status_url` and `events_url` are paths on the API origin. Resolve them against the base URL.
+    - Poll only while the status screen is active and stop at `completed` or `failed`. Limits per user
+      are 60 reads and 10 submissions a minute, and 3 unfinished extractions. After a `429`, wait for
+      the number of seconds in `Retry-After`.
+    - Uploads are deleted when processing ends. The extraction, its events, and its idempotency key
+      are deleted 24 hours after acceptance, after which the extraction returns `404`.
+    - Changing the account password signs out every device.
+    - Every endpoint returns `404` while the API is switched off.
+servers:
+  - url: https://k4.crewcompass.cc
+security:
+  - deviceToken: []
+paths:
+  /api/v1/auth/token:
+    post:
+      summary: Sign in and issue a device token
+      operationId: issueDeviceToken
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, device_name]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+                device_name: { type: string, maxLength: 255, example: iPhone }
+      responses:
+        '201':
+          description: Token issued. It is shown once; store it in the Keychain.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [token, token_type, expires_at]
+                    properties:
+                      token: { type: string, example: '12|example-token' }
+                      token_type: { type: string, enum: [Bearer] }
+                      expires_at: { type: string, format: date-time, example: '2027-01-26T12:00:00Z' }
+        '401': { $ref: '#/components/responses/Error', description: '`invalid_credentials`' }
+        '403': { $ref: '#/components/responses/Error', description: '`account_ineligible`: unverified, inactive, or without access' }
+        '422': { $ref: '#/components/responses/Error', description: '`validation_failed`' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      summary: Sign out this device
+      operationId: revokeDeviceToken
+      responses:
+        '204': { description: Token revoked. }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/schedule-extractions:
+    post:
+      summary: Upload a schedule
+      operationId: createScheduleExtraction
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: One UUID per upload attempt. Reuse it when retrying the same upload. Case is ignored.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: ['files[]']
+              properties:
+                'files[]':
+                  type: array
+                  minItems: 1
+                  maxItems: 5
+                  description: |
+                    One PDF of at most 5 pages, or one to five JPEG, PNG, or WebP images in reading order. Each file is at
+                    most 12 MB, the whole request 64 MB, and each image 15 megapixels. The extension must
+                    match the contents.
+                  items: { type: string, format: binary }
+                'event_types[]':
+                  type: array
+                  description: Omit to return every event.
+                  items: { type: string, enum: [flight, duty] }
+      responses:
+        '200':
+          description: This key and payload were already accepted. Returns the current state.
+          content: &extraction
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Extraction' }
+        '202':
+          description: Accepted and queued.
+          content: *extraction
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error', description: '`idempotency_key_reused`: the key belongs to a different upload' }
+        '413': { $ref: '#/components/responses/Error', description: '`file_too_large` or `payload_too_large`' }
+        '422': { $ref: '#/components/responses/Error', description: '`validation_failed`' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/schedule-extractions/{id}:
+    get:
+      summary: Get the status of an extraction
+      operationId: getScheduleExtraction
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Current state. A schedule that could not be processed also returns `200`, with `status` set to `failed`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Extraction' }
+              examples:
+                completed:
+                  value:
+                    data:
+                      id: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+                      status: completed
+                      status_url: /api/v1/schedule-extractions/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+                      expires_at: '2026-12-28T12:00:00Z'
+                      event_count: 14
+                      events_url: /api/v1/schedule-extractions/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/events
+                failed:
+                  value:
+                    data:
+                      id: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+                      status: failed
+                      status_url: /api/v1/schedule-extractions/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+                      expires_at: '2026-12-28T12:00:00Z'
+                      error:
+                        code: unreadable_file
+                        message: File 2 could not be read. Replace it with a clearer copy and try again.
+                        file_position: 2
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error', description: 'Unknown, expired, or owned by another user' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/schedule-extractions/{id}/events:
+    get:
+      summary: Get the events
+      operationId: getScheduleEvents
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Every event of the completed extraction.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Event' } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error', description: '`events_not_available`: still in progress, or failed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+components:
+  securitySchemes:
+    deviceToken: { type: http, scheme: bearer }
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    Extraction:
+      type: object
+      required: [id, status, status_url, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [pending, processing, completed, failed]
+          description: A retried extraction can return from `processing` to `pending`.
+        status_url: { type: string }
+        expires_at: { type: string, format: date-time }
+        event_count: { type: integer, description: Present when completed. }
+        events_url: { type: string, description: Present when completed. }
+        error:
+          type: object
+          description: Present when failed. `message` can be shown to the user.
+          required: [code, message, file_position]
+          properties:
+            code:
+              type: string
+              enum: [pdf_without_text, pdf_too_long, unsupported_document, unreadable_file, no_events_found, no_matching_events, temporarily_unavailable, processing_failed]
+            message: { type: string }
+            file_position:
+              type: [integer, 'null']
+              description: The 1-based position of the screenshot to replace.
+    Event:
+      type: object
+      required: [id, type, title, starts_at, ends_at, all_day, notes, url, flight]
+      properties:
+        id:
+          type: string
+          description: Identifies the event across uploads. It changes when the title or times change.
+          example: e4ff2188c1d5a8a0b1f0c3d2e4f5a6b7c8d9e0f1
+        type:
+          type: string
+          enum: [flight, duty, layover, 'off', 1in7, unknown]
+          description: A deadhead is a `duty` with `flight` details. Treat other values as `unknown`.
+        title: { type: string, example: CKS 240 LAX-AUS }
+        starts_at: { type: string, format: date-time, example: '2026-10-10T09:00:00Z' }
+        ends_at: { type: string, format: date-time, example: '2026-10-10T11:00:00Z' }
+        all_day:
+          type: boolean
+          description: When true, use only the UTC dates of `starts_at` and `ends_at`. The end date is exclusive.
+        notes: { type: string, description: Formatted plain text for the event notes. }
+        url:
+          type: [string, 'null']
+          description: Flight tracker link, following the user's tracker preference.
+        flight:
+          type: [object, 'null']
+          description: Present for flights and for deadheads with a route.
+          required: [number, origin, destination]
+          properties:
+            number: { type: [string, 'null'], example: CKS 240 }
+            origin: { type: [string, 'null'], example: LAX }
+            destination: { type: [string, 'null'], example: AUS }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code:
+              type: string
+              description: |
+                `unauthenticated`, `access_denied`, `not_found`, `rate_limited`, `server_error`, or a code
+                listed on the endpoint.
+            message:
+              type: string
+              description: Can be shown to the user. For `validation_failed`, it is the first problem found.
+            details:
+              type: [object, 'null']
+              description: Messages by field for `validation_failed`, otherwise null.
+              additionalProperties: { type: array, items: { type: string } }
+      example:
+        error: { code: unauthenticated, message: Sign in to continue., details: null }
+  responses:
+    Error:
+      description: Request error.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: '`rate_limited`, or `too_many_active_extractions` on submission.'
+      headers:
+        Retry-After:
+          schema: { type: integer }
+          description: Seconds to wait.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
