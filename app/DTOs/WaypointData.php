@@ -38,7 +38,7 @@ final readonly class WaypointData implements JsonSerializable
 
     public function label(): string
     {
-        return $this->displayLabel ?? $this->identifier;
+        return $this->kind->label() ?? $this->displayLabel ?? $this->identifier;
     }
 
     /**

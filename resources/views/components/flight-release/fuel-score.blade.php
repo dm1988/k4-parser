@@ -85,7 +85,14 @@
                                     class="text-[#4A5568] dark:text-slate-400"
                                 @endif
                             >
-                                <th class="whitespace-nowrap px-2 py-2 text-left font-bold sm:px-3" scope="row">{{ $waypoint['displayLabel'] }}</th>
+                                @if ($waypoint['isEtopsBoundary'])
+                                    <th class="whitespace-nowrap border-l-4 border-[#C5A059] px-2 py-2 text-left font-bold text-[#1B365D] sm:px-3 dark:text-[#C5A059]" scope="row">
+                                        {{ $waypoint['displayLabel'] }}
+                                        <span class="block text-xs font-normal text-[#4A5568] dark:text-slate-400">{{ $waypoint['identifier'] }}</span>
+                                    </th>
+                                @else
+                                    <th class="whitespace-nowrap px-2 py-2 text-left font-bold sm:px-3" scope="row">{{ $waypoint['displayLabel'] }}</th>
+                                @endif
                                 <td class="whitespace-nowrap px-2 py-2 max-sm:hidden sm:px-3">{{ $waypoint['legDurationMinutes'] === null ? '—' : $waypoint['legDurationMinutes'].' min' }}</td>
                                 <td class="whitespace-nowrap px-2 py-2 sm:px-3">{{ $waypoint['cumulativeDurationMinutes'] === null ? '—' : $waypoint['cumulativeDurationMinutes'].' min' }}</td>
                                 <td class="whitespace-nowrap px-2 py-2 sm:px-3">

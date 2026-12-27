@@ -321,6 +321,7 @@ class FlightReleasePageViewModelTest extends TestCase
                 'identifier' => 'FIX01',
                 'displayLabel' => 'FIX01',
                 'kind' => 'fix',
+                'isEtopsBoundary' => false,
                 'legDurationMinutes' => 5,
                 'cumulativeDurationMinutes' => 11,
                 'remainingFuel' => '147.7 k lbs',
@@ -330,6 +331,7 @@ class FlightReleasePageViewModelTest extends TestCase
                 'identifier' => 'FIX01',
                 'displayLabel' => 'FIX01',
                 'kind' => 'fix',
+                'isEtopsBoundary' => false,
                 'legDurationMinutes' => null,
                 'cumulativeDurationMinutes' => null,
                 'remainingFuel' => null,
@@ -366,6 +368,29 @@ class FlightReleasePageViewModelTest extends TestCase
         $this->assertStringContainsString('>N50W095</th>', $html);
         $this->assertStringContainsString('>CZEG (FIR)</th>', $html);
         $this->assertStringNotContainsString('>-CZEG</th>', $html);
+    }
+
+    #[Test]
+    public function it_labels_etops_entry_and_exit_rows_in_briefs_saved_before_the_labels_existed(): void
+    {
+        $payload = $this->resultPayload();
+        $payload['flight_plan_data']['waypoints'] = [
+            ['identifier' => 'POXED', 'coordinate' => 'N42 00.0 E150 00.0', 'displayLabel' => 'POXED', 'kind' => 'fix'],
+            ['identifier' => 'EENT', 'coordinate' => 'N43 17.7 E152 01.1', 'displayLabel' => 'EENT', 'kind' => 'fix'],
+            ['identifier' => 'EEXP', 'coordinate' => 'N56 48.1 W175 58.2', 'displayLabel' => 'EEXP', 'kind' => 'fix'],
+        ];
+        $model = $this->viewModel($payload);
+        $calculator = (new FuelPresenter(app(BuildFlightPlanPageData::class)->handle($payload)))->calculatorData();
+        $html = Blade::render('<x-flight-release.fuel-score :model="$model" />', ['model' => $model]);
+
+        foreach ([$model->fuelScoreWaypoints(), $calculator['waypoints']] as $waypoints) {
+            $this->assertSame(['POXED', 'EENT', 'EEXP'], array_column($waypoints, 'identifier'));
+            $this->assertSame(['POXED', 'ETOPS entry', 'ETOPS exit'], array_column($waypoints, 'displayLabel'));
+            $this->assertSame([false, true, true], array_column($waypoints, 'isEtopsBoundary'));
+        }
+
+        $this->assertMatchesRegularExpression('/<th[^>]*>\s*ETOPS entry\s*<span[^>]*>EENT<\/span>/', $html);
+        $this->assertMatchesRegularExpression('/<th[^>]*>\s*ETOPS exit\s*<span[^>]*>EEXP<\/span>/', $html);
     }
 
     #[Test]

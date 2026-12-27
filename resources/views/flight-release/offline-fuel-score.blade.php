@@ -91,7 +91,7 @@
                         <template x-for="(waypoint, index) in waypoints" :key="index">
                             <tbody class="border-t border-[#1B365D]/5 font-mono dark:border-slate-800/60" :hidden="isWaypointHidden(waypoint)" :class="isFirCrossing(waypoint) ? 'text-[#4A5568] dark:text-slate-400' : ''">
                                 <tr class="transition-colors hover:bg-[#F4F7FA] dark:hover:bg-slate-800/40">
-                                    <th scope="row" class="whitespace-nowrap px-2 py-1 text-left align-middle font-normal sm:px-3">
+                                    <th scope="row" class="whitespace-nowrap px-2 py-1 text-left align-middle font-normal sm:px-3" :class="waypoint.isEtopsBoundary ? 'border-l-4 border-[#C5A059]' : ''">
                                         <div class="flex items-center gap-2">
                                             <button type="button" x-on:click="toggleWaypoint(waypoint)" :aria-expanded="waypoint.expanded.toString()" :aria-controls="`waypoint-details-${index}`"
                                                 :aria-label="`${waypoint.expanded ? 'Collapse' : 'Expand'} details for ${waypoint.displayLabel}`"
@@ -100,7 +100,10 @@
                                                     <path d="m9 5 7 7-7 7" />
                                                 </svg>
                                             </button>
-                                            <span x-text="waypoint.displayLabel"></span>
+                                            <span>
+                                                <span :class="waypoint.isEtopsBoundary ? 'font-bold text-[#1B365D] dark:text-[#C5A059]' : ''" x-text="waypoint.displayLabel"></span>
+                                                <span :hidden="!waypoint.isEtopsBoundary" class="block text-xs text-[#4A5568] dark:text-slate-400" x-text="waypoint.identifier"></span>
+                                            </span>
                                         </div>
                                     </th>
                                     <td class="whitespace-nowrap px-2 py-1 text-right align-middle sm:px-3" x-text="plannedEta(waypoint)"></td>

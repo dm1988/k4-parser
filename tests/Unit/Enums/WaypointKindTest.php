@@ -28,6 +28,8 @@ class WaypointKindTest extends TestCase
         yield 'TOC overrides conflicting metadata' => ['TOC', 'fir', WaypointKind::Toc];
         yield 'TOD without metadata' => ['TOD', null, WaypointKind::Tod];
         yield 'TOD overrides malformed metadata' => ['TOD', [], WaypointKind::Tod];
+        yield 'ETOPS entry saved as a fix' => ['EENT', 'fix', WaypointKind::EtopsEntry];
+        yield 'ETOPS exit saved as a fix' => ['EEXP', 'fix', WaypointKind::EtopsExit];
         yield 'explicit fix' => ['FIX01', 'fix', WaypointKind::Fix];
         yield 'explicit FIR' => ['-EDWW', 'fir', WaypointKind::Fir];
         yield 'explicit TOC' => ['MARKER', 'toc', WaypointKind::Toc];

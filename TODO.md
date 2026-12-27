@@ -41,12 +41,15 @@ Priority order. Unified upload is the largest remaining change.
 
 **Constraints** — Keep the Extract Schedule and Flight Plan Brief tabs to show cached results. There is no better way to render them yet.
 
-## Flight plan: fuel score: ETOPS points promote
-Label the two rows "ETOPS entry" and "ETOPS exit", so they stand out from ordinary waypoints.
-
 # Completed Tasks
 
 Usage: keep only the 5 most recent completed tasks. Add the newest at the top, just below this line.
+
+## Completed: Label ETOPS entry and exit in Fuel
+
+- [x] The `EENT` and `EEXP` rows read "ETOPS entry" and "ETOPS exit" in Fuel and the offline fuel calculator, with a gold edge and the release code underneath. Saved briefs show the labels without a new upload, and saved calculator inputs are kept.
+
+Commit message `feat: label ETOPS entry and exit in waypoint fuel`
 
 ## Completed: Offline fuel calculator FIR boundaries
 
@@ -72,11 +75,5 @@ Commit message `test: find Livewire's $wire setup by pattern, not bundler name`
 ## Completed: Verify Flight Plan Brief uploads in production
 
 - [x] Flight Plan Brief uploads confirmed working in production (2026-12-27).
-
-Commit message `docs: mark production verification tasks complete`
-
-## Completed: Verify reserve fuel configuration
-
-- [x] Reserve fuel configuration confirmed in production (2026-12-27). Leave the 747 additive unset until approved.
 
 Commit message `docs: mark production verification tasks complete`

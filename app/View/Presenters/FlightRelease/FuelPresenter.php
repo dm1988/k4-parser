@@ -200,7 +200,7 @@ final readonly class FuelPresenter
         ];
     }
 
-    /** @return list<array{identifier: string, displayLabel: string, kind: string, legDurationMinutes: ?int, cumulativeDurationMinutes: ?int, remainingFuel: ?string, remainingFuelCalculated: bool}> */
+    /** @return list<array{identifier: string, displayLabel: string, kind: string, isEtopsBoundary: bool, legDurationMinutes: ?int, cumulativeDurationMinutes: ?int, remainingFuel: ?string, remainingFuelCalculated: bool}> */
     public function waypoints(): array
     {
         return array_map(
@@ -211,6 +211,7 @@ final readonly class FuelPresenter
                     'identifier' => $waypoint->identifier,
                     'displayLabel' => $waypoint->label(),
                     'kind' => $waypoint->kind->value,
+                    'isEtopsBoundary' => $waypoint->kind->isEtopsBoundary(),
                     'legDurationMinutes' => $waypoint->legDurationMinutes,
                     'cumulativeDurationMinutes' => $waypoint->cumulativeDurationMinutes,
                     'remainingFuel' => $this->formatFuel($waypoint->remainingFuel ?? $calculatedRemainingFuel),
@@ -222,7 +223,7 @@ final readonly class FuelPresenter
     }
 
     /**
-     * @return array{fuelUnit: ?string, takeoffFuel: array{amount: float, unit: 'kg'|'lb'}|null, startingFobPrefill: ?string, startingFobPrefillNote: ?string, estimatedLandingFuel: array{amount: float, unit: 'kg'|'lb'}|null, waypoints: list<array{identifier: string, displayLabel: string, kind: string, coordinate: ?string, tbo: ?string, legDurationMinutes: ?int, cumulativeDurationMinutes: ?int, remainingFuel: array{amount: float, unit: 'kg'|'lb'}|null, calculatedRemainingFuel: array{amount: float, unit: 'kg'|'lb'}|null}>}
+     * @return array{fuelUnit: ?string, takeoffFuel: array{amount: float, unit: 'kg'|'lb'}|null, startingFobPrefill: ?string, startingFobPrefillNote: ?string, estimatedLandingFuel: array{amount: float, unit: 'kg'|'lb'}|null, waypoints: list<array{identifier: string, displayLabel: string, kind: string, isEtopsBoundary: bool, coordinate: ?string, tbo: ?string, legDurationMinutes: ?int, cumulativeDurationMinutes: ?int, remainingFuel: array{amount: float, unit: 'kg'|'lb'}|null, calculatedRemainingFuel: array{amount: float, unit: 'kg'|'lb'}|null}>}
      */
     public function calculatorData(): array
     {
@@ -256,6 +257,7 @@ final readonly class FuelPresenter
                     'identifier' => $waypoint->identifier,
                     'displayLabel' => $waypoint->label(),
                     'kind' => $waypoint->kind->value,
+                    'isEtopsBoundary' => $waypoint->kind->isEtopsBoundary(),
                     'coordinate' => $waypoint->coordinate,
                     'tbo' => $waypoint->tbo,
                     'legDurationMinutes' => $waypoint->legDurationMinutes,

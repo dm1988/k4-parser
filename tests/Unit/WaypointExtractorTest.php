@@ -299,8 +299,8 @@ TEXT;
         $boundaries = array_values(array_filter($waypoints, static fn (array $waypoint): bool => in_array($waypoint['identifier'], ['EENT', 'EEXP'], true)));
 
         $this->assertSame([
-            ['coordinate' => 'N43 17.7 E152 01.1', 'identifier' => 'EENT', 'display_label' => 'EENT', 'kind' => 'fix', 'time' => '021', 'total_time' => '04.18', 'remaining_fuel' => '1026', 'tbo' => '0950'],
-            ['coordinate' => 'N56 48.1 W175 58.2', 'identifier' => 'EEXP', 'display_label' => 'EEXP', 'kind' => 'fix', 'time' => '024', 'total_time' => '07.12', 'remaining_fuel' => '0511', 'tbo' => '1464'],
+            ['coordinate' => 'N43 17.7 E152 01.1', 'identifier' => 'EENT', 'display_label' => 'EENT', 'kind' => 'etops_entry', 'time' => '021', 'total_time' => '04.18', 'remaining_fuel' => '1026', 'tbo' => '0950'],
+            ['coordinate' => 'N56 48.1 W175 58.2', 'identifier' => 'EEXP', 'display_label' => 'EEXP', 'kind' => 'etops_exit', 'time' => '024', 'total_time' => '07.12', 'remaining_fuel' => '0511', 'tbo' => '1464'],
         ], $boundaries);
         $this->assertSame(['POXED', 'EENT', 'PUGAL'], array_slice($identifiers, (int) array_search('POXED', $identifiers, true), 3));
         $this->assertSame(['POOFF', 'EEXP', 'PINTT'], array_slice($identifiers, (int) array_search('POOFF', $identifiers, true), 3));
