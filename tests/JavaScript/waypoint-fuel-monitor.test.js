@@ -545,7 +545,7 @@ test('an entered ATA cannot replace missing or invalid Off time', () => {
     assert.equal(monitor.etaAtaLabel(joh), '1 min late');
 });
 
-test('FIR crossings are hidden until shown and planned FOB falls back to the calculated value', () => {
+test('FIR crossings are visible by default and can be hidden or restored', () => {
     const monitor = waypointFuelMonitor({
         fuelUnit: 'lb',
         takeoffFuel: { amount: 160552, unit: 'lb' },
@@ -559,6 +559,8 @@ test('FIR crossings are hidden until shown and planned FOB falls back to the cal
     const [toc, joh, fir] = monitor.waypoints;
 
     assert.equal(monitor.firCrossingCount(), 1);
+    assert.deepEqual(monitor.waypoints.map((waypoint) => monitor.isWaypointHidden(waypoint)), [false, false, false]);
+    monitor.showFirCrossings = false;
     assert.deepEqual(monitor.waypoints.map((waypoint) => monitor.isWaypointHidden(waypoint)), [false, false, true]);
     monitor.showFirCrossings = true;
     assert.equal(monitor.isWaypointHidden(fir), false);

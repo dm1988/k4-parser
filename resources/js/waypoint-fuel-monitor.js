@@ -104,7 +104,7 @@ export const waypointFuelMonitor = (calculator) => ({
     estimatedLandingFuel: calculator.estimatedLandingFuel,
     waypoints: calculator.waypoints.map((waypoint) => ({ ...waypoint, ata: '', actualFob: '', expanded: false })),
     resetSnapshot: null,
-    showFirCrossings: false,
+    showFirCrossings: true,
 
     isFirCrossing(waypoint) {
         return waypoint.kind === 'fir';

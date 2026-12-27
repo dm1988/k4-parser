@@ -92,6 +92,12 @@ Label the two rows "ETOPS entry" and "ETOPS exit", so they stand out from ordina
 
 Usage: keep only the 5 most recent completed tasks. Add the newest at the top, just below this line.
 
+## Completed: Offline fuel calculator FIR boundaries
+
+- [x] FIR boundaries are visible when the offline fuel calculator opens. Use **Hide FIR crossings** to hide them and **Show FIR crossings** to restore them.
+
+Commit message `fix: show FIR crossings by default in the offline fuel calculator`
+
 ## Completed: 300ERSF Common messages
 
 - [x] The routine B777-300ERSF conversion notice (EO 25-01) and tire pressure deactivation notice (EO 3249-25-01) stay in dispatcher Notes without triggering maintenance alerts on Overview, Maintenance Log, or Review MEL / CDL. Additional maintenance instructions still trigger alerts.
@@ -104,14 +110,6 @@ Commit message `fix: exclude routine 300ERSF notices from maintenance alerts`
 - [x] Fuel Score calculates each UTC ETA from Off time plus cumulative flight time. Each ATA affects only its own waypoint’s early or late comparison.
 
 Commit message `fix: prevent Flight Plan menu clipping and restore Off-time-based waypoint ETAs`
-
-## Completed: Make OCR resolution configurable
-
-Outcome (2026-12-26). Flight Plan Brief pages render at `OCR_RESOLUTION_DPI` (`services.ocr.resolution_dpi`). The default is still 200 DPI, and values outside 72–600 fall back to 200. Set it to 300 for documents where small text such as registrations, flight numbers or timestamps is misread. The resolution is part of the OCR page cache key (`r{dpi}-gray-psm6`) and the 7-day document text cache key, so text read at one setting is never served at another. Changing the document key causes one re-read of each cached Flight Plan Brief, even text-only ones.
-
-This satisfies the OCR prerequisite for the [Crew Compass iPhone API](docs/PLAN_CREW_COMPASS_IPHONE_API.md). API implementation is pending. Before switching Flight Plan Brief to 300 DPI in production, compare 200 and 300 DPI on a difficult image-only fixture. The private fixtures were unavailable in this checkout. Of 62 focused PHP tests, 59 passed and 3 were skipped because the private fixtures are missing. Pint and Larastan passed.
-
-Commit message `feat: make Flight Plan OCR resolution configurable`
 
 ## Completed: Clarify Flight Release schedule presentation
 
