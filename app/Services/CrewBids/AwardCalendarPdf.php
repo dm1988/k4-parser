@@ -39,7 +39,7 @@ class AwardCalendarPdf
         $notes = $this->wrap(implode(' ', [
             'All dates and times are UTC. Gold borders mark next-month transition days. Occupied trip dates include layover/rest.',
             ...$award->warnings,
-            'Created by K4 Parser '.now('UTC')->format('Y-m-d H:i').' UTC. Not an official Kalitta document.',
+            'Created by K4 Extractor '.now('UTC')->format('Y-m-d H:i').' UTC. Not an official Kalitta document.',
         ]), 190);
         foreach ($notes as $index => $note) {
             $content .= $this->text(self::MARGIN, self::MARGIN + (count($notes) - 1 - $index) * 9 - 6, 7, $note, self::MUTED);
@@ -122,7 +122,7 @@ class AwardCalendarPdf
             }
         }
         if (count($lines) > $limit) {
-            $lines = [...array_slice($lines, 0, $limit - 1), '+ more in K4 Parser'];
+            $lines = [...array_slice($lines, 0, $limit - 1), '+ more in K4 Extractor'];
         }
         foreach ($lines as $index => $line) {
             $content .= $this->text($x + 5, $y + $height - 21 - $index * $size * 1.2, $size, $line, self::TEXT);
