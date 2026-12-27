@@ -14,6 +14,13 @@ final readonly class MaintenancePresenter
 {
     private const MAINTENANCE_NOTE_PATTERN = '/\b(?:maint(?:enance)?|mx|mel|cdl|dmi|inop(?:erative)?|deferred|defects?)\b/i';
 
+    private const CONVERSION_NOTICE_PATTERN = '/\ADUE TO THE B777-300ERSF CONVERSION, THE FOLLOWING STATUS MESSAGES MAY BE DISPLAYED: '
+        .'DETECTOR IFES SMOKE, IFES COOLING FAN, NITROGEN GEN SYS\.? THE FOLLOWING EICAS MESSAGE MAY BE DISPLAYED:? '
+        .'PASS OXYGEN LOW\.? ENGINEERING ORDER \(EO\) 25-01 COVERS THESE DIFFERENCES AND MAINTENANCE WRITE UP NOT REQUIRED\.?\z/i';
+
+    private const TIRE_PRESSURE_NOTICE_PATTERN = '/\ATIRE PRESSURE INDICATION SYSTEM DEACTIVATED BY EO 3249-25-01\.? '
+        .'THE FOLLOWING STATUS MESSAGES MAY BE DISPLAYED AND A MAINTENAN?CE WRITE UP IS NOT REQUIRED:? TIRE PRESS, TIRE PRESS SYS\.?\z/i';
+
     private const NOT_PRESENT_CARD_CLASSES = 'border-amber-500/30 border-l-4 border-l-amber-500 bg-amber-500/5 backdrop-blur dark:border-amber-400/30 dark:border-l-amber-400 dark:bg-amber-400/10';
 
     public function __construct(private ?FlightPlanPageData $pageData) {}
@@ -45,13 +52,21 @@ final readonly class MaintenancePresenter
     }
 
     /**
-     * Whether a dispatcher note mentions maintenance. A labelled entry such as
+     * Whether to surface a dispatcher note in the maintenance alert. Routine notices stay in Notes.
+     * A labelled entry such as
      * "AIRCRAFT REPETITIVE MAINTENANCE ITEMS: N/A" counts only when it lists something: an empty,
      * N/A, NA, NIL or NONE value means the dispatcher had nothing to report.
      */
     private function mentionsMaintenance(string $text): bool
     {
         if (preg_match(self::MAINTENANCE_NOTE_PATTERN, $text) !== 1) {
+            return false;
+        }
+
+        $normalized = Str::squish($text);
+
+        if (preg_match(self::CONVERSION_NOTICE_PATTERN, $normalized) === 1
+            || preg_match(self::TIRE_PRESSURE_NOTICE_PATTERN, $normalized) === 1) {
             return false;
         }
 

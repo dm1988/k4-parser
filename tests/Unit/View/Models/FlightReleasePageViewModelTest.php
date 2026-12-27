@@ -1032,6 +1032,8 @@ class FlightReleasePageViewModelTest extends TestCase
     #[Test]
     public function it_surfaces_dispatcher_notes_that_mention_maintenance_terms_but_not_other_notes(): void
     {
+        $tirePressureNotice = 'TIRE PRESSURE INDICATION SYSTEM DEACTIVATED BY EO 3249-25-01. THE FOLLOWING STATUS MESSAGES MAY BE DISPLAYED AND A MAINTENANCE WRITE UP IS NOT REQUIRED TIRE PRESS, TIRE PRESS SYS';
+        $tirePressureNoticeWithInstruction = $tirePressureNotice.'. CONTACT MX CONTROL BEFORE DEPARTURE.';
         $payload = $this->resultPayload();
         $payload['flight_plan_data']['dispatcherNotes'] = array_map(
             static fn (string $text): array => ['text' => $text],
@@ -1049,6 +1051,8 @@ class FlightReleasePageViewModelTest extends TestCase
                 'AIRCRAFT REPETITIVE MAINTENANCE ITEMS: NONE',
                 'AIRCRAFT REPETITIVE MAINTENANCE ITEMS:',
                 'OPEN MEL ITEMS: MEL 21-1 PACK',
+                mb_strtolower(str_replace('THE FOLLOWING', "\nTHE FOLLOWING", $tirePressureNotice)),
+                $tirePressureNoticeWithInstruction,
             ],
         );
 
@@ -1060,8 +1064,9 @@ class FlightReleasePageViewModelTest extends TestCase
             'CONTACT MX CONTROL BEFORE DEPARTURE',
             'MEL 21-51-01 APPLIES',
             'OPEN MEL ITEMS: MEL 21-1 PACK',
+            $tirePressureNoticeWithInstruction,
         ], $viewModel->maintenanceRelatedNotes());
-        $this->assertCount(13, $viewModel->dispatcherNotes());
+        $this->assertCount(15, $viewModel->dispatcherNotes());
     }
 
     #[Test]

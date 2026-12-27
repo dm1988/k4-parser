@@ -366,4 +366,37 @@ class MaintenanceLogTest extends FlightPlanBriefTestCase
             ->assertSet('activeTask', FlightPlanTask::Notes->value)
             ->assertSeeText('MAINTAIN FL350 UNTIL ADVISED');
     }
+
+    public function test_common_300ersf_notices_remain_in_notes_without_triggering_maintenance_alerts(): void
+    {
+        Storage::fake('user_flight_releases');
+
+        $conversionNotice = 'DUE TO THE B777-300ERSF CONVERSION, THE FOLLOWING STATUS MESSAGES MAY BE DISPLAYED: DETECTOR IFES SMOKE, IFES COOLING FAN, NITROGEN GEN SYS THE FOLLOWING EICAS MESSAGE MAY BE DISPLAYED PASS OXYGEN LOW ENGINEERING ORDER (EO) 25-01 COVERS THESE DIFFERENCES AND MAINTENANCE WRITE UP NOT REQUIRED.';
+        $tirePressureNotice = 'TIRE PRESSURE INDICATION SYSTEM DEACTIVATED BY EO 3249-25-01. THE FOLLOWING STATUS MESSAGES MAY BE DISPLAYED AND A MAINTENANCE WRITE UP IS NOT REQUIRED TIRE PRESS, TIRE PRESS SYS';
+        $tirePressureNoticeWithTypo = str_replace('MAINTENANCE', 'MAINTENACE', $tirePressureNotice);
+
+        $this->mock(ExtractFlightPlanData::class, function (MockInterface $mock) use ($conversionNotice, $tirePressureNotice, $tirePressureNoticeWithTypo): void {
+            $this->expectOnce($mock, 'extractFile')
+                ->andReturn($this->parsedFlightPlan(
+                    maintenance: [
+                        'section_present' => true,
+                        'items' => [],
+                    ],
+                    dispatcherNotes: [$conversionNotice, $tirePressureNotice, $tirePressureNoticeWithTypo],
+                ));
+        });
+
+        Livewire::actingAs(User::factory()->admin()->create())
+            ->test(FlightPlanBrief::class)
+            ->set('flightRelease', UploadedFile::fake()->create('flight-release.pdf', 120, 'application/pdf'))
+            ->assertDontSeeText('Maintenance in notes')
+            ->call('selectTask', FlightPlanTask::MaintenanceLog->value)
+            ->assertDontSeeHtml('id="maintenance-related-notes-heading"')
+            ->call('selectTask', FlightPlanTask::ReviewMelCdl->value)
+            ->assertDontSeeHtml('id="maintenance-related-notes-heading"')
+            ->call('selectTask', FlightPlanTask::Notes->value)
+            ->assertSeeText($conversionNotice)
+            ->assertSeeText($tirePressureNotice)
+            ->assertSeeText($tirePressureNoticeWithTypo);
+    }
 }
