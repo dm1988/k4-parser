@@ -2,6 +2,7 @@
 
 namespace App\Services\Schedule;
 
+use App\Enums\PageSegmentationMode;
 use App\Enums\ScheduleDocumentType;
 use App\Exceptions\ExtractSourceResolutionException;
 use App\Services\Schedule\Extractor\PdfTextExtractor;
@@ -22,8 +23,14 @@ class ScheduleInputResolver
         private readonly PdfTextExtractor $pdfTextExtractor,
     ) {}
 
-    public function resolve(?UploadedFile $file, ?string $text): array
-    {
+    /**
+     * @param  PageSegmentationMode  $pageSegmentationMode  The layout Tesseract assumes for image uploads; ignored for PDFs and pasted text.
+     */
+    public function resolve(
+        ?UploadedFile $file,
+        ?string $text,
+        PageSegmentationMode $pageSegmentationMode = PageSegmentationMode::SingleBlock,
+    ): array {
         if ($file === null) {
             $rawText = $text ?? '';
 
@@ -64,7 +71,7 @@ class ScheduleInputResolver
             ];
         }
 
-        $rawText = $this->extractTextFromImage($path);
+        $rawText = $this->extractTextFromImage($path, $pageSegmentationMode);
 
         return [
             'source' => 'image',
@@ -160,9 +167,9 @@ class ScheduleInputResolver
         return $meta === [] ? null : $meta;
     }
 
-    private function extractTextFromImage(string $path): string
+    private function extractTextFromImage(string $path, PageSegmentationMode $pageSegmentationMode): string
     {
-        $cacheKey = 'roster-source-resolver:ocr-text:'.$this->fileHash($path);
+        $cacheKey = 'roster-source-resolver:ocr-text:psm'.$pageSegmentationMode->value.':'.$this->fileHash($path);
 
         $cachedText = cache()->get($cacheKey);
 
@@ -187,7 +194,7 @@ class ScheduleInputResolver
 
         try {
             $ocrInputPath = $this->prepareImageForOcr($path, $optimizedPath);
-            $text = $this->runOcr($tesseract, $ocrInputPath);
+            $text = $this->runOcr($tesseract, $ocrInputPath, $pageSegmentationMode);
         } finally {
             $this->cleanupGeneratedFile($optimizedPath);
         }
@@ -239,13 +246,13 @@ class ScheduleInputResolver
         }
     }
 
-    private function runOcr(string $tesseract, string $path): string
+    private function runOcr(string $tesseract, string $path, PageSegmentationMode $pageSegmentationMode): string
     {
         $process = new Process([
             $tesseract,
             $path,
             'stdout',
-            '--psm', '6',
+            '--psm', (string) $pageSegmentationMode->value,
         ]);
         $process->setTimeout(30);
 

@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Enums\PageSegmentationMode;
 use App\Enums\ScheduleDocumentType;
 use App\Exceptions\ExtractSourceResolutionException;
 use App\Services\Schedule\Extractor\PdfTextExtractor;
@@ -72,7 +73,7 @@ class ScheduleInputResolverTest extends TestCase
         $before = $this->ocrTempFiles();
         $file = UploadedFile::fake()->image('roster.png', 300, 200);
         $sourcePath = $file->getRealPath();
-        $cacheKey = 'roster-source-resolver:ocr-text:'.hash_file('sha256', $sourcePath);
+        $cacheKey = 'roster-source-resolver:ocr-text:psm6:'.hash_file('sha256', $sourcePath);
 
         $result = app(ScheduleInputResolver::class)->resolve($file, null);
 
@@ -87,6 +88,23 @@ class ScheduleInputResolverTest extends TestCase
 
         $this->assertSame($result['raw_text'], $cachedResult['raw_text']);
         $this->assertFileExists($sourcePath);
+    }
+
+    public function test_the_page_segmentation_mode_is_set_per_call_and_ocr_text_is_cached_per_mode(): void
+    {
+        config()->set('services.ocr.tesseract_path', $this->tesseractScript(
+            "#!/bin/sh\n".'[ "$3" = --psm ] && printf "PSM %s" "$4"'."\n",
+        ));
+        $file = UploadedFile::fake()->image('roster.png', 300, 200);
+        $resolver = app(ScheduleInputResolver::class);
+
+        $byDefault = $resolver->resolve($file, null);
+        $automatic = $resolver->resolve($file, null, PageSegmentationMode::Automatic);
+        $singleColumn = $resolver->resolve($file, null, PageSegmentationMode::SingleColumn);
+
+        $this->assertSame('PSM 6', $byDefault['raw_text']);
+        $this->assertSame('PSM 3', $automatic['raw_text']);
+        $this->assertSame('PSM 4', $singleColumn['raw_text']);
     }
 
     public function test_it_passes_a_preprocessed_image_to_ocr(): void

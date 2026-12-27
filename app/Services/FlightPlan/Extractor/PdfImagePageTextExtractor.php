@@ -2,6 +2,7 @@
 
 namespace App\Services\FlightPlan\Extractor;
 
+use App\Enums\PageSegmentationMode;
 use App\Exceptions\FlightRouteNotFoundException;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Facades\File;
@@ -17,7 +18,7 @@ use Throwable;
  * Pages are rasterized with one pdftoppm call per contiguous page run, and
  * the resulting uncompressed grayscale PGMs are OCRed concurrently (PNG
  * compression was the dominant rendering cost). OCR text is cached by the
- * SHA-256 of the rendered image and the rendering settings, so attachments
+ * SHA-256 of the rendered image and the OCR settings, so attachments
  * repeated across releases (e.g. airport AICs) are only OCRed once per setting.
  *
  * Pages render at `services.ocr.resolution_dpi` (200 by default). Raise it to
@@ -67,8 +68,11 @@ class PdfImagePageTextExtractor
      * @param  list<int>  $pageIndexes  Zero-based page indexes.
      * @return array<int, string> OCR text keyed by zero-based page index, in ascending page order.
      */
-    public function extractPages(string $pdfPath, array $pageIndexes): array
-    {
+    public function extractPages(
+        string $pdfPath,
+        array $pageIndexes,
+        PageSegmentationMode $pageSegmentationMode = PageSegmentationMode::SingleBlock,
+    ): array {
         $tesseract = config('services.ocr.tesseract_path', '/usr/bin/tesseract');
         $pdftoppm = config('services.ocr.pdftoppm_path', '/usr/bin/pdftoppm');
 
@@ -94,7 +98,7 @@ class PdfImagePageTextExtractor
         try {
             $imagePaths = $this->renderPages($pdftoppm, $pdfPath, $pageIndexes, $resolutionDpi, $workingDirectory);
 
-            return $this->recognizePages($tesseract, $imagePaths, $resolutionDpi);
+            return $this->recognizePages($tesseract, $imagePaths, $resolutionDpi, $pageSegmentationMode);
         } catch (FlightRouteNotFoundException $exception) {
             throw $exception;
         } catch (Throwable $throwable) {
@@ -159,9 +163,9 @@ class PdfImagePageTextExtractor
      * @param  array<int, string>  $imagePaths  Image paths keyed by page index.
      * @return array<int, string>
      */
-    private function recognizePages(string $tesseract, array $imagePaths, int $resolutionDpi): array
+    private function recognizePages(string $tesseract, array $imagePaths, int $resolutionDpi, PageSegmentationMode $pageSegmentationMode): array
     {
-        $cacheKeyPrefix = self::CACHE_KEY_PREFIX.'r'.$resolutionDpi.'-gray-psm6:';
+        $cacheKeyPrefix = self::CACHE_KEY_PREFIX.'r'.$resolutionDpi.'-gray-psm'.$pageSegmentationMode->value.':';
 
         /** @var array<int, string> $cacheKeys */
         $cacheKeys = [];
@@ -188,7 +192,7 @@ class PdfImagePageTextExtractor
                 continue;
             }
 
-            $processes[$pageIndex] = $this->ocrProcess($tesseract, $imagePath);
+            $processes[$pageIndex] = $this->ocrProcess($tesseract, $imagePath, $pageSegmentationMode);
             $queuedCacheKeys[$cacheKey] = true;
         }
 
@@ -210,7 +214,7 @@ class PdfImagePageTextExtractor
             $rotatedImagePath = $this->rotateHalfTurn($imagePaths[$pageIndex]);
 
             if ($rotatedImagePath !== null) {
-                $halfTurnProcesses[$pageIndex] = $this->ocrProcess($tesseract, $rotatedImagePath);
+                $halfTurnProcesses[$pageIndex] = $this->ocrProcess($tesseract, $rotatedImagePath, $pageSegmentationMode);
             }
         }
 
@@ -241,9 +245,9 @@ class PdfImagePageTextExtractor
     /**
      * Writes `{image}.txt` and `{image}.tsv` (per-word confidence) in a single recognition pass.
      */
-    private function ocrProcess(string $tesseract, string $imagePath): Process
+    private function ocrProcess(string $tesseract, string $imagePath, PageSegmentationMode $pageSegmentationMode): Process
     {
-        $process = new Process([$tesseract, $imagePath, $this->outputBase($imagePath), '--psm', '6', 'txt', 'tsv']);
+        $process = new Process([$tesseract, $imagePath, $this->outputBase($imagePath), '--psm', (string) $pageSegmentationMode->value, 'txt', 'tsv']);
         $process->setEnv(['OMP_THREAD_LIMIT' => '1']);
         $process->setTimeout(self::OCR_TIMEOUT_SECONDS);
 

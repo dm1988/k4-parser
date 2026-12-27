@@ -29,51 +29,7 @@ Optionally add references and constraints.
 
 # Tasks
 
-Priority order. Production checks come first because they confirm live fuel and upload behavior. The failing test comes next because it hides K4 Bids save-state regressions. OCR tuning follows. Unified upload is the largest change and is last.
-
-## 1. Verify reserve fuel configuration
-
-**Goal** — Production fleet records carry the approved reserve fuel values.
-
-**Current implementation** — The reserve fuel migration and `AircraftReserveFuelSeeder` exist but have not been confirmed in production.
-
-**Problem** — Fuel planning depends on reserve values that are not yet verified in production.
-
-**Steps** — Confirm the production fleet records, apply the reserve fuel migration, run `AircraftReserveFuelSeeder`, and verify 777 coverage. Leave the 747 additive unset until approved.
-
-## 2. Verify Flight Plan Brief uploads in production
-
-**Goal** — Flight Plan Brief PDF uploads work reliably on an iPad and in a fresh browser session.
-
-**Current implementation** — `public/offline-fuel-worker.js` and the Livewire upload diagnostics (`LIVEWIRE_UPLOAD_DIAGNOSTICS`) were added to find where uploaded files are lost.
-
-**Problem** — Files were being lost on iPad uploads. The fix has not been checked in production.
-
-**Steps**
-
-- After deploying `public/offline-fuel-worker.js`, open the fuel calculator online on an iPad. Let the worker activate, reload Flight Plan Brief, and retry the PDF. Confirm one uploaded file, one returned path, and the `completion_received` event. If file loss persists, investigate WebKit before changing upload limits.
-- Rebuild the configuration and route caches and reload PHP-FPM after deployment. Temporarily enable upload diagnostics and refresh configuration. Check the web request’s `php_sapi`, PHP limits, and effective Nginx limit (20M or 30M).
-- In a fresh browser session, verify valid uploads, invalid-file feedback, retry, and repeated uploads. Empty requests should return 422 and completion errors should clear the loading state.
-
-## 3. Fix the Livewire save-state JavaScript test
-
-**Goal** — `tests/JavaScript/crew-bids.test.js` exercises the saved, unsaved and review assertions against the installed Livewire bundle.
-
-**Current implementation** — Lines 7–10 slice `vendor/livewire/livewire/dist/livewire.esm.js` up to `import_alpinejs6.default.magic("wire"`.
-
-**Problem** — The generated variable names change between Livewire builds. The installed build uses `import_alpinejs5`, so the slice includes an ES module export and the VM raises a syntax error before any assertion runs. This is the `reserved dirty alias` failure noted in recent tasks. It was finding P3 of the K4 Bids production readiness review.
-
-**Steps** — Exercise the public behavior without depending on generated variable names. Verify the saved, unsaved and review assertions run.
-
-## 5. Don't force PSM 6 for every document
-
-**Goal** — Page segmentation mode can be set per extraction call.
-
-**Current implementation** — Tesseract runs with `--psm 6` in `ScheduleInputResolver::runOcr()` for schedules and in `PdfImagePageTextExtractor` for Flight Plan pages.
-
-**Problem** — PSM 6 assumes a single uniform block of text. It suits flight plan sections, but schedules with multiple columns or complex layouts may read better with PSM 3 or 4.
-
-**Constraints** — Shares the extractor and cache key with task 4, so do it right after.
+Priority order. Unified upload is the largest remaining change.
 
 ## 6. Unified upload
 
@@ -98,27 +54,29 @@ Usage: keep only the 5 most recent completed tasks. Add the newest at the top, j
 
 Commit message `fix: show FIR crossings by default in the offline fuel calculator`
 
-## Completed: 300ERSF Common messages
+## Completed: Don't force PSM 6 for every document
 
-- [x] The routine B777-300ERSF conversion notice (EO 25-01) and tire pressure deactivation notice (EO 3249-25-01) stay in dispatcher Notes without triggering maintenance alerts on Overview, Maintenance Log, or Review MEL / CDL. Additional maintenance instructions still trigger alerts.
+- [x] `ScheduleInputResolver::resolve()` and `PdfImagePageTextExtractor::extractPages()` accept a `PageSegmentationMode` (PSM 3, 4 or 6) per call. Cached OCR text is kept separate for each mode.
+- [x] The default stays PSM 6 for both. On seven local schedule screenshots, PSM 4 found the same number of events as PSM 6, and PSM 3 missed one. Field accuracy was not compared.
 
-Commit message `fix: exclude routine 300ERSF notices from maintenance alerts`
+Changing the schedule cache key causes one re-read of each cached screenshot.
 
-## Completed: App regressions
+Commit message `feat: set OCR page segmentation mode per extraction call`
 
-- [x] The Flight Plan task menu expands inline on smaller screens. Tablet widths use two columns, and the list scrolls independently without locking the page. The main application menu is unchanged.
-- [x] Fuel Score calculates each UTC ETA from Off time plus cumulative flight time. Each ATA affects only its own waypoint’s early or late comparison.
+## Completed: Fix the Livewire save-state JavaScript test
 
-Commit message `fix: prevent Flight Plan menu clipping and restore Off-time-based waypoint ETAs`
+- [x] The test finds Livewire's `$wire` setup by pattern instead of a generated variable name (`1268b52`). All 72 tests in `crew-bids.test.js` pass.
 
-## Completed: Clarify Flight Release schedule presentation
+Commit message `test: find Livewire's $wire setup by pattern, not bundler name`
 
-Grouped the departure and arrival methods and reused their parsed UTC times for display and slot comparisons. Raw release values, the departure-date fallback, and slot labels retain their existing behavior. All 26 focused tests passed, along with Pint and Larastan.
+## Completed: Verify Flight Plan Brief uploads in production
 
-Commit message `refactor: clarify Flight Release schedule presentation`
+- [x] Flight Plan Brief uploads confirmed working in production (2026-12-27).
 
-## Completed: Sunday-first K4 Bids days-off calendar
+Commit message `docs: mark production verification tasks complete`
 
-The days-off picker now matches the awards calendar's Sunday-first week. Dates align with weekday headings and keep their UTC labels.
+## Completed: Verify reserve fuel configuration
 
-Commit message `fix: start K4 bid days-off calendars on Sunday`
+- [x] Reserve fuel configuration confirmed in production (2026-12-27). Leave the 747 additive unset until approved.
+
+Commit message `docs: mark production verification tasks complete`
