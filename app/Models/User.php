@@ -17,12 +17,17 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\URL;
+use Laravel\Sanctum\HasApiTokens;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /** @property Carbon|null $email_verification_otp_expires_at */
 #[Fillable(['name', 'email', 'airline_iata_code', 'airline_icao_code', 'flight_tracker_preference', 'crew_bid_seat_preference', 'crew_bid_fleet_preference', 'crew_bid_default_goals', 'crew_bids_access', 'crew_pay_settings', 'email_verified_at', 'password', 'remember_token', 'role', 'is_active', 'has_bought_coffee', 'last_admin_login_at', 'stripe_id', 'pm_type', 'pm_last_four', 'trial_ends_at'])]
 #[Hidden(['password', 'remember_token', 'email_verification_otp_hash', 'crew_pay_settings', 'crew_bid_employee_number', 'crew_bid_credential_epoch'])]
 class User extends Authenticatable implements FilamentUser, MustVerifyEmail
 {
+    /** @use HasApiTokens<PersonalAccessToken> */
+    use HasApiTokens;
+
     /** @use HasFactory<UserFactory> */
     use HasFactory;
 
@@ -151,6 +156,12 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
         return $this->hasMany(ExtractRequest::class);
     }
 
+    /** @return HasMany<ScheduleExtraction, $this> */
+    public function scheduleExtractions(): HasMany
+    {
+        return $this->hasMany(ScheduleExtraction::class);
+    }
+
     /** @return HasOne<FlightPlanResult, $this> */
     public function flightPlanResult(): HasOne
     {
@@ -236,6 +247,12 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
             enabled: (bool) config('features.schedule_extractor.enabled', false),
             forAllUsers: (bool) config('features.schedule_extractor.for_all_users', false),
         );
+    }
+
+    /** The iPhone API is rechecked on every request, so deactivating an account takes effect at once. */
+    public function canUseScheduleApi(): bool
+    {
+        return $this->is_active && $this->canUseScheduleExtractor();
     }
 
     public function canExportScheduleExtractorDuty(): bool

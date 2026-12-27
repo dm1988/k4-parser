@@ -10,6 +10,7 @@ use App\Services\CrewBids\CrewBidOperationGuard;
 use App\Services\CrewBids\CrewBidSecretStore;
 use App\Services\CrewBids\CrewBidVaultService;
 use App\Services\Schedule\FlightTrackerUrlGenerator;
+use App\Services\Schedule\ScheduleExtractionFiles;
 use Illuminate\Auth\Events\CurrentDeviceLogout;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
@@ -50,6 +51,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         DevCommands::artisan('queue:listen crew-bid-refreshes --queue=crew-bid-refreshes --tries=1 --timeout=240', 'bids');
+        DevCommands::artisan('queue:listen schedule-extractions --queue=schedule-extractions --tries=3 --timeout=240', 'extractions');
 
         Model::shouldBeStrict(! $this->app->isProduction());
         Auth::provider('device_remember', fn (Application $app, array $config): DeviceRememberUserProvider => new DeviceRememberUserProvider($app['hash'], $config['model']));
@@ -57,6 +59,12 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(5)->by('user:'.$request->user()?->id),
             Limit::perMinute(20)->by('ip:'.$request->ip()),
         ]);
+        RateLimiter::for('schedule-api-sign-in', fn (Request $request): array => [
+            Limit::perMinute(5)->by('account:'.Str::transliterate(Str::lower((string) $request->string('email'))).'|'.$request->ip()),
+            Limit::perMinute(20)->by('ip:'.$request->ip()),
+        ]);
+        RateLimiter::for('schedule-api-submissions', fn (Request $request): Limit => Limit::perMinute(10)->by('user:'.$request->user()?->id));
+        RateLimiter::for('schedule-api-reads', fn (Request $request): Limit => Limit::perMinute(60)->by('user:'.$request->user()?->id));
         View::composer('components.crew-bids.portal-credentials', function (\Illuminate\View\View $view): void {
             $user = request()->user();
             $connection = ['connected' => false, 'unlocked' => false, 'hint' => null];
@@ -77,10 +85,15 @@ class AppServiceProvider extends ServiceProvider
             }
             if ($user->wasChanged('password')) {
                 RememberToken::query()->where('user_id', $user->id)->delete();
+                $user->tokens()->delete();
             }
             if ($user->wasChanged('password') && app(CrewBidVaultService::class)->loginRehashOwner === $user->id) {
                 app(CrewBidVaultService::class)->loginRehashOwner = null;
             }
+        });
+        User::deleting(function (User $user): void {
+            app(ScheduleExtractionFiles::class)->purgeFor($user);
+            $user->tokens()->delete();
         });
         Event::listen(Validated::class, function (Validated $event): void {
             if ($event->user instanceof User) {
@@ -105,6 +118,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Gate::define('use-schedule-extractor', fn (User $user): bool => $user->canUseScheduleExtractor());
+        Gate::define('use-schedule-api', fn (User $user): bool => $user->canUseScheduleApi());
         Gate::define('export-schedule-extractor-duty', fn (User $user): bool => $user->canExportScheduleExtractorDuty());
         Gate::define('use-flight-release', fn (User $user): bool => $user->canUseFlightRelease());
         Gate::define('use-crew-bids', fn (User $user): bool => $user->canUseCrewBids());

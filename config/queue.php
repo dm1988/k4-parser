@@ -40,6 +40,15 @@ return [
             'after_commit' => true,
         ],
 
+        'schedule-extractions' => [
+            'driver' => 'database',
+            'connection' => env('DB_QUEUE_CONNECTION'),
+            'table' => env('DB_QUEUE_TABLE', 'jobs'),
+            'queue' => 'schedule-extractions',
+            'retry_after' => 300,
+            'after_commit' => true,
+        ],
+
         'sync' => [
             'driver' => 'sync',
         ],

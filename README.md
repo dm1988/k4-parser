@@ -140,6 +140,8 @@ Never commit `.env`; it contains machine-specific settings and secrets. The most
 | `CREW_BIDS_SECRETS_HOST`, `CREW_BIDS_SECRETS_PORT` | Dedicated volatile Redis service shared by web and bid workers; required for authenticated K4 operations, including one-off logins |
 | `CREW_BIDS_SECRETS_USERNAME`, `CREW_BIDS_SECRETS_PASSWORD`, `CREW_BIDS_SECRETS_TLS` | Secret-service identity and verified TLS; authentication and TLS are mandatory outside local/testing |
 | `CREW_BIDS_SECRETS_RUNTIME_ATTESTED` | Defaults to `false`; outside local/testing, explicitly attest that the host, logging, swap, dumps, backup and replication controls below have been verified |
+| `FEATURES_SCHEDULE_API_ENABLED` | Enable the Crew Compass iPhone API; defaults to `false`. Requires the `schedule-extractions` worker and the scheduler. See [iPhone API](#iphone-api) |
+| `SCHEDULE_API_*` | iPhone API token lifetime, retention, active-upload, request-size, PDF-page and image-pixel limits; defaults are in `config/schedule.php` |
 | `MAIL_MAILER`, `MAIL_*` | Account email, announcements and system alerts. The example environment uses the `log` mailer |
 | `MAIL_ADMIN_ADDRESS` | Recipient for scheduled system-health alerts; must be a valid email address |
 | `APP_PORT`, `VITE_PORT` | Optional host ports for the Docker web and Vite services |
@@ -190,6 +192,19 @@ Verify the local dedicated service with synthetic data only:
 
 Expected settings are empty `save`, `appendonly=no`, `slowlog-log-slower-than=-1` and `slowlog-max-len=0`. The opt-in integration tests also exercise atomic claiming/CAS, rejection of the ordinary Redis backend, and ACL denial of SAVE/BGSAVE/CONFIG SET and out-of-prefix access. Without the opt-in variable, infrastructure-dependent cases are skipped. No new scheduled command or queue was added; the existing bid worker processes these grants.
 
+## iPhone API
+
+The Crew Compass iPhone app uploads a schedule and reads its events through `/api/v1`. The [OpenAPI contract](docs/CREW_COMPASS_IPHONE_API.yml) defines every endpoint, limit and error code. Users sign in with their existing account and receive a 30-day device token. Access is rechecked on every request, and a password change revokes all of a user's devices.
+
+To enable it:
+
+1. Run `php artisan migrate`.
+2. Start the `schedule-extractions` [worker](#workers) and make sure the [scheduler](#scheduler) runs, because it enforces the 24-hour retention.
+3. Check that the proxy accepts request bodies of at least 18 MB (`client_max_body_size` in nginx), and that PHP-FPM has `post_max_size` of at least `18M`, `upload_max_filesize` to at least `12M`, and `max_file_uploads` to at least `5`.
+4. Set `FEATURES_SCHEDULE_API_ENABLED=true`, rebuild the configuration cache and restart workers.
+
+Uploads and events are kept in `storage/app/private/schedule_extractions`. Web and worker processes must share that directory and the database.
+
 ## Testing
 
 Run focused tests with the isolated in-memory SQLite database required by `Tests\TestCase`:
@@ -229,7 +244,7 @@ A typical release should:
 4. Ensure `storage` and `bootstrap/cache` are writable by the application user.
 5. Run `php artisan migrate --force` during the release process.
 6. Cache framework metadata with `php artisan optimize`.
-7. Run supervised workers for the default queue, `crew-bid-refreshes`, and `broadcasts` when announcements are queued. The bid worker is required independently of `QUEUE_CONNECTION`. See [Workers](#workers) for the exact commands and shutdown limits. Restart workers after each release with `php artisan queue:restart`; the process manager must relaunch them.
+7. Run supervised workers for the default queue, `crew-bid-refreshes`, `schedule-extractions` when the iPhone API is enabled, and `broadcasts` when announcements are queued. The bid worker is required independently of `QUEUE_CONNECTION`. See [Workers](#workers) for the exact commands and shutdown limits. Restart workers after each release with `php artisan queue:restart`; the process manager must relaunch them.
 8. Configure the scheduler to run `php artisan schedule:run` every minute. See [Scheduler](#scheduler) for task frequencies and conditions. All web/worker/scheduler processes must use the same database, shared cache, cache prefix and persistent `APP_KEY`.
 
 Back up MySQL before migrations, terminate TLS at the proxy or platform edge, and keep the application key and API credentials outside the image and source repository.
@@ -256,6 +271,7 @@ Discover all installed commands and the full arguments/options for any command:
 | --- | --- |
 | `parse:schedule {file}` | Extract a Trip Information PDF and print extracted data and parsed schedule JSON, including flight DTOs when available. Requires a readable file. Missing files return `1`; extraction failures return `2`. A flight-DTO-only failure emits a warning while preserving parsed schedule output |
 | `app:cleanup-user-uploads` | Delete files older than five days from the configured `user_uploads` and `user_flight_releases` disks. Runs immediately; there is no dry-run option |
+| `schedule-extractions:maintain` | Purge expired iPhone API extractions, delete abandoned uploads and OCR images, requeue uploads left pending for 15 minutes, and fail uploads whose worker died |
 | `system:check-alerts` | Check storage free space, signups and extraction volume. Requires valid `MAIL_ADMIN_ADDRESS`; matching alerts dispatch `SystemAlertNotification` on the default queue. Disk thresholds: warning below 20%, critical below 10%. Volume warnings require more than six times the historical daily maximum, using the preceding 30-day history. Critical alerts are throttled for one hour; warnings for 12 hours |
 | `crew-bids:import-portal [--period=YYYY-MM] [--fleet=747\|777] [--admin-id=ID]` | Download and validate Lines PDF, Trips PDF and Overview XLSX directly from the public portal. Period defaults to next UTC month; fleet defaults to both; administrator defaults to `CREW_BIDS_PORTAL_IMPORT_ADMIN_ID`. Requires an active, verified administrator with K4 Bids access. Runs synchronously in the CLI/scheduler, independently of the shared-refresh job |
 | `crew-bids:discover-portal [--lines=F1,R2]` | Interactive portal inspection using hidden employee-number/password prompts. Does not submit or change bids. Optional comma-separated local IDs allow an offline eligibility comparison. Reports structure rather than credential/page values. Discovery does not establish submission acceptance or official eligibility |
@@ -318,6 +334,7 @@ A **connection** selects a backend/configuration; a **queue** selects a named st
 | --- | --- | --- | --- |
 | `App\Jobs\RefreshSubmittedBids` | Compare with K4 → Refresh from K4 | `crew-bid-refreshes` connection → `crew-bid-refreshes` queue | One attempt, 240-second timeout; fresh credentials required after failure/expiry |
 | `App\Jobs\RefreshCrewBidSnapshot` | Refresh shared bids / prepare PDF or Excel on My bid predictions | Explicit `crew-bid-refreshes` → `crew-bid-refreshes` | One attempt; 240-second job timeout; fail on timeout; 300-second database reservation. Encrypted queue payload contains a temporary credential reference, not the portal password |
+| `App\Jobs\ProcessScheduleExtraction` | Upload through the iPhone API | `schedule-extractions` connection → `schedule-extractions` queue | Three attempts, 10- and 30-second delays, for transient failures only; 240-second timeout, 300-second reservation. The payload holds only the extraction UUID |
 | `App\Mail\SecurityUpdateAnnouncement` via Laravel `SendQueuedMailable` | `mail:security-update` | Configured default connection → default queue for review copies, `broadcasts` for full sends | Five attempts; retry delays of 60, 120, 300 and 600 seconds |
 | `App\Mail\VersionOneAnnouncement` via Laravel `SendQueuedMailable` | `mail:version-one` | Configured default connection → default queue for previews, `broadcasts` for full sends | Five attempts; same retry delays |
 | `App\Notifications\SystemAlertNotification` via Laravel `SendQueuedNotifications` | `system:check-alerts` when a threshold is reached | Configured default connection → default queue | Attempts/timeouts come from the worker; alert delivery uses email |
@@ -363,6 +380,9 @@ Run each required worker in a separate terminal or supervised process:
 # Shared-bid reports and exports: explicit connection AND queue
 ./vendor/bin/sail artisan queue:work crew-bid-refreshes --queue=crew-bid-refreshes --tries=1 --timeout=240
 
+# iPhone API uploads: explicit connection AND queue
+./vendor/bin/sail artisan queue:work schedule-extractions --queue=schedule-extractions --tries=3 --timeout=240
+
 # Default connection/queue: system alerts and announcement review copies
 ./vendor/bin/sail artisan queue:work --tries=1 --timeout=60
 
@@ -403,7 +423,7 @@ Neither group starts a `broadcasts` worker. Start one explicitly when testing a 
 
 ### Production supervision and releases
 
-Keep the three worker commands above under Supervisor, systemd or the hosting platform's process manager, using `php artisan ...` inside the production application's working directory. Enable automatic restart and log capture. Allow more than 240 seconds for a bid worker to stop gracefully (for example, Supervisor `stopwaitsecs=330`), and ensure host/container shutdown limits honor that grace period. The included Sail Supervisor configuration starts only the web process; it is not a production queue-worker configuration.
+Keep the worker commands above under Supervisor, systemd or the hosting platform's process manager, using `php artisan ...` inside the production application's working directory. Enable automatic restart and log capture. Allow more than 240 seconds for a bid worker to stop gracefully (for example, Supervisor `stopwaitsecs=330`), and ensure host/container shutdown limits honor that grace period. The included Sail Supervisor configuration starts only the web process; it is not a production queue-worker configuration.
 
 After deploying code/configuration, signal all workers using the same shared cache:
 
@@ -445,6 +465,8 @@ The scheduler runs commands directly; queue workers separately deliver any jobs 
 | Scheduled command | Effective cadence | Conditions and overlap behavior |
 | --- | --- | --- |
 | `app:cleanup-user-uploads` | Daily at 00:00 UTC | Deletes uploads older than five days. No `onOneServer`/overlap guard is configured; use one scheduler instance for this task |
+| `schedule-extractions:maintain` | Every five minutes | `onOneServer()` with a ten-minute overlap lock. Enforces iPhone API retention, so it must run wherever the API is enabled |
+| `sanctum:prune-expired --hours=24` | Daily at 00:00 UTC | Deletes device tokens a day after they expire; `onOneServer()` |
 | `system:check-alerts` | Hourly at minute 00 UTC | Requires `MAIL_ADMIN_ADDRESS`; `onOneServer()` and `withoutOverlapping()` use cache locks. Alerts then need the default queue worker |
 | `crew-bids:import-portal` | Hourly at minute 00 UTC on UTC days 8–16 inclusive; otherwise at 00:00, 06:00, 12:00 and 18:00 UTC | Requires `CREW_BIDS_PORTAL_IMPORT_ENABLED=true` and a valid import administrator. Uses `onOneServer()` plus a ten-minute scheduler overlap lock, with an additional per-package import lock |
 
@@ -491,6 +513,7 @@ Application behavior is defined by [console commands](app/Console/Commands), [sc
 | --- | --- |
 | general | `about`, `clear-compiled`, `completion`, `db`, `dev`, `docs`, `down`, `env`, `help`, `inspire`, `list`, `migrate`, `optimize`, `pail`, `reload`, `serve`, `sloppy`, `test`, `tinker`, `up` |
 | app | `app:cleanup-user-uploads` |
+| schedule-extractions | `schedule-extractions:maintain` |
 | auth | `auth:clear-resets` |
 | boost | `boost:add-skill`, `boost:install`, `boost:list-skills`, `boost:mcp`, `boost:update` |
 | breeze | `breeze:install` |

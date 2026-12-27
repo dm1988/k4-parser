@@ -50,6 +50,13 @@ return [
             'report' => false,
         ],
 
+        'schedule_extractions' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/schedule_extractions'),
+            'throw' => true,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

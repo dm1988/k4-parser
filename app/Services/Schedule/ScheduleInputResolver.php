@@ -4,6 +4,7 @@ namespace App\Services\Schedule;
 
 use App\Enums\PageSegmentationMode;
 use App\Enums\ScheduleDocumentType;
+use App\Enums\ScheduleExtractionError;
 use App\Exceptions\ExtractSourceResolutionException;
 use App\Services\Schedule\Extractor\PdfTextExtractor;
 use Illuminate\Http\UploadedFile;
@@ -25,11 +26,13 @@ class ScheduleInputResolver
 
     /**
      * @param  PageSegmentationMode  $pageSegmentationMode  The layout Tesseract assumes for image uploads; ignored for PDFs and pasted text.
+     * @param  bool  $retainText  Whether text read from an image may be cached and included in logged failures.
      */
     public function resolve(
         ?UploadedFile $file,
         ?string $text,
         PageSegmentationMode $pageSegmentationMode = PageSegmentationMode::SingleBlock,
+        bool $retainText = true,
     ): array {
         if ($file === null) {
             $rawText = $text ?? '';
@@ -56,7 +59,7 @@ class ScheduleInputResolver
             $rawText = trim($pdfData['text']);
 
             if ($rawText === '') {
-                throw ExtractSourceResolutionException::forFile('No readable text was found in the PDF. Upload a PDF with selectable text or paste the schedule text.');
+                throw ExtractSourceResolutionException::forFile('No readable text was found in the PDF. Upload a PDF with selectable text or paste the schedule text.', reason: ScheduleExtractionError::PdfWithoutText);
             }
 
             $documentType = $this->detectPdfType($rawText);
@@ -71,7 +74,7 @@ class ScheduleInputResolver
             ];
         }
 
-        $rawText = $this->extractTextFromImage($path, $pageSegmentationMode);
+        $rawText = $this->extractTextFromImage($path, $pageSegmentationMode, $retainText);
 
         return [
             'source' => 'image',
@@ -126,7 +129,7 @@ class ScheduleInputResolver
         * still requires several format-specific markers.
         */
         if ($highestScore < 8 || count($matches) !== 1) {
-            throw ExtractSourceResolutionException::forFile('The PDF type could not be identified. Upload either a Published Roster or Trip Information PDF.');
+            throw ExtractSourceResolutionException::forFile('The PDF type could not be identified. Upload either a Published Roster or Trip Information PDF.', reason: ScheduleExtractionError::UnsupportedDocument);
         }
 
         return ScheduleDocumentType::from($matches[0]);
@@ -167,11 +170,11 @@ class ScheduleInputResolver
         return $meta === [] ? null : $meta;
     }
 
-    private function extractTextFromImage(string $path, PageSegmentationMode $pageSegmentationMode): string
+    private function extractTextFromImage(string $path, PageSegmentationMode $pageSegmentationMode, bool $retainText): string
     {
         $cacheKey = 'roster-source-resolver:ocr-text:psm'.$pageSegmentationMode->value.':'.$this->fileHash($path);
 
-        $cachedText = cache()->get($cacheKey);
+        $cachedText = $retainText ? cache()->get($cacheKey) : null;
 
         if (is_string($cachedText) && $cachedText !== '') {
             return $cachedText;
@@ -183,6 +186,7 @@ class ScheduleInputResolver
             throw ExtractSourceResolutionException::forFile(
                 'Image text extraction is temporarily unavailable. Try again later or paste the schedule text.',
                 new RuntimeException("Tesseract is not executable at {$tesseract}."),
+                ScheduleExtractionError::TemporarilyUnavailable,
             );
         }
 
@@ -194,7 +198,7 @@ class ScheduleInputResolver
 
         try {
             $ocrInputPath = $this->prepareImageForOcr($path, $optimizedPath);
-            $text = $this->runOcr($tesseract, $ocrInputPath, $pageSegmentationMode);
+            $text = $this->runOcr($tesseract, $ocrInputPath, $pageSegmentationMode, $retainText);
         } finally {
             $this->cleanupGeneratedFile($optimizedPath);
         }
@@ -203,7 +207,9 @@ class ScheduleInputResolver
             throw ExtractSourceResolutionException::forFile('OCR did not find any text in that image. Try a clearer screenshot or paste the text manually.');
         }
 
-        cache()->put($cacheKey, $text, now()->addDays(30));
+        if ($retainText) {
+            cache()->put($cacheKey, $text, now()->addDays(30));
+        }
 
         return $text;
     }
@@ -246,7 +252,7 @@ class ScheduleInputResolver
         }
     }
 
-    private function runOcr(string $tesseract, string $path, PageSegmentationMode $pageSegmentationMode): string
+    private function runOcr(string $tesseract, string $path, PageSegmentationMode $pageSegmentationMode, bool $retainText): string
     {
         $process = new Process([
             $tesseract,
@@ -263,7 +269,8 @@ class ScheduleInputResolver
         } catch (ProcessFailedException|ProcessTimedOutException $exception) {
             throw ExtractSourceResolutionException::forFile(
                 'OCR failed. Try a sharper roster screenshot or paste the extracted text instead.',
-                $exception,
+                // A failed process quotes its output, which can hold text from the schedule.
+                $retainText ? $exception : new RuntimeException('Tesseract failed with exit code '.($process->getExitCode() ?? 'none').'.'),
             );
         }
     }
