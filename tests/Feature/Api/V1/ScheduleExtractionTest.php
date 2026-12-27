@@ -189,7 +189,7 @@ class ScheduleExtractionTest extends TestCase
         $this->withDeviceToken(User::factory()->create());
 
         $this->submit([UploadedFile::fake()->create('a.pdf', 12289, 'application/pdf')])->assertStatus(413)->assertJsonPath('error.code', 'file_too_large');
-        $this->submit([UploadedFile::fake()->create('a.pdf', 1, 'application/pdf')], server: ['CONTENT_LENGTH' => 64 * 1024 * 1024 + 1])
+        $this->submit([UploadedFile::fake()->create('a.pdf', 1, 'application/pdf')], server: ['CONTENT_LENGTH' => 18 * 1024 * 1024 + 1])
             ->assertStatus(413)
             ->assertJsonPath('error.code', 'payload_too_large');
 

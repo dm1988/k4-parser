@@ -86,7 +86,7 @@ paths:
                   maxItems: 5
                   description: |
                     One PDF of at most 5 pages, or one to five JPEG, PNG, or WebP images in reading order. Each file is at
-                    most 12 MB, the whole request 64 MB, and each image 15 megapixels. The extension must
+                    most 12 MB, the whole request 18 MB, and each image 15 megapixels. The extension must
                     match the contents.
                   items: { type: string, format: binary }
                 'event_types[]':

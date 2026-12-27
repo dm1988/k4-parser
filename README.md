@@ -200,7 +200,7 @@ To enable it:
 
 1. Run `php artisan migrate`.
 2. Start the `schedule-extractions` [worker](#workers) and make sure the [scheduler](#scheduler) runs, because it enforces the 24-hour retention.
-3. Allow 64 MB request bodies at the proxy, and set PHP `post_max_size` to at least `64M`, `upload_max_filesize` to at least `12M`, and `max_file_uploads` to at least `5`.
+3. Check that the proxy accepts request bodies of at least 18 MB (`client_max_body_size` in nginx), and that PHP-FPM has `post_max_size` of at least `18M`, `upload_max_filesize` to at least `12M`, and `max_file_uploads` to at least `5`.
 4. Set `FEATURES_SCHEDULE_API_ENABLED=true`, rebuild the configuration cache and restart workers.
 
 Uploads and events are kept in `storage/app/private/schedule_extractions`. Web and worker processes must share that directory and the database.
