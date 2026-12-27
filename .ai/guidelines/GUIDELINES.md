@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-K4 Parser is a Laravel application for parsing crew roster and schedule documents, reviewing fleet activity, and exporting parsed events as iCalendar data.
+K4 Extractor is a Laravel application for parsing crew roster and schedule documents, reviewing fleet activity, and exporting parsed events as iCalendar data.
 
 The project is focused on automating the handling of crew scheduling and fleet activity information from documents into structured, reviewable data.
 

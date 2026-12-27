@@ -1,6 +1,6 @@
-# K4 Parser
+# K4 Extractor
 
-K4 Parser is a Laravel application for parsing crew roster and schedule documents, reviewing fleet activity, and exporting parsed events as iCalendar data. It can run locally with SQLite or in Docker with MySQL and Redis.
+K4 Extractor is a Laravel application for parsing crew roster and schedule documents, reviewing fleet activity, and exporting parsed events as iCalendar data. It can run locally with SQLite or in Docker with MySQL and Redis.
 
 [![Continuous Integration](https://github.com/dm1988/k4-parser/actions/workflows/ci.yml/badge.svg)](https://github.com/dm1988/k4-parser/actions/workflows/ci.yml)
 
@@ -48,7 +48,7 @@ cp .env.example .env
 Configure `.env` for the Compose services:
 
 ```dotenv
-APP_NAME="K4 Parser"
+APP_NAME="K4 Extractor"
 APP_URL=http://localhost
 
 DB_CONNECTION=mysql

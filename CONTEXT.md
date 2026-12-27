@@ -13,36 +13,63 @@ Use **K4 Extractor** when referring to this repository or application. Use **Cre
 
 ## Users and jobs to be done
 
-The primary user is a flight crew member working from schedule and flight-plan documents. They need to:
+The primary user is a flight crew member working from schedules, flight releases, and monthly bid packages, often on a phone or iPad. They need to:
 
-- convert Jeppesen Crew Access schedule data into calendar-ready events;
-- review flights, duties, layovers, hotels, crew, aircraft, and local times;
-- export a full schedule, a single event, or an eligible flight-duty block as iCalendar data;
-- extract an operational route and related flight-plan details from a PDF;
-- complete these tasks quickly on desktop or mobile without exposing uploaded documents.
+- **Plan the month:** compare bid lines against personal priorities, rank them, submit the bid, and see what was awarded.
+- **Manage the schedule:** turn Jeppesen Crew Access data into reviewable flights, duties, layovers, and hotels, then export them to a calendar.
+- **Prepare the flight:** get from a flight release PDF to the values each preflight task needs, without searching the document.
+- **Operate the flight:** track fuel against the plan, including without a connection, and record delay times for reporting.
 
-Administrators also review application usage and manage reference data through Filament.
+Across all of these, they need to finish quickly, see where data is missing or uncertain, and keep their documents, credentials, and bids private.
+
+Administrators use Filament to manage users, reference data, bid packages, and awards, and to review usage and processing metrics.
 
 ## Core workflows
 
+Each workflow has its own feature flag and entitlement gate. Treat them as separate products when changing access, metrics, billing, or navigation.
+
 ### Schedule Extractor
 
-The authenticated Livewire workflow accepts supported documents or pasted text, parses roster data, enriches airport information, presents typed event cards, and caches the result for scoped calendar exports.
+Turns a schedule into calendar events.
 
-Typical flow:
-
-1. Validate uploaded PDFs or images, or accept pasted schedule text.
-2. Resolve and parse the source through the schedule services.
-3. Map parsed data into DTOs and attach per-event download identifiers.
+1. Accept a PDF, one or more screenshots, or pasted schedule text.
+2. Read selectable text from PDFs and use OCR for screenshots.
+3. Parse and merge the sources into typed events. If some files fail, keep the usable results and report the failures.
 4. Enrich supported airports outside Blade views.
-5. Cache the result under a parse key associated with the current session.
-6. Present view models for review and filtered iCalendar export.
+5. Cache the result temporarily under a parse key scoped to the current session and user.
+6. Present event cards for review and export the full schedule, a single event, or an eligible flight-duty block as iCalendar data. Duty export has its own gate.
 
 ### Flight Plan Brief
 
-The authenticated flight-plan workflow accepts a PDF, stores it temporarily, extracts structured flight-plan data, formats the ICAO route for display, records the extraction result, and deletes the uploaded file in a `finally` block.
+Turns a flight release PDF into a task-by-task preflight brief.
 
-This feature has its own master flag and entitlement gate. Treat it as distinct from the Schedule Extractor when changing access, metrics, billing, or navigation.
+1. Accept one PDF and store it temporarily. Read its text, using OCR for image-only pages.
+2. Build and save the structured brief, then delete the stored PDF whether extraction succeeds or fails. Extracted text stays in the application cache for a limited time.
+3. Open on Overview, with separate pages for maintenance, envelope, flight init, FMS, slot times, fuel, ETOPS, weather, weight and balance, delay reporting, and dispatcher notes. `FlightPlanTask` is the source of truth for the task list.
+4. Mark data that is not present in the release separately from data that is not supported yet.
+
+Each user has one current brief. A new release replaces it, including any ramp fuel the pilot entered.
+
+Two parts extend beyond the brief:
+
+- **Offline fuel calculator:** opened online first, then usable without a connection to compare actual fuel and times with the plan.
+- **Delay reporting:** saves UTC observations as they are entered and produces report text. Delay history is separate from the current brief.
+
+### K4 Bids
+
+Supports the monthly bid from package to award. Access is granted per user.
+
+1. Administrators import and publish a bid package for a month and fleet.
+2. The crew member chooses a seat and fleet, sets goals and days off, and filters and compares lines.
+3. They build a private, ordered bid list. Goals and filters help find lines but never reorder the saved list.
+4. Predictions estimate which lines they may hold. Present these as estimates, never as expected awards.
+5. When submission is enabled, the crew member reviews the exact replacement against the Kalitta portal and confirms it before anything is sent. If the outcome is unknown, check the portal report before trying again.
+6. When bidding closes, the saved list locks. Sandbox mode allows practice on a copy without changing the saved list or submitting a bid.
+7. Published awards show the assigned line and crew on a calendar, with iCalendar and PDF export.
+
+Saving a list in the app does not submit it to Kalitta. Keep the two states distinct in UI copy. Portal passwords are used only for the requested operation unless the crew member saves them in the optional encrypted vault, which must be unlocked for each session.
+
+See `docs/CREW_BIDS.md` for remaining bid work and `README.md` for credential handling and workers.
 
 ## Domain language
 
@@ -75,20 +102,46 @@ This feature has its own master flag and entitlement gate. Treat it as distinct 
 
 **International Flight** - A flight where the departure airport and arrival airport (or intermediate technical/operational stops) are located in different sovereign countries or territories, requiring clearance through international customs, immigration, and agricultural control authorities (e.g., PANC to NRT, or CONUS to YVR).
 
+### Bidding terms
+
+- **Bid package** - The published lines, trips, and overview for one month and fleet. Corrections arrive as a new revision.
+- **Bid line** - A month of assigned flying or reserve that a crew member bids for as a unit.
+- **Pairing / trip** - A linked sequence of flights and duties within a line. It can continue past the end of the month.
+- **Reserve line** - A line of reserve duty instead of scheduled flying.
+- **Seat** - The position being bid: Captain (`CA`) or First Officer (`FO`).
+- **Bid period** - The month a package covers.
+- **Bid window** - The time Kalitta accepts bids for a period and fleet. The app shows it as open, closed, or unconfirmed.
+- **Bid list** - The crew member's private, ordered choices saved in the app. It is not a submitted bid.
+- **Submitted bid** - The ordered choices recorded by the Kalitta portal.
+- **Shared bids** - Submitted bids of other crew members, read from the portal and used for predictions.
+- **Seniority** - A pilot's position on the imported seniority list. Predictions assign lines in this order.
+- **Current hold** - The first line in the crew member's bid order that is projected to be available after more senior bids. It is a projection and can change until bidding closes.
+- **Award** - The line assigned in the published awards report. Only an award confirms the result.
+- **Published line guarantee** - The credit published for a line in the package. It is not a personal pay calculation.
+- **Base pairing credit** - The total published credit of a line's pairings. It can differ from the line guarantee.
+- **Carry-in / transition days** - Days when a trip continues into the next month.
+
 Prefer these established terms in UI copy, class names, tests, and documentation. Do not introduce near-synonyms when an existing term is accurate.
 
 ## Architecture map
 
 - `app/Livewire/ScheduleExtractor.php` owns the interactive schedule extraction state and authorization boundary.
 - `app/Services/Schedule/` contains source resolution, parsing, airport resolution, and enrichment.
-- `app/Services/FlightPlan/` contains flight-plan extraction behavior.
+- `app/Livewire/FlightPlanBrief.php` owns flight release upload, the current brief, and task navigation. `FlightDelayForm.php` handles delay reporting.
+- `app/Services/FlightPlan/` contains flight-plan text extraction, field parsing, and calculations.
+- `resources/js/` and `public/offline-fuel-worker.js` contain browser behavior, including the offline fuel calculator.
+- `app/Livewire/CrewBids.php` owns the bid workspace. `CrewBidPredictions.php` presents predictions.
+- `app/Services/CrewBids/` contains package and award parsing, line browsing, pay estimates, predictions, portal access, and the credential vault.
+- `app/Http/Controllers/` handles exports, bid submission and sync, the credential vault, delay history, and the offline calculator page.
+- `app/Jobs/` runs portal bid checks and closing-bid forecasts in the background.
+- `app/Services/Infrastructure/` stores extraction results and records extraction requests.
 - `app/Services/Calendar/` and `app/Exports/` build calendar payloads and events.
 - `app/Actions/` coordinates reusable application workflows.
 - `app/DTOs/` and `app/ValueObjects/` carry parsed domain data.
-- `app/View/Models/` converts domain data into display-ready values.
+- `app/View/Models/` and `app/View/Presenters/` convert domain data into display-ready values.
 - `resources/views/components/` contains reusable Blade UI.
 - `resources/views/livewire/` contains Livewire presentation.
-- `app/Filament/` contains administrative resources and metrics.
+- `app/Filament/` contains administrative resources and metrics, including bid package and award management.
 - `tests/Feature/` covers HTTP, Livewire, components, authorization, and integration behavior.
 - `tests/Unit/` covers parsers, services, DTOs, value objects, and view models.
 
@@ -139,12 +192,12 @@ The interface should feel operational, calm, and trustworthy rather than decorat
 
 ## Technical baseline
 
-- Laravel 13 on PHP 8.5 in the Sail development image
-- Livewire 4 for the schedule extraction interaction
+- Laravel 13 on PHP 8.4 in the Sail development image
+- Livewire 4 for the interactive workflows
 - Filament 5 for administration
 - Laravel Cashier 16 for Stripe billing work
-- Tailwind CSS 3, Alpine.js 3, and Vite 8 for the frontend
-- MySQL 8.4 and Redis in the default Sail stack
+- Tailwind CSS 4, Alpine.js 3, and Vite 8 for the frontend
+- MySQL 8.4 and Redis in the default Sail stack, with a separate in-memory Redis service for bid credentials
 - PHPUnit 12, Pint, and Larastan for verification
 
 Do not change dependencies or introduce new architectural layers without an explicit requirement.
