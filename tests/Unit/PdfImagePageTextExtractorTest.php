@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Enums\PageSegmentationMode;
 use App\Exceptions\FlightRouteNotFoundException;
 use App\Services\FlightPlan\Extractor\PdfImagePageTextExtractor;
 use Illuminate\Cache\ArrayStore;
@@ -89,6 +90,31 @@ class PdfImagePageTextExtractorTest extends TestCase
         $this->assertStringStartsWith('-f 1 -l 1 -r 200 -gray /tmp/release.pdf ', $calls[0]);
         $this->assertStringStartsWith('-f 1 -l 1 -r 300 -gray /tmp/release.pdf ', $calls[1]);
         $this->assertSame('runrun', file_get_contents($ocrRunLog));
+    }
+
+    public function test_the_page_segmentation_mode_is_set_per_call_and_ocr_text_is_cached_per_mode(): void
+    {
+        config()->set('services.ocr.pdftoppm_path', $this->pdftoppm('', 'printf "P5\n2 1\n255\nAB"'));
+        config()->set('services.ocr.tesseract_path', $this->tesseract('text="PSM $4"'));
+        $extractor = $this->extractor();
+
+        $byDefault = $extractor->extractPages('/tmp/release.pdf', [0]);
+        $automatic = $extractor->extractPages('/tmp/release.pdf', [0], PageSegmentationMode::Automatic);
+
+        $this->assertSame([0 => 'PSM 6'], $byDefault);
+        $this->assertSame([0 => 'PSM 3'], $automatic);
+    }
+
+    public function test_the_rotated_retry_uses_the_requested_page_segmentation_mode(): void
+    {
+        config()->set('services.ocr.pdftoppm_path', $this->pdftoppm('', 'printf "P5\n2 1\n255\nAB"'));
+        config()->set('services.ocr.tesseract_path', $this->tesseract(
+            'case "$1" in *-rotated-180.pgm) text="ROTATED PSM $4"; confidence=95;; *) text=upright; confidence=30;; esac',
+        ));
+
+        $texts = $this->extractor()->extractPages('/tmp/release.pdf', [0], PageSegmentationMode::SingleColumn);
+
+        $this->assertSame([0 => 'ROTATED PSM 4'], $texts);
     }
 
     public function test_an_out_of_range_resolution_falls_back_to_200_dpi(): void
@@ -258,14 +284,14 @@ class PdfImagePageTextExtractorTest extends TestCase
     }
 
     /**
-     * Builds a fake tesseract that writes `{base}.txt` and a one-word `{base}.tsv`, like `tesseract <image> <base> --psm 6 txt tsv`.
+     * Builds a fake tesseract that writes `{base}.txt` and a one-word `{base}.tsv`, like `tesseract <image> <base> --psm <mode> txt tsv`.
      *
-     * @param  string  $recognize  Shell commands that set `$text` and, optionally, `$confidence` (defaults to 95).
+     * @param  string  $recognize  Shell commands that set `$text` from the original arguments (`$4` is the mode) and, optionally, `$confidence` (defaults to 95).
      */
     private function tesseract(string $recognize): string
     {
         return $this->executable(
-            '[ -f "$1" ] && [ "$3" = --psm ] && [ "$4" = 6 ] && [ "$5" = txt ] && [ "$6" = tsv ] || exit 1'."\n".
+            '[ -f "$1" ] && [ "$3" = --psm ] && [ "$5" = txt ] && [ "$6" = tsv ] || exit 1'."\n".
             $recognize."\n".
             'printf "%s" "$text" > "$2.txt"'."\n".
             'printf "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n" > "$2.tsv"'."\n".
