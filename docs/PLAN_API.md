@@ -1,4 +1,7 @@
 # Executive Summary
+
+For the first-party iPhone release, see the [Crew Compass iPhone API plan](PLAN_CREW_COMPASS_IPHONE_API.md). This document describes the server-to-server integration.
+
 We are adding an automated schedule parsing feature to the app. Instead of processing schedules directly inside the mobile app, your backend server will act as a secure bridge: receiving screenshots or PDFs from mobile users, sending them to the Crew Compass API, and passing back a clean calendar file (.ics) for the user's phone.
 
 ## How It Works (The User Experience)

@@ -96,7 +96,7 @@ Usage: keep only the 5 most recent completed tasks. Add the newest at the top, j
 
 Outcome (2026-12-26). Flight Plan Brief pages render at `OCR_RESOLUTION_DPI` (`services.ocr.resolution_dpi`). The default is still 200 DPI, and values outside 72–600 fall back to 200. Set it to 300 for documents where small text such as registrations, flight numbers or timestamps is misread. The resolution is part of the OCR page cache key (`r{dpi}-gray-psm6`) and the 7-day document text cache key, so text read at one setting is never served at another. Changing the document key causes one re-read of each cached Flight Plan Brief, even text-only ones.
 
-This was the prerequisite for the [Crew Compass iPhone API](docs/PLAN_CREW_COMPASS_IPHONE_API.md). API implementation is still pending. The plan also asks for a 300 DPI check on a difficult Flight Plan Brief fixture. That check has not been run because the private image-only fixtures are not in this checkout. Before you switch production to 300, OCR one of those fixtures at 300 DPI and compare the results. 62 focused PHP tests ran: 59 passed and 3 were skipped because the private fixtures are missing. Pint and Larastan passed.
+This satisfies the OCR prerequisite for the [Crew Compass iPhone API](docs/PLAN_CREW_COMPASS_IPHONE_API.md). API implementation is pending. Before switching Flight Plan Brief to 300 DPI in production, compare 200 and 300 DPI on a difficult image-only fixture. The private fixtures were unavailable in this checkout. Of 62 focused PHP tests, 59 passed and 3 were skipped because the private fixtures are missing. Pint and Larastan passed.
 
 Commit message `feat: make Flight Plan OCR resolution configurable`
 
