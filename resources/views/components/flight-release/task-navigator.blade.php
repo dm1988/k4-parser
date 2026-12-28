@@ -11,10 +11,10 @@
 
 <div {{ $attributes->merge(['class' => 'min-w-0 max-lg:sticky max-lg:top-0 max-lg:z-30 lg:border-r lg:border-[#1B365D]/10 lg:dark:border-slate-700']) }}>
     <nav
-        class="hidden min-w-0 bg-white dark:bg-slate-900 lg:sticky lg:top-0 lg:block lg:max-h-dvh lg:overflow-y-auto"
+        class="hidden min-w-0 bg-white dark:bg-slate-900 lg:sticky lg:top-0 lg:block lg:max-h-dvh lg:rounded-l-xl lg:overflow-y-auto"
         aria-labelledby="flight-plan-task-navigation-heading"
     >
-        <div class="flex min-h-11 items-center justify-between gap-2 border-b border-[#1B365D]/10 bg-[#F8F9FA] px-4 py-2 dark:border-slate-700 dark:bg-slate-800">
+        <div class="flex min-h-11 items-center justify-between gap-2 rounded-tl-xl border-b border-[#1B365D]/10 bg-[#F8F9FA] px-4 py-2 dark:border-slate-700 dark:bg-slate-800">
             <h2
                 id="flight-plan-task-navigation-heading"
                 class="text-xs font-bold uppercase tracking-[0.18em] text-[#1B365D] dark:text-slate-200"
@@ -56,7 +56,7 @@
         class="min-w-0 lg:hidden"
         aria-label="Flight plan tasks"
     >
-        <div class="flex items-center gap-3 border-b border-[#1B365D]/10 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
+        <div class="flex items-center gap-3 rounded-t-xl border-b border-[#1B365D]/10 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
             <div class="min-w-0 flex-1">
                 <p class="truncate text-xs font-bold uppercase tracking-[0.18em] text-[#C5A059]">
                     <span x-bind:hidden="! releaseHeaderInView">Active Task</span>

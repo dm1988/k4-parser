@@ -5,8 +5,8 @@
     'alternateAirport' => null,
 ])
 
-<section class="overflow-hidden rounded-xl border border-[#1B365D]/10 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
-    <div class="flex flex-wrap items-center gap-2 border-b border-[#1B365D]/8 bg-[#F8F9FA] px-4 py-3 dark:border-slate-700 dark:bg-slate-800">
+<section class="min-w-0 rounded-xl border border-[#1B365D]/10 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+    <div class="flex flex-wrap items-center gap-2 rounded-t-xl border-b border-[#1B365D]/8 bg-[#F8F9FA] px-4 py-3 dark:border-slate-700 dark:bg-slate-800">
         <x-heroicon-o-paper-airplane class="h-4 w-4 text-[#1B365D] dark:text-slate-200" />
         <span class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">
             Extracted flight plan
@@ -114,13 +114,19 @@
     </details>
 
     <div class="border-t border-[#1B365D]/8 dark:border-slate-700">
-        <div class="flex items-center justify-between gap-3 bg-[#F8F9FA] px-4 py-2 dark:bg-slate-800">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-[#F8F9FA] px-4 py-2 dark:bg-slate-800">
             <div class="flex items-center gap-2">
                 <x-heroicon-o-map class="h-4 w-4 text-[#1B365D] dark:text-slate-300" />
                 <span class="text-xs font-bold uppercase tracking-[0.18em] text-[#4A5568] dark:text-slate-400">
                     Route
                 </span>
             </div>
+            <p
+                id="route-status"
+                role="status"
+                aria-live="polite"
+                class="min-w-0 flex-1 text-right text-xs text-[#4A5568] opacity-0 transition-opacity duration-300 dark:text-slate-400"
+            ></p>
             <x-flight-release.copy-button
                 target="flight-route-output"
                 label="Route"
@@ -130,7 +136,16 @@
         </div>
 
         <div class="px-4 py-3">
-            <p class="break-words font-mono text-xs leading-relaxed text-[#0B0E14] dark:text-slate-100">
+            <textarea
+                id="flight-route-output"
+                aria-label="Route for manual copy"
+                hidden
+                readonly
+                rows="4"
+                class="mb-3 w-full rounded-md border-slate-300 bg-[#F8F9FA] font-mono text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >{{ $model->route() }}</textarea>
+
+            <p class="wrap-anywhere font-mono text-xs leading-relaxed text-[#0B0E14] dark:text-slate-100">
                 @foreach ($model->routeTokens() as $token)
                     <x-flight-release.route-token
                         :value="$token['value']"
@@ -142,20 +157,6 @@
                     @endif
                 @endforeach
             </p>
-
-            <textarea
-                id="flight-route-output"
-                readonly
-                rows="4"
-                class="sr-only"
-            >{{ $model->route() }}</textarea>
-
-            <p
-                id="route-status"
-                role="status"
-                aria-live="polite"
-                class="mt-2 min-h-4 text-xs text-[#4A5568] opacity-0 transition-opacity duration-300 dark:text-slate-400"
-            ></p>
         </div>
     </div>
 
@@ -169,10 +170,10 @@
             </div>
 
             @if ($model->etps() !== [])
-                <div class="grid gap-3 border-t border-[#1B365D]/8 p-4 dark:border-slate-700 md:grid-cols-2">
+                <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-3 border-t border-[#1B365D]/8 p-4 dark:border-slate-700">
                     @foreach ($model->etps() as $etp)
                         <div class="min-w-0 space-y-3 rounded-lg border border-[#1B365D]/10 bg-white p-3 dark:border-slate-700 dark:bg-slate-800">
-                            <div class="grid grid-cols-2 gap-2">
+                            <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] gap-2">
                                 @foreach ($model->etpAirports($etp) as $airport)
                                     <x-flight-release.copy-field
                                         :id="'etp-'.$loop->parent->index.'-airport-'.$loop->index"
@@ -197,7 +198,7 @@
             @endif
 
             @if ($model->eentCoordinates() || $model->eexpCoordinates())
-                <div class="grid gap-3 border-t border-[#1B365D]/8 p-4 dark:border-slate-700 md:grid-cols-2">
+                <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-3 border-t border-[#1B365D]/8 p-4 dark:border-slate-700">
                     @if ($model->eentCoordinates())
                         <x-flight-release.copy-field
                             id="eent-coordinates"

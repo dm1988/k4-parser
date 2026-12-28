@@ -27,14 +27,16 @@ const showCopyStatus = (status, message) => {
     copyStatusTimeouts.set(status, { fadeTimeout, clearTimeout });
 };
 
-const copyButtonText = (button) => {
-    const output = document.getElementById(button.dataset.copyTarget);
+const copySelectedField = (field) => {
+    field.hidden = false;
+    field.focus({ preventScroll: true });
+    field.select();
 
-    if (! output) {
-        return null;
-    }
-
-    return output.value ?? output.textContent?.trim() ?? '';
+    // Only request a legacy copy when the entire intended value is selected.
+    return document.activeElement === field
+        && field.selectionStart === 0
+        && field.selectionEnd === field.value.length
+        && document.execCommand?.('copy');
 };
 
 export default function initializeFlightReleaseCopyButtons() {
@@ -63,7 +65,8 @@ export default function initializeFlightReleaseCopyButtons() {
             return;
         }
 
-        const text = copyButtonText(button);
+        const output = document.getElementById(button.dataset.copyTarget);
+        const text = output?.value ?? output?.textContent?.trim();
         const label = button.dataset.copyLabel ?? 'Value';
 
         if (! text) {
@@ -74,9 +77,32 @@ export default function initializeFlightReleaseCopyButtons() {
 
         try {
             await navigator.clipboard.writeText(text);
-            showCopyStatus(status, `${label} copied.`);
         } catch {
-            showCopyStatus(status, `Unable to copy ${label.toLowerCase()}.`);
+            if (typeof output.select !== 'function') {
+                showCopyStatus(status, `Unable to copy ${label.toLowerCase()}.`);
+
+                return;
+            }
+
+            const wasHidden = output.hidden;
+            let copied = false;
+
+            try {
+                copied = copySelectedField(output);
+            } catch {
+                // Some browsers disable both clipboard APIs.
+            }
+
+            if (! copied) {
+                showCopyStatus(status, 'Copy manually from the text field.');
+
+                return;
+            }
+
+            output.hidden = wasHidden;
+            button.focus?.({ preventScroll: true });
         }
-    });
+
+        showCopyStatus(status, `${label} copied.`);
+    }, { capture: true });
 }
