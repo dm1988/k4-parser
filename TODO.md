@@ -43,7 +43,7 @@ Priority order. Unified upload is the largest remaining change.
 
 1. [x] Documented [Part 121 pilot schedule checks](docs/SCHEDULE_FAR_121.md) for domestic, flag and supplemental all-cargo operations, including effective dates, required evidence, time windows, thresholds, exceptions and worked boundary cases.
 2. Confirmed Kalitta’s supplemental common-carriage authority in OpSpecs A001. Set both Part 117 cargo election settings to `false` locally based on the project owner’s confirmation. Verify each assignment against the OpSpecs effective on its date. The §121.513 election for eligible operations still needs confirmation. See the [Kalitta authority and configuration section](docs/SCHEDULE_FAR_121.md#kalitta-air-authority-and-configuration).
-3. Verify the agreement, amendments and letters in force on the event date. Use `storage/app/private/CBA/Kalitta_CBA_Agent_Guide.md` to locate clauses in `storage/app/private/CBA/2021_CKS CBA_Final.pdf`. The references below describe Part I §18, printed pp. 131–138 (PDF pp. 143–150). Check §2 definitions, §17 scheduling, §19 deadheading and §25 reserve as applicable. Apply each source independently and use the more restrictive applicable maximum for duty and flight time (§18.A.1).
+**3. Verify the agreement, amendments and letters in force on the event date. Use `storage/app/private/CBA/Kalitta_CBA_Agent_Guide.md` to locate clauses in `storage/app/private/CBA/2021_CKS CBA_Final.pdf`. The references below describe Part I §18, printed pp. 131–138 (PDF pp. 143–150). Check §2 definitions, §17 scheduling, §19 deadheading and §25 reserve as applicable. Apply each source independently and use the more restrictive applicable maximum for duty and flight time (§18.A.1).**
 
 ### 2. Build the duty history
 
