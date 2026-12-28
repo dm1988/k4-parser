@@ -22,7 +22,7 @@
         x-intersect:leave="releaseHeaderInView = false"
     />
 
-    <div class="min-w-0 overflow-clip rounded-xl border border-[#1B365D]/10 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <div class="min-w-0 rounded-xl border border-[#1B365D]/10 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
         <x-flight-release.task-navigator
             :tasks="$tasks"
             :active-task="$activeTask"
@@ -37,6 +37,7 @@
             aria-labelledby="flight-plan-task-title-{{ $activeTask->value }}"
         >
             <x-flight-release.section-header
+                class="lg:rounded-tr-xl"
                 id="flight-plan-task-title-{{ $activeTask->value }}"
                 :title="$activeTask->label()"
                 :icon="$activeTask->icon()"

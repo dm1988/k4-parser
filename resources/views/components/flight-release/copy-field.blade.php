@@ -15,7 +15,7 @@
             type="text"
             readonly
             value="{{ $value }}"
-            class="min-w-0 flex-1 rounded-md border border-[#1B365D]/10 bg-[#F8F9FA] px-2.5 py-2 font-mono text-xs font-semibold text-[#0B0E14] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            class="w-full min-w-0 flex-1 rounded-md border border-[#1B365D]/10 bg-[#F8F9FA] px-2.5 py-2 font-mono text-xs font-semibold text-[#0B0E14] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
         >
 
         <x-flight-release.copy-button

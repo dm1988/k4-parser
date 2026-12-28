@@ -1,10 +1,10 @@
 <div @class(['py-6 sm:py-8', 'max-sm:py-3' => $isResultsView])>
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="overflow-clip rounded-lg bg-white shadow-sm dark:bg-slate-900 dark:shadow-black/20">
+        <div class="rounded-lg bg-white shadow-sm dark:bg-slate-900 dark:shadow-black/20">
             <header
                 @if ($isResultsView) x-data="{ actionsOpen: false }" @endif
                 @class([
-                    'flex flex-col items-start justify-between gap-5 border-b border-[#1B365D]/10 bg-[#1B365D] px-4 py-5 text-[#F8F9FA] dark:border-slate-600 dark:bg-[#1B365D] sm:flex-row sm:px-6',
+                    'flex flex-col items-start justify-between gap-5 rounded-t-lg border-b border-[#1B365D]/10 bg-[#1B365D] px-4 py-5 text-[#F8F9FA] dark:border-slate-600 dark:bg-[#1B365D] sm:flex-row sm:px-6',
                     'max-sm:flex-row max-sm:flex-wrap max-sm:items-center max-sm:gap-2 max-sm:py-2' => $isResultsView,
                 ])
             >

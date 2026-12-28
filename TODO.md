@@ -77,6 +77,12 @@ Commit message `docs: plan per-event schedule duty and rest checks`
 
 Usage: keep only the 5 most recent completed tasks. Add the newest at the top, just below this line.
 
+## Completed: Improve Jepp copying and tablet layout
+
+- [x] Route and ETOPS have larger touch targets and a selection fallback for clipboard failures. Route feedback appears beside the button. The ETOPS grid uses available space alongside the sticky navigation. Checked in desktop Chrome at landscape widths with sample data. Physical iPad verification remains open.
+
+Commit message `fix: improve Jepp copy controls and tablet layout`
+
 ## Completed: Label ETOPS entry and exit in Fuel
 
 - [x] The `EENT` and `EEXP` rows read "ETOPS entry" and "ETOPS exit" in Fuel and the offline fuel calculator, with a gold edge and the release code underneath. Saved briefs show the labels without a new upload, and saved calculator inputs are kept.
@@ -103,9 +109,3 @@ Commit message `feat: set OCR page segmentation mode per extraction call`
 - [x] The test finds Livewire's `$wire` setup by pattern instead of a generated variable name (`1268b52`). All 72 tests in `crew-bids.test.js` pass.
 
 Commit message `test: find Livewire's $wire setup by pattern, not bundler name`
-
-## Completed: Verify Flight Plan Brief uploads in production
-
-- [x] Flight Plan Brief uploads confirmed working in production (2026-12-27).
-
-Commit message `docs: mark production verification tasks complete`
