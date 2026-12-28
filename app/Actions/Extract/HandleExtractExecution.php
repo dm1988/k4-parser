@@ -26,6 +26,7 @@ class HandleExtractExecution
      *     failed_files?: list<array{filename: string, error: string}>
      * }  $operation
      * @return array{
+     *     extract_request_id: int,
      *     parsed: array<string, mixed>,
      *     result: ExtractedResultData,
      *     parser_type?: ?string,
@@ -59,7 +60,7 @@ class HandleExtractExecution
                 failedFileCount: count($payload['failed_files'] ?? []),
             );
 
-            return $payload;
+            return [...$payload, 'extract_request_id' => $extractRequest->id];
         } catch (Throwable $throwable) {
             $loggedThrowable = $throwable instanceof ExtractSourceResolutionException && $throwable->getPrevious() instanceof Throwable
                 ? $throwable->getPrevious()

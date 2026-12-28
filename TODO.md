@@ -31,13 +31,19 @@ Optionally add references and constraints.
 
 Priority order. Unified upload is the largest remaining change.
 
-## Plan: Schedule: Schedule event legality / compliance
+## Current focus: Schedule: Schedule event legality / compliance
 
-**Goal** — Show pilots how each extracted schedule event measures up against applicable FAR requirements first, then the Kalitta CBA. Start with rest, one-in-seven and duty periods. Identify the limiting rule and what evidence supports each result.
+**Goal** — Show pilots how each saved flight or schedule activity measures up against applicable FAR requirements first, then the Kalitta CBA. Start with rest, one-in-seven and duty periods. Identify the limiting rule and what evidence supports each result.
 
-**Current implementation** — Extract Schedule renders flight and event cards from cached results. The parser recognizes `1in7` entries. `FlightDutyEvent` derives UTC duty bounds for calendar export from leg and duty times. Its 30-hour check guards against implausible input. It has no regulatory meaning.
+**Current implementation** — My Schedule saves pilot-owned assignments from reviewed roster imports, selected bid lines and verified awards. The monthly agenda, search and private calendar use these records. Extract Schedule still offers a cached preview. The 30-hour guard in `FlightDutyEvent` checks export input plausibility only.
 
 **Problem** — One leg cannot establish the full duty period, qualifying rest or seven-day history. A roster may omit crew complement, operating authority, hotel room assignment, actual release or a revised report. A gap between flights alone cannot establish compliance.
+
+**Branch review** — The schedule from `pilot-flight-lifecycle` (`d260f94`) now supplies the history for future checks. Read the saved records and observations directly. Calendar exports supply display bounds for incomplete activities, and the agenda loads one month at a time.
+
+- **Duty evidence** — `DutyLegLinker` checks scheduled departure and leaves ambiguous matches unlinked. Verify full-leg containment and report and release evidence. Keep proposed assignments, scheduled times and confirmed actuals distinct. A logbook OUT–IN interval can establish block time. Actual duty and qualifying rest need their own evidence.
+- **Coverage** — Roster imports retain the typed `1in7` marker, source times, available time zone and crew counts. Carry source conflicts from `ScheduleResultMerger` into the checks. Verify coverage throughout each rule window. An upload's date range, a roster marker or a Pay Audit credit alone cannot establish relief.
+- **First checks** — Show scheduled duty duration and the gap from release to the next report when the relevant times are supported. Apply rest and one-in-seven rules once their inputs and coverage are established.
 
 ### 1. Establish which rules apply
 
@@ -47,7 +53,7 @@ Priority order. Unified upload is the largest remaining change.
 
 ### 2. Build the duty history
 
-Evaluate the merged schedule before display or export filters. Order events by UTC, retain local dates and time zones, and link all legs of one duty to a single report and release. Keep scheduled and actual times separate. Track source coverage, duplicates, conflicting times and missing history across uploads and month boundaries. Classify deadheads, training, reserve, layovers and days off under each rule. Never assume an unobserved interval was duty-free.
+Evaluate the pilot's reconciled schedule before display or export filters. Load the full rule window beyond the visible month, ordered by UTC with source local dates and time zones retained. Classify deadheads, training, reserve, layovers and days off under each rule. Treat unobserved intervals, unresolved revisions and day-only assignments as missing evidence wherever exact bounds or confirmed relief are required.
 
 ### 3. Evaluate each event
 
@@ -57,11 +63,11 @@ Evaluate the merged schedule before display or export filters. Order events by U
 
 ### 4. Present and verify
 
-Add a compact, keyboard-accessible detail on each flight and event card. Show FAR and CBA outcomes separately with the applicable interval, measured and required values, UTC or labeled local times, citation and missing facts. Use **Meets checked rule**, **Potential conflict**, **Insufficient data**, **Unsupported** or **Not applicable**. Keep confirmed conflicts visible when another check is unknown. Label roster-only estimates as scheduled and avoid an overall legal clearance. Keep calculations outside Blade and preserve calendar exports.
+Add a compact, keyboard-accessible detail to each relevant flight and activity in the Schedule agenda. Show FAR and CBA outcomes separately with the applicable interval, measured and required values, UTC or labeled local times, citation and missing facts. Use **Meets checked rule**, **Potential conflict**, **Insufficient data**, **Unsupported** or **Not applicable**. Keep confirmed conflicts visible when another check is unknown. Label roster-only estimates as scheduled and avoid an overall legal clearance. Keep calculations outside Blade and preserve calendar exports.
 
-**Acceptance tests** — Cover one minute below, at and above each threshold, multi-leg duties, mixed pairings, reduced rest, late hotel access, interrupted rest, different crew sizes and deadhead orders. Check seven-day windows across midnight, DST and month changes, including a conflicting marker and incomplete history. Verify that filtering events leaves results consistent, older cached schedules identify missing evidence, and a stricter CBA rule surfaces even when the FAR check passes.
+**Acceptance tests** — Extend the coverage in `PilotScheduleWorkflowTest` and `DutyLegLinkerTest` for ambiguous or corrected duties and partial imports. Cover one minute below, at and above each threshold, multi-leg duties, mixed pairings, reduced rest, late hotel access, interrupted rest, different crew sizes and deadhead orders. Check seven-day windows across midnight, DST and month changes, including a conflicting marker and incomplete history. Verify that filtering events leaves results consistent, older imports identify missing evidence, and a stricter CBA rule surfaces even when the FAR check passes.
 
-Commit message `docs: plan per-event schedule duty and rest checks`
+Commit message `docs: evaluate pilot lifecycle for schedule compliance`
 
 ## 6. Unified upload
 
@@ -76,6 +82,15 @@ Commit message `docs: plan per-event schedule duty and rest checks`
 # Completed Tasks
 
 Usage: keep only the 5 most recent completed tasks. Add the newest at the top, just below this line.
+
+## Completed: Persistent pilot-owned schedule
+
+- [x] Active, verified pilots can review and save rosters, selected bid lines and verified awards in My Schedule. Partial imports keep unrelated assignments. Ambiguous matches wait for review.
+- [x] The UTC agenda links duties and legs. Pilots can search flights, correct, remove and restore assignments, and download the whole schedule or one event with stable calendar IDs. Import history links back to the extraction request.
+- [x] Roster imports preserve 1-in-7 markers, available source times, time zones and crew counts. Missing bounds trigger a partial import.
+- Verification covered 171 focused tests in Sail, including the private OCR fixture run separately. The frontend build and Pint passed. Fixed redundant list and timestamp handling reported by Larastan, then reran 37 affected tests. Static analysis ran once.
+
+Commit message `feat: add a persistent pilot-owned schedule with reviewed imports and calendar downloads`
 
 ## Completed: Improve Jepp copying and tablet layout
 
@@ -103,9 +118,3 @@ Commit message `fix: show FIR crossings by default in the offline fuel calculato
 Changing the schedule cache key causes one re-read of each cached screenshot.
 
 Commit message `feat: set OCR page segmentation mode per extraction call`
-
-## Completed: Fix the Livewire save-state JavaScript test
-
-- [x] The test finds Livewire's `$wire` setup by pattern instead of a generated variable name (`1268b52`). All 72 tests in `crew-bids.test.js` pass.
-
-Commit message `test: find Livewire's $wire setup by pattern, not bundler name`

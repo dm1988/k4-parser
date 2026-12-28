@@ -12,7 +12,11 @@
             <div><h2 class="text-xl font-bold">Your award{{ $awards->lineLabel ? ' · '.$awards->lineLabel : '' }}</h2><p class="mt-1 font-mono text-sm text-slate-600 dark:text-slate-300">{{ $report['period'] }} · B{{ $report['fleet'] }} · UTC</p></div>
             <div class="flex flex-wrap gap-2">
                 @if ($awards->days !== [])<a href="{{ route('crew-bids.awards.pdf', ['report' => $report['id']]) }}" class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-[#1B365D] focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"><x-heroicon-o-document-arrow-down class="h-5 w-5" aria-hidden="true" />Download calendar PDF</a>@endif
-                @if ($awards->result->parsed['calendar_events'] !== [])<a href="{{ route('crew-bids.awards.calendar', ['report' => $report['id']]) }}" class="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#1B365D] px-4 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-amber-500"><x-heroicon-o-calendar-days class="h-5 w-5" aria-hidden="true" />Download duty &amp; flights .ics</a>@endif
+                @if ($awards->result->parsed['calendar_events'] !== [])
+                    @can('use-pilot-schedule')
+                        <a href="{{ route('schedule.imports.award', ['report' => $report['id']]) }}" class="inline-flex min-h-11 items-center rounded-lg border px-4 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-amber-500">Save to schedule</a>
+                    @endcan
+                    <a href="{{ route('crew-bids.awards.calendar', ['report' => $report['id']]) }}" class="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#1B365D] px-4 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-amber-500"><x-heroicon-o-calendar-days class="h-5 w-5" aria-hidden="true" />Download duty &amp; flights .ics</a>@endif
             </div>
         </div>
         @if ($awards->employeeRequired || ! $awards->matched)
