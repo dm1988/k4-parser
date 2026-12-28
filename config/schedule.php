@@ -14,4 +14,18 @@ return [
         'iata' => env('SCHEDULE_AIRLINE_IATA_CODE', 'K4'),
         'icao' => env('SCHEDULE_AIRLINE_ICAO_CODE', 'CKS'),
     ],
+    'legality' => [
+        'part_117_election' => [
+            'government_contract_cargo' => match (env('SCHEDULE_PART_117_GOVERNMENT_CONTRACT_CARGO')) {
+                true => true,
+                false => false,
+                default => null,
+            },
+            'other_cargo' => match (env('SCHEDULE_PART_117_OTHER_CARGO')) {
+                true => true,
+                false => false,
+                default => null,
+            },
+        ],
+    ],
 ];
