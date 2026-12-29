@@ -84,6 +84,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->middleware('throttle:30,1')
             ->whereUlid('eventId')
             ->name('schedule.calendar.event');
+        Route::get('/schedule/calendar/{eventId}/duty', [PilotScheduleCalendarController::class, 'duty'])
+            ->middleware('throttle:30,1')
+            ->whereUlid('eventId')
+            ->name('schedule.calendar.duty');
         Route::livewire('/schedule/import/roster/{parseKey}', ScheduleImportReview::class)
             ->middleware(['feature:schedule_extractor', 'can:use-schedule-extractor'])
             ->whereUlid('parseKey')

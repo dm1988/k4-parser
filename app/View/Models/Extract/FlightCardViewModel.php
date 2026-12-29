@@ -396,7 +396,7 @@ readonly class FlightCardViewModel
 
     public function operatingCrewCount(): int
     {
-        return max(0, $this->crewCount() - $this->deadheadingCrewCount());
+        return $this->metadataInt('operating_crew_count') ?? max(0, $this->crewCount() - $this->deadheadingCrewCount());
     }
 
     public function hasCrewDetails(): bool

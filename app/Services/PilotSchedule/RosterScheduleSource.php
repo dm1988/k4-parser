@@ -125,6 +125,13 @@ class RosterScheduleSource
             return null;
         }
 
+        $metadata += array_intersect_key($event, array_flip(['aircraft', 'position', 'crew', 'crew_count', 'operating_crew_count', 'deadheading_crew_count', 'hotel', 'tail_number', 'flight_number']));
+        $schedule = is_array($event['schedule'] ?? null) ? $event['schedule'] : [];
+        foreach (['etdLocal' => 'leg_local_start', 'etaLocal' => 'leg_local_end', 'reportTimeLocal' => 'duty_local_start',
+            'dutyEndLocal' => 'duty_local_end', 'blockDuration' => 'block_time', 'reportTimeUtc' => 'duty_utc_start',
+            'dutyEndUtc' => 'duty_utc_end', 'slotTimesLocal' => 'slot_times_local', 'slotTimesUtc' => 'slot_times_utc'] as $field => $key) {
+            $metadata[$key] ??= $schedule[$field] ?? null;
+        }
         $allDay = ($metadata['all_day'] ?? false) === true;
         $title = trim((string) ($event['title'] ?? ''));
         $tripId = is_scalar($metadata['trip_id'] ?? null) && trim((string) $metadata['trip_id']) !== '' ? trim((string) $metadata['trip_id']) : null;
@@ -138,7 +145,7 @@ class RosterScheduleSource
             'operating_crew_count' => $metadata['operating_crew_count'] ?? null,
             'deadheading_crew_count' => $metadata['deadheading_crew_count'] ?? null,
         ], is_scalar(...));
-        $details = array_map(strval(...), $details);
+        $details = array_map(strval(...), $details) + SavedEventCard::capture($metadata);
 
         if (ScheduleEventType::isFlightEvent($event)) {
             $origin = ScheduleObservationNormalizer::airport($metadata['origin'] ?? $event['origin'] ?? null);
@@ -180,9 +187,10 @@ class RosterScheduleSource
         $station = ScheduleObservationNormalizer::airport($metadata['station'] ?? $metadata['duty_station'] ?? null);
         $details = array_filter([
             ...$details,
+            'tail_number' => ScheduleObservationNormalizer::tail($metadata['tail_number'] ?? null),
             'hotel' => is_string($metadata['hotel'] ?? null) ? $metadata['hotel'] : null,
             'activity_code' => is_string($metadata['activity_code'] ?? null) ? $metadata['activity_code'] : null,
-        ]);
+        ], static fn (mixed $value): bool => $value !== null && $value !== '');
 
         return new ScheduleObservationData(
             occurrenceKey: $kind->value.':'.($allDay ? $start->format('Ymd') : $start->format('Ymd\THi')).':'.($station ?? '-'),

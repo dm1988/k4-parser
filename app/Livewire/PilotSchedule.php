@@ -13,6 +13,7 @@ use App\Models\ScheduleActivity;
 use App\Models\ScheduleObservation;
 use App\Models\User;
 use App\Services\PilotSchedule\PilotScheduleTimeline;
+use App\Services\PilotSchedule\SavedEventCard;
 use App\Services\PilotSchedule\ScheduleCompliance;
 use App\Services\PilotSchedule\ScheduleCorrections;
 use App\Services\PilotSchedule\ScheduleEvidence;
@@ -41,6 +42,9 @@ class PilotSchedule extends Component
 
     #[Url]
     public string $month = '';
+
+    #[Locked]
+    public ?string $expandedEvent = null;
 
     /** The `leg:{public_id}` or `activity:{public_id}` reference being corrected. */
     #[Locked]
@@ -213,6 +217,12 @@ class PilotSchedule extends Component
         session()->flash('status', 'Restored to your schedule.');
     }
 
+    public function toggleEventDetails(string $reference): void
+    {
+        $this->authorizedUser();
+        $this->expandedEvent = $this->expandedEvent === $reference ? null : $reference;
+    }
+
     public function editPolicy(int $index): void
     {
         $user = $this->authorizedUser();
@@ -338,6 +348,9 @@ class PilotSchedule extends Component
 
         return view('livewire.pilot-schedule', [
             'timeline' => $timeline,
+            'eventCard' => $this->expandedEvent === null ? null : app(SavedEventCard::class)->forAssignment(
+                $user, $this->assignment($user, $this->expandedEvent),
+            ),
             'monthStart' => $month,
             'counts' => $counts,
             'calendar' => $calendar,

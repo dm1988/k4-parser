@@ -18,7 +18,7 @@ final readonly class ScheduleObservationData
     public const SUBJECT_ACTIVITY = 'activity';
 
     /**
-     * @param  array<string, string>  $details
+     * @param  array<string, mixed>  $details
      */
     public function __construct(
         public string $occurrenceKey,

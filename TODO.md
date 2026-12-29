@@ -45,6 +45,14 @@ Priority order. Unified upload is the largest remaining change.
 
 Usage: keep only the 5 most recent completed tasks. Add the newest at the top, just below this line.
 
+## Completed: Schedule: Retain extracted event cards and duty downloads
+
+- [x] **View details** opens the saved flight card with available local flight and duty times, aircraft, tracking, airport information and crew names, roles and counts. Activity details include available hotel, crew and duration. New roster observations keep display data encrypted without crew identifiers or raw OCR. Older imports need reimporting to recover omitted fields.
+- [x] The private duty download uses the linked duty when available or the extractor's validated local offsets. Changed routes or times invalidate those offsets. Duty download permissions still apply.
+- Verification covered 179 focused tests and 801 assertions, including cache expiry, sparse repeat imports, access control and duty export bounds. Pint and Vite passed. Simplified the redundant null-safe access flagged by the single Larastan run.
+
+Commit message `feat: retain extracted event details and duty downloads in My Schedule`
+
 ## Completed: Schedule: Schedule event legality / compliance
 
 - [x] My Schedule checks each saved assignment against the pilot's surrounding UTC duty history across month boundaries. Scheduled duty, rest and 24-hour relief findings show FAR and CBA citations separately, including the limiting duty rule, margins and missing evidence. Calendar exports are unchanged.
@@ -77,9 +85,3 @@ Commit message `fix: improve Jepp copy controls and tablet layout`
 - [x] The `EENT` and `EEXP` rows read "ETOPS entry" and "ETOPS exit" in Fuel and the offline fuel calculator, with a gold edge and the release code underneath. Saved briefs show the labels without a new upload, and saved calculator inputs are kept.
 
 Commit message `feat: label ETOPS entry and exit in waypoint fuel`
-
-## Completed: Offline fuel calculator FIR boundaries
-
-- [x] FIR boundaries are visible when the offline fuel calculator opens. Use **Hide FIR crossings** to hide them and **Show FIR crossings** to restore them.
-
-Commit message `fix: show FIR crossings by default in the offline fuel calculator`

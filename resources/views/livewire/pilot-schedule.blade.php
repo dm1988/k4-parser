@@ -140,6 +140,14 @@
                             <span class="block text-sm text-[#4A5568] dark:text-slate-400">
                                 {{ implode(' · ', array_filter([$entry['subtitle'], ...$entry['badges'], $entry['source']])) }}
                             </span>
+                            <button type="button" wire:click="toggleEventDetails('{{ $entry['reference'] }}')"
+                                wire:loading.attr="disabled" wire:target="toggleEventDetails('{{ $entry['reference'] }}')"
+                                aria-expanded="{{ $expandedEvent === $entry['reference'] ? 'true' : 'false' }}"
+                                class="mt-1 inline-flex min-h-8 items-center gap-1 rounded text-xs font-semibold text-[#1B365D] hover:underline focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-indigo-200">
+                                <x-heroicon-o-chevron-down class="size-3" />
+                                {{ $expandedEvent === $entry['reference'] ? 'Hide details' : 'View details' }}
+                                <span class="sr-only">{{ $entry['title'] }}</span>
+                            </button>
                             @if ($entry['baseline'])<span class="block text-sm text-[#4A5568] dark:text-slate-400">{{ $entry['baseline'] }}</span>@endif
                             @if ($entry['corrected'] !== [])
                                 <span class="mt-0.5 flex flex-wrap gap-x-3 text-xs text-[#4A5568] dark:text-slate-400" data-corrected-fields>
@@ -187,6 +195,9 @@
                                 <x-heroicon-o-arrow-down-tray class="h-4 w-4" aria-hidden="true" />
                             </a>
                         </span>
+                        @if ($expandedEvent === $entry['reference'])
+                            @include('schedule.saved-event-card', ['card' => $eventCard])
+                        @endif
                         @if ($entry['filter'] === 'scheduled')
                             <div class="sm:col-span-2">
                                 <button type="button" aria-expanded="{{ $checking === $entry['reference'] ? 'true' : 'false' }}"

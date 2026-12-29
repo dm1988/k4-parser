@@ -42,7 +42,7 @@ class PilotScheduleCalendar
     /**
      * @return array<string, mixed>|null
      */
-    private function legEvent(PilotFlightLeg $leg): ?array
+    public function legEvent(PilotFlightLeg $leg): ?array
     {
         if ($leg->scheduled_arrival_at === null) {
             return null;
@@ -82,7 +82,7 @@ class PilotScheduleCalendar
     /**
      * @return array<string, mixed>
      */
-    private function activityEvent(ScheduleActivity $activity): array
+    public function activityEvent(ScheduleActivity $activity): array
     {
         $cancelled = $activity->disposition->isOffSchedule();
         $start = $activity->all_day || $activity->starts_at === null ? $activity->service_date->startOfDay() : $activity->starts_at;
