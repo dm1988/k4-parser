@@ -4,7 +4,32 @@
         labels: { all: '', scheduled: 'scheduled ', proposed: 'proposed ', inactive: 'cancelled ' },
         matching(types) { return types.filter((type) => this.roster === 'all' || this.roster === type) },
         summary(types) { const count = this.matching(types).length; return count + ' ' + this.labels[this.roster] + (count === 1 ? 'assignment' : 'assignments') },
-    }">
+        details: { open: null, loading: null, cards: {}, version: 0 },
+        async toggleDetails(reference) {
+            this.details.open = this.details.open === reference ? null : reference;
+            await this.loadDetails();
+        },
+        async loadDetails() {
+            const { open, version } = this.details;
+            if (open === null || open in this.details.cards || this.details.loading === open) return;
+            this.details.loading = open;
+            try {
+                const card = await window.Livewire.getByName('schedule-entry-details')[0].show(open);
+                if (version === this.details.version) this.details.cards[open] = card;
+            } catch {
+                if (version === this.details.version && this.details.open === open) this.details.open = null;
+            } finally {
+                if (version === this.details.version && this.details.loading === open) this.details.loading = null;
+            }
+        },
+        refreshDetails() {
+            this.details.version++;
+            this.details.cards = {};
+            this.details.loading = null;
+            this.loadDetails();
+        },
+    }" x-on:schedule-changed.window="refreshDetails()">
+    <livewire:schedule-entry-details />
     @php
         // Rendered once: a Blade icon component per roster row is the page's main view cost.
         $icons = collect([
@@ -190,12 +215,11 @@
                             <span class="block text-sm text-[#4A5568] dark:text-slate-400">
                                 {{ implode(' · ', array_filter([$entry['subtitle'], ...$entry['badges'], $entry['source']])) }}
                             </span>
-                            <button type="button" wire:click="toggleEventDetails('{{ $entry['reference'] }}')"
-                                wire:loading.attr="disabled" wire:target="toggleEventDetails('{{ $entry['reference'] }}')"
-                                aria-expanded="{{ $expandedEvent === $entry['reference'] ? 'true' : 'false' }}"
+                            <button type="button" x-on:click="toggleDetails('{{ $entry['reference'] }}')"
+                                aria-expanded="false" x-bind:aria-expanded="(details.open === '{{ $entry['reference'] }}').toString()" aria-controls="details-{{ $entry['id'] }}"
                                 class="mt-1 inline-flex min-h-8 items-center gap-1 rounded text-xs font-semibold text-[#1B365D] hover:underline focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-indigo-200">
                                 {{ $icons['details'] }}
-                                {{ $expandedEvent === $entry['reference'] ? 'Hide details' : 'View details' }}
+                                <span x-text="details.open === '{{ $entry['reference'] }}' ? 'Hide details' : 'View details'">View details</span>
                                 <span class="sr-only">{{ $entry['title'] }}</span>
                             </button>
                             @if ($entry['baseline'])<span class="block text-sm text-[#4A5568] dark:text-slate-400">{{ $entry['baseline'] }}</span>@endif
@@ -245,9 +269,7 @@
                                 {{ $icons['download'] }}
                             </a>
                         </span>
-                        @if ($expandedEvent === $entry['reference'])
-                            @include('schedule.saved-event-card', ['card' => $eventCard])
-                        @endif
+                        <div id="details-{{ $entry['id'] }}" wire:ignore x-cloak x-show="details.open === '{{ $entry['reference'] }}'" x-html="details.cards['{{ $entry['reference'] }}'] ?? ''" class="min-w-0 sm:col-span-2"></div>
                         @if ($entry['filter'] === 'scheduled')
                             <div class="sm:col-span-2">
                                 <button type="button" aria-expanded="{{ $checking === $entry['reference'] ? 'true' : 'false' }}"

@@ -84,7 +84,7 @@ final readonly class PilotScheduleTimeline
             'revision' => $leg->revision,
             'kind' => 'flight',
             'filter' => $leg->disposition->isOffSchedule() ? 'inactive' : $leg->disposition->value,
-            'time' => self::period($leg->scheduled_departure_at, $leg->scheduled_arrival_at),
+            'time' => self::time($leg),
             'title' => $leg->displayDesignator().' · '.$leg->routeLabel(),
             'subtitle' => $leg->trip?->pairing_code === null ? null : 'Trip '.$leg->trip->pairing_code,
             'status' => self::assignmentLabel($leg->disposition),
@@ -104,6 +104,20 @@ final readonly class PilotScheduleTimeline
                 ? [['label' => 'Duty '.self::dutyTimes($leg->duty), 'href' => $leg->duty->scheduleUrl()]]
                 : [],
         ];
+    }
+
+    /**
+     * The planned UTC time shown for an assignment.
+     */
+    public static function time(PilotFlightLeg|ScheduleActivity $record): string
+    {
+        if ($record instanceof PilotFlightLeg) {
+            return self::period($record->scheduled_departure_at, $record->scheduled_arrival_at);
+        }
+
+        return $record->all_day || $record->starts_at === null
+            ? 'All day'
+            : self::period($record->starts_at, $record->ends_at, withDuration: $record->kind->isRest());
     }
 
     /**
@@ -151,8 +165,6 @@ final readonly class PilotScheduleTimeline
      */
     private static function activityEntry(ScheduleActivity $activity, ScheduleCorrections $corrections): array
     {
-        $time = $activity->all_day || $activity->starts_at === null ? 'All day' : self::period($activity->starts_at, $activity->ends_at, withDuration: $activity->kind->isRest());
-
         return [
             'id' => $activity->public_id,
             'anchor' => 'activity-'.$activity->public_id,
@@ -160,7 +172,7 @@ final readonly class PilotScheduleTimeline
             'revision' => $activity->revision,
             'kind' => 'activity',
             'filter' => $activity->disposition->isOffSchedule() ? 'inactive' : $activity->disposition->value,
-            'time' => $time,
+            'time' => self::time($activity),
             'title' => (string) ($activity->details['title'] ?? $activity->kind->label()),
             'subtitle' => implode(' · ', array_filter([$activity->kind->label(), $activity->station, $activity->trip?->pairing_code === null ? null : 'Trip '.$activity->trip->pairing_code])),
             'status' => self::assignmentLabel($activity->disposition),

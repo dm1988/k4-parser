@@ -1,10 +1,10 @@
-<div wire:key="card-{{ $entry['id'] }}-{{ $entry['revision'] }}" class="my-2 min-w-0 space-y-3 sm:col-span-2">
+<div class="my-2 min-w-0 space-y-3">
     @if ($card['flight'])
         <x-extract.flight-card :model="\App\View\Models\Extract\FlightCardViewModel::fromFlight($card['flight'], enableDutyDownload: false)" :expanded="true" :duty-href="$card['dutyHref']" />
     @endif
     <div class="grid gap-2 text-sm sm:grid-cols-2">
         @if (!$card['flight'])
-            <x-extract.detail-card label="Schedule (UTC)">{{ $day['date'] }} · {{ $entry['time'] }}</x-extract.detail-card>
+            <x-extract.detail-card label="Schedule (UTC)">{{ $schedule }}</x-extract.detail-card>
         @endif
         @foreach ([
             'duration' => 'Duration', 'tail_number' => 'Tail number', 'hotel' => 'Hotel', 'layover_duration' => 'Layover duration', 'activity_code' => 'Activity',

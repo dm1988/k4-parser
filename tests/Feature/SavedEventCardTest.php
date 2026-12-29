@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Livewire\PilotSchedule;
+use App\Livewire\ScheduleEntryDetails;
 use App\Livewire\ScheduleImportReview;
 use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
@@ -10,9 +11,11 @@ use App\Models\User;
 use App\Services\Infrastructure\EngineResultCache;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class SavedEventCardTest extends TestCase
@@ -36,12 +39,13 @@ class SavedEventCardTest extends TestCase
         $this->saveFlight(false);
         Cache::flush();
         $url = route('schedule.calendar.duty', $leg->public_id);
-        Livewire::test(PilotSchedule::class)->set('month', '2026-12')
-            ->assertDontSee('Example Pilot')->call('toggleEventDetails', 'leg:'.$leg->public_id)
-            ->assertSee('Example Pilot')->assertSee('FO')->assertSee('77X')->assertSee('N775CK')
-            ->assertSee('Dec 30 01:50')->assertSee('Dec 29 23:50')->assertSee('FlightAware')
-            ->assertSeeHtml($url)->assertDontSee('parse_key')->assertDontSee('private-id')
-            ->call('toggleEventDetails', 'leg:'.$leg->public_id)->assertDontSee('Example Pilot');
+        Livewire::test(PilotSchedule::class)->set('month', '2026-12')->assertDontSee('Example Pilot');
+        $details = $this->details('leg:'.$leg->public_id);
+        foreach (['Example Pilot', 'FO', '77X', 'N775CK', 'Dec 30 01:50', 'Dec 29 23:50', 'FlightAware', $url] as $text) {
+            $this->assertStringContainsString($text, $details);
+        }
+        $this->assertStringNotContainsString('parse_key', $details);
+        $this->assertStringNotContainsString('private-id', $details);
 
         $ics = $this->get($url)->assertOk()->assertDownload()->getContent();
         $this->assertStringContainsString('DTSTART:20261229T145000Z', $ics);
@@ -49,8 +53,10 @@ class SavedEventCardTest extends TestCase
         $this->assertStringContainsString('UID:duty-'.$leg->calendar_uid, $ics);
         $leg->update(['scheduled_departure_at' => '2026-12-29 17:00']);
         $this->get($url)->assertNotFound();
-        Livewire::test(PilotSchedule::class)->set('month', '2026-12')->call('toggleEventDetails', 'leg:'.$leg->public_id)
-            ->assertSee('1700 Z')->assertDontSee('Dec 30 01:50')->assertDontSee('Download duty .ics');
+        $details = $this->details('leg:'.$leg->public_id);
+        $this->assertStringContainsString('1700 Z', $details);
+        $this->assertStringNotContainsString('Dec 30 01:50', $details);
+        $this->assertStringNotContainsString('Download duty .ics', $details);
     }
 
     public function test_details_and_duty_are_private_and_duty_permission_is_enforced(): void
@@ -59,11 +65,56 @@ class SavedEventCardTest extends TestCase
         $url = route('schedule.calendar.duty', $leg->public_id);
         config(['features.schedule_extractor.duty_export_for_all_users' => false]);
         $this->get($url)->assertForbidden();
-        Livewire::test(PilotSchedule::class)->set('month', '2026-12')->call('toggleEventDetails', 'leg:'.$leg->public_id)
-            ->assertSee('Example Pilot')->assertDontSee('Download duty .ics');
+        $details = $this->details('leg:'.$leg->public_id);
+        $this->assertStringContainsString('Example Pilot', $details);
+        $this->assertStringNotContainsString('Download duty .ics', $details);
         config(['features.schedule_extractor.duty_export_for_all_users' => true]);
         $this->actingAs(User::factory()->create())->get($url)->assertNotFound();
-        Livewire::test(PilotSchedule::class)->call('toggleEventDetails', 'leg:'.$leg->public_id)->assertNotFound();
+        Livewire::test(ScheduleEntryDetails::class)->call('show', 'leg:'.$leg->public_id)->assertNotFound();
+    }
+
+    #[TestWith(['leg:not-a-reference'])]
+    #[TestWith(['user:01kdexample0000000000000000'])]
+    public function test_details_reject_a_malformed_reference(string $reference): void
+    {
+        Livewire::test(ScheduleEntryDetails::class)->call('show', $reference)->assertNotFound();
+    }
+
+    public function test_details_are_forbidden_once_schedule_access_is_removed(): void
+    {
+        $leg = $this->saveFlight();
+        $component = Livewire::test(ScheduleEntryDetails::class);
+        config(['features.pilot_schedule.for_all_users' => false]);
+
+        $component->call('show', 'leg:'.$leg->public_id)->assertForbidden();
+    }
+
+    public function test_opening_details_does_not_load_the_month(): void
+    {
+        $leg = $this->saveFlight();
+        $component = Livewire::test(ScheduleEntryDetails::class);
+        DB::enableQueryLog();
+
+        $component->call('show', 'leg:'.$leg->public_id)->assertOk();
+
+        $queries = implode("\n", array_column(DB::getQueryLog(), 'query'));
+        $this->assertStringContainsString('"public_id" = ?', $queries);
+        $this->assertStringNotContainsString('"service_date" between', $queries);
+    }
+
+    public function test_details_are_fresh_after_a_correction(): void
+    {
+        $leg = $this->saveFlight();
+        $reference = 'leg:'.$leg->public_id;
+        $this->assertStringContainsString('N775CK', $this->details($reference));
+
+        Livewire::test(PilotSchedule::class)->set('month', '2026-12')->call('edit', $reference)
+            ->set('correction.tail_number', 'N773CK')->call('saveCorrection')
+            ->assertHasNoErrors()->assertDispatched('schedule-changed');
+
+        $details = $this->details($reference);
+        $this->assertStringContainsString('N773CK', $details);
+        $this->assertStringNotContainsString('N775CK', $details);
     }
 
     public function test_linked_duty_uses_its_saved_calendar_identity_and_bounds(): void
@@ -84,8 +135,16 @@ class SavedEventCardTest extends TestCase
         $this->saveRoster(['type' => 'layover', 'start' => '2026-12-29T12:00:00Z', 'end' => '2026-12-30T14:00:00Z',
             'metadata' => ['station' => 'HKG', 'hotel' => 'Airport Hotel', 'crew' => [['name' => 'Example Captain', 'role' => 'CP']]]]);
         $activity = ScheduleActivity::query()->sole();
-        Livewire::test(PilotSchedule::class)->set('month', '2026-12')->call('toggleEventDetails', 'activity:'.$activity->public_id)
-            ->assertSee('Airport Hotel')->assertSee('26:00h')->assertSee('Example Captain')->assertDontSee('Download duty .ics');
+        $details = $this->details('activity:'.$activity->public_id);
+        foreach (['2026-12-29 · 12:00Z – Dec 30 14:00Z', 'Airport Hotel', '26:00h', 'Example Captain'] as $text) {
+            $this->assertStringContainsString($text, $details);
+        }
+        $this->assertStringNotContainsString('Download duty .ics', $details);
+    }
+
+    private function details(string $reference): string
+    {
+        return Livewire::test(ScheduleEntryDetails::class)->call('show', $reference)->assertOk()->effects['returns'][0];
     }
 
     private function saveFlight(bool $rich = true): PilotFlightLeg

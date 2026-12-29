@@ -9,6 +9,7 @@ use App\Actions\PilotSchedule\RestoreScheduleAssignment;
 use App\DTOs\ScheduleObservationData;
 use App\Enums\FlightParticipation;
 use App\Enums\ScheduleDisposition;
+use App\Livewire\Concerns\FindsScheduleAssignments;
 use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
 use App\Models\ScheduleObservation;
@@ -16,7 +17,6 @@ use App\Models\User;
 use App\Services\PilotSchedule\MissingEvidence;
 use App\Services\PilotSchedule\NextScheduledAssignment;
 use App\Services\PilotSchedule\PilotScheduleTimeline;
-use App\Services\PilotSchedule\SavedEventCard;
 use App\Services\PilotSchedule\ScheduleCompliance;
 use App\Services\PilotSchedule\ScheduleCorrections;
 use App\Services\PilotSchedule\ScheduleEvidence;
@@ -25,7 +25,6 @@ use App\Services\PilotSchedule\ScheduleWriter;
 use App\ValueObjects\FlightDesignator;
 use Carbon\CarbonImmutable;
 use Closure;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -39,15 +38,14 @@ use Livewire\Component;
  */
 class PilotSchedule extends Component
 {
+    use FindsScheduleAssignments;
+
     private const PENDING_LIMIT = 10;
 
     private const DATETIME_INPUT = 'Y-m-d\TH:i';
 
     #[Url]
     public string $month = '';
-
-    #[Locked]
-    public ?string $expandedEvent = null;
 
     /** The `leg:{public_id}` or `activity:{public_id}` reference being corrected. */
     #[Locked]
@@ -122,6 +120,7 @@ class PilotSchedule extends Component
             return;
         }
 
+        $this->dispatch('schedule-changed');
         session()->flash('status', 'Review item '.strtolower($outcome->label()).'.');
     }
 
@@ -180,6 +179,7 @@ class PilotSchedule extends Component
             return;
         }
 
+        $this->dispatch('schedule-changed');
         session()->flash('status', $outcome === null ? 'Nothing changed.' : 'Saved your correction. The imported values stay in its history.');
         $this->cancelEdit();
     }
@@ -201,6 +201,7 @@ class PilotSchedule extends Component
             $this->cancelEdit();
         }
 
+        $this->dispatch('schedule-changed');
         session()->flash('status', 'Removed from your schedule. You can restore it from its history.');
     }
 
@@ -217,13 +218,8 @@ class PilotSchedule extends Component
             return;
         }
 
+        $this->dispatch('schedule-changed');
         session()->flash('status', 'Restored to your schedule.');
-    }
-
-    public function toggleEventDetails(string $reference): void
-    {
-        $this->authorizedUser();
-        $this->expandedEvent = $this->expandedEvent === $reference ? null : $reference;
     }
 
     public function editPolicy(int $index): void
@@ -353,9 +349,6 @@ class PilotSchedule extends Component
 
         return view('livewire.pilot-schedule', [
             'timeline' => $timeline,
-            'eventCard' => $this->expandedEvent === null ? null : app(SavedEventCard::class)->forAssignment(
-                $user, $this->assignment($user, $this->expandedEvent),
-            ),
             'nextAssignment' => NextScheduledAssignment::for($user, CarbonImmutable::now('UTC')),
             'missingEvidence' => MissingEvidence::for($this->findings, $this->facts + $this->inherited),
             'filters' => ['all' => 'All', 'scheduled' => 'Scheduled', 'proposed' => 'Proposed bids', 'inactive' => $removed ? 'Cancelled or removed' : 'Cancelled'],
@@ -399,19 +392,6 @@ class PilotSchedule extends Component
             'reason' => $item->reason,
             'options' => [...$options, ['decision' => ScheduleWriter::DECISION_NEW, 'label' => 'Add as a new assignment'], ['decision' => ResolvePendingObservation::DECISION_DISMISS, 'label' => 'Dismiss']],
         ];
-    }
-
-    /**
-     * The owner's assignment for a `leg:{public_id}` or `activity:{public_id}` reference.
-     * Another pilot's reference is not found.
-     */
-    private function assignment(User $user, string $reference): PilotFlightLeg|ScheduleActivity
-    {
-        abort_unless(preg_match('/\A(leg|activity):([0-9a-z]{26})\z/', $reference, $match) === 1, 404);
-
-        $query = $match[1] === 'leg' ? $user->pilotFlightLegs() : $user->scheduleActivities();
-
-        return $query->where('public_id', $match[2])->firstOrFail();
     }
 
     /**
@@ -475,14 +455,5 @@ class PilotSchedule extends Component
         return preg_match('/\A\d{4}-(0[1-9]|1[0-2])\z/', $this->month) === 1
             ? CarbonImmutable::parse($this->month.'-01', 'UTC')
             : CarbonImmutable::now('UTC')->startOfMonth();
-    }
-
-    private function authorizedUser(): User
-    {
-        $user = auth()->user();
-        abort_unless($user instanceof User, 401);
-        Gate::authorize('use-pilot-schedule');
-
-        return $user;
     }
 }
