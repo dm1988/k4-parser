@@ -34,7 +34,7 @@ class TripInformationParser
     {
         $lines = $this->sections->normaliseLines($text);
         $defaultYear = $this->sections->detectRosterYear($lines);
-        $monthYears = $this->sections->detectMonthYears($lines, $defaultYear);
+        $monthYears = $this->sections->detectMonthYears($lines);
         $detailLines = $this->sections->detailSectionLines($lines);
 
         $events = [];
@@ -109,7 +109,7 @@ class TripInformationParser
 
         $day = $dateMatches[1];
         $monthStr = $dateMatches[2];
-        $year = $monthYears[strtolower($monthStr)] ?? $defaultYear;
+        $year = $this->sections->resolveYear($monthStr, (int) $day, $monthYears, $defaultYear);
 
         preg_match_all('/\d{2}:\d{2}/', $lineData, $timeMatchesAll);
         $timeMatches = $timeMatchesAll[0];
@@ -341,7 +341,7 @@ class TripInformationParser
     {
         preg_match('/^('.self::MONTH_ABBREVIATION_PATTERN.')\s+(\d{1,2})\s+(\d{2}:\d{2})$/', $value, $matches);
 
-        $year = $monthYears[$matches[1]] ?? $defaultYear;
+        $year = $this->sections->resolveYear($matches[1], (int) $matches[2], $monthYears, $defaultYear);
 
         return Carbon::createFromFormat('Y M j H:i', "{$year} {$matches[1]} {$matches[2]} {$matches[3]}");
     }

@@ -2,8 +2,12 @@
 
 namespace App\Services\Schedule\Extractor;
 
+use Carbon\CarbonImmutable;
+
 class TripInformationSections
 {
+    private const int YEAR_INFERENCE_MONTHS = 3;
+
     private const string MONTH_ABBREVIATION_PATTERN = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
 
     public function __construct(private readonly CrewListParser $crewListParser) {}
@@ -67,7 +71,7 @@ class TripInformationSections
      * @param  list<string>  $lines
      * @return array<string, int>
      */
-    public function detectMonthYears(array $lines, int $defaultYear): array
+    public function detectMonthYears(array $lines): array
     {
         $monthYears = [];
 
@@ -78,7 +82,41 @@ class TripInformationSections
             }
         }
 
-        return $monthYears ?: ['Jan' => $defaultYear];
+        return $monthYears;
+    }
+
+    /**
+     * The year of a date printed without one. A printed month heading names its own year. Any
+     * other date takes the year that puts it within three months of the printed months, or of
+     * today when none is printed, so a roster can cross New Year in either direction.
+     *
+     * @param  array<string, int>  $monthYears
+     */
+    public function resolveYear(string $month, int $day, array $monthYears, int $defaultYear): int
+    {
+        $month = ucfirst(strtolower($month));
+
+        if (isset($monthYears[$month])) {
+            return $monthYears[$month];
+        }
+
+        $anchors = [];
+
+        foreach ($monthYears as $printedMonth => $printedYear) {
+            $anchors[] = CarbonImmutable::parse("1 {$printedMonth} {$printedYear}", 'UTC');
+        }
+
+        $anchors = $anchors ?: [CarbonImmutable::now('UTC')->startOfDay()];
+        $from = min($anchors)->subMonthsNoOverflow(self::YEAR_INFERENCE_MONTHS);
+        $until = max($anchors)->addMonthsNoOverflow(self::YEAR_INFERENCE_MONTHS);
+
+        foreach ([$defaultYear, $defaultYear + 1, $defaultYear - 1] as $year) {
+            if (CarbonImmutable::parse("{$day} {$month} {$year}", 'UTC')->betweenIncluded($from, $until)) {
+                return $year;
+            }
+        }
+
+        return $defaultYear;
     }
 
     /**
