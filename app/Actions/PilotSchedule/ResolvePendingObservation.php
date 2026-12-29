@@ -8,6 +8,7 @@ use App\Enums\ObservationDecision;
 use App\Models\ScheduleObservation;
 use App\Models\User;
 use App\Services\PilotSchedule\DutyLegLinker;
+use App\Services\PilotSchedule\LayoverArrivals;
 use App\Services\PilotSchedule\ReconciliationItem;
 use App\Services\PilotSchedule\ScheduleReconciler;
 use App\Services\PilotSchedule\ScheduleWriter;
@@ -26,6 +27,7 @@ class ResolvePendingObservation
         private ScheduleReconciler $reconciler,
         private ScheduleWriter $writer,
         private DutyLegLinker $dutyLegLinker,
+        private LayoverArrivals $layoverArrivals,
     ) {}
 
     public function candidates(User $user, ScheduleObservation $observation): ReconciliationItem
@@ -53,6 +55,7 @@ class ResolvePendingObservation
 
             $item = $this->candidates($user, $observation);
             $outcome = $this->writer->apply($user, $observation->import, $item, $decision, $observation);
+            $this->layoverArrivals->alignAround($user, [$item->observation->interval()]);
             $this->dutyLegLinker->linkAround($user, [$item->observation->interval()]);
 
             return $outcome;

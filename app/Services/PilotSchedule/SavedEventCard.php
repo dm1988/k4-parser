@@ -147,6 +147,9 @@ final readonly class SavedEventCard
             if ($record->isCorrected('starts_at') || $record->isCorrected('ends_at') || $record->isCorrected('service_date')) {
                 $details = Arr::except($details, [...self::LOCAL_TIMES, 'local_start', 'local_end', 'duty_utc_start', 'duty_utc_end', 'layover_duration']);
             }
+            if ($record->kind === ScheduleActivityKind::Layover && ($payload['starts_at'] ?? null) !== $record->starts_at?->utc()->toIso8601String()) {
+                unset($details['layover_duration']);
+            }
             if (! $record->all_day && $record->starts_at && $record->ends_at && $record->ends_at->gt($record->starts_at)) {
                 $minutes = (int) $record->starts_at->diffInMinutes($record->ends_at);
                 $details['duration'] = sprintf('%d:%02dh', intdiv($minutes, 60), $minutes % 60);

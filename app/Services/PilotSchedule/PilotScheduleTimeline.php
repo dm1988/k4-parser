@@ -211,7 +211,7 @@ final readonly class PilotScheduleTimeline
                 'when' => ($correction->created_at?->utc()->format('M j H:i') ?? '').'Z',
                 'summary' => match ($correction->action) {
                     ScheduleCorrectionAction::Corrected => $correction->action->label().' '.$fields,
-                    ScheduleCorrectionAction::ImportAccepted, ScheduleCorrectionAction::RestEndRepaired => $correction->action->label().($fields === '' ? '' : ': '.$fields),
+                    ScheduleCorrectionAction::ImportAccepted, ScheduleCorrectionAction::RestEndRepaired, ScheduleCorrectionAction::LayoverStartMoved => $correction->action->label().($fields === '' ? '' : ': '.$fields),
                     default => $correction->action->label(),
                 },
                 'reason' => $correction->reason,

@@ -10,6 +10,7 @@ use App\Models\ScheduleActivity;
 use App\Models\ScheduleCorrection;
 use App\Models\User;
 use App\Services\PilotSchedule\DutyLegLinker;
+use App\Services\PilotSchedule\LayoverArrivals;
 use App\Services\PilotSchedule\ScheduleCorrections;
 use App\Services\PilotSchedule\ScheduleObservationNormalizer;
 use App\ValueObjects\FlightDesignator;
@@ -28,6 +29,7 @@ class CorrectScheduleAssignment
     public function __construct(
         private ScheduleCorrections $corrections,
         private DutyLegLinker $dutyLegLinker,
+        private LayoverArrivals $layoverArrivals,
     ) {}
 
     /**
@@ -73,6 +75,7 @@ class CorrectScheduleAssignment
             }
 
             $record->fill(['corrected_fields' => $corrected === [] ? null : $corrected, 'revision' => $record->revision + 1])->save();
+            $this->layoverArrivals->alignAround($user, [DutyLegLinker::interval($record)]);
             $this->dutyLegLinker->linkAround($user, [$interval, DutyLegLinker::interval($record)]);
 
             return $this->corrections->record($record, ScheduleCorrectionAction::Corrected, $changes, $reason);

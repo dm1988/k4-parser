@@ -4,7 +4,7 @@ namespace App\Enums;
 
 /**
  * What one entry in an assignment's correction history did. The pilot makes every change
- * except those `isPilotChange()` excludes, which repair how an import was saved.
+ * except those `isPilotChange()` excludes, which the app makes to keep imports consistent.
  */
 enum ScheduleCorrectionAction: string
 {
@@ -14,10 +14,11 @@ enum ScheduleCorrectionAction: string
     case ImportAccepted = 'import_accepted';
     case DuplicateCombined = 'duplicate_combined';
     case RestEndRepaired = 'rest_end_repaired';
+    case LayoverStartMoved = 'layover_start_moved';
 
     public function isPilotChange(): bool
     {
-        return $this !== self::DuplicateCombined && $this !== self::RestEndRepaired;
+        return ! in_array($this, [self::DuplicateCombined, self::RestEndRepaired, self::LayoverStartMoved], true);
     }
 
     public function label(): string
@@ -29,6 +30,7 @@ enum ScheduleCorrectionAction: string
             self::ImportAccepted => 'You applied an import over your changes',
             self::DuplicateCombined => 'Combined with a duplicate import',
             self::RestEndRepaired => 'Restored the 24-hour rest from the roster',
+            self::LayoverStartMoved => 'Moved to begin when the flight arrives',
         };
     }
 }

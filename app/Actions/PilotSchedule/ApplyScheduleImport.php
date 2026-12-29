@@ -10,6 +10,7 @@ use App\Models\ScheduleActivity;
 use App\Models\ScheduleImport;
 use App\Models\User;
 use App\Services\PilotSchedule\DutyLegLinker;
+use App\Services\PilotSchedule\LayoverArrivals;
 use App\Services\PilotSchedule\ScheduleDuplicates;
 use App\Services\PilotSchedule\ScheduleImportOutcome;
 use App\Services\PilotSchedule\ScheduleReconciler;
@@ -30,6 +31,7 @@ class ApplyScheduleImport
         private ScheduleReconciler $reconciler,
         private ScheduleWriter $writer,
         private DutyLegLinker $dutyLegLinker,
+        private LayoverArrivals $layoverArrivals,
         private ScheduleDuplicates $duplicates,
     ) {}
 
@@ -113,8 +115,10 @@ class ApplyScheduleImport
             $this->writer->cancel($removals->get($reference));
         }
 
+        $observed = array_map(static fn (ScheduleObservationData $observation): array => $observation->interval(), $source->observations);
+        $this->layoverArrivals->alignAround($user, $observed);
         $this->dutyLegLinker->linkAround($user, [
-            ...array_map(static fn (ScheduleObservationData $observation): array => $observation->interval(), $source->observations),
+            ...$observed,
             ...$removals->only($approvedRemovals)->map(DutyLegLinker::interval(...))->values()->all(),
         ]);
 
