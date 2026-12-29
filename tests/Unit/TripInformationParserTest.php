@@ -14,6 +14,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Exceptions;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class TripInformationParserTest extends TestCase
@@ -508,5 +509,31 @@ TEXT;
         $this->assertCount(2, $events);
         $this->assertSame('CKS 218 NRT-ICN', $events[0]['title']);
         $this->assertSame('Duty ICN', $events[1]['title']);
+    }
+
+    #[TestWith(['2026-12-28', '', 'Jan 1 08:10 - Jan 1 19:45', '2027-01-01T08:10', '2027-01-01T19:45'])]
+    #[TestWith(['2026-12-28', '', 'Dec 30 23:00 - Dec 31 09:00', '2026-12-30T23:00', '2026-12-31T09:00'])]
+    #[TestWith(['2026-12-28', '', 'Dec 31 23:45 - Jan 1 01:00', '2026-12-31T23:45', '2027-01-01T01:00'])]
+    #[TestWith(['2027-01-03', '', 'Dec 30 23:00 - Dec 31 09:00', '2026-12-30T23:00', '2026-12-31T09:00'])]
+    #[TestWith(['2026-12-28', '', 'Jul 5 08:10 - Jul 5 19:45', '2026-07-05T08:10', '2026-07-05T19:45'])]
+    #[TestWith(['2028-06-01', 'December 2026', 'Jan 1 08:10 - Jan 1 19:45', '2027-01-01T08:10', '2027-01-01T19:45'])]
+    #[TestWith(['2026-12-28', 'January 2026', 'Jan 1 08:10 - Jan 1 19:45', '2026-01-01T08:10', '2026-01-01T19:45'])]
+    public function test_a_date_without_a_year_takes_the_year_nearest_the_roster(string $today, string $heading, string $period, string $start, string $end): void
+    {
+        $this->travelTo($today);
+
+        $event = app(TripInformationParser::class)->parse("{$heading}\nDetails\n{$period}\nCKS 256\nANC - HKG | FO 77X 11:35h\nDuty Summary")['calendar_events'][0];
+
+        $this->assertStringStartsWith($start, $event['start']);
+        $this->assertStringStartsWith($end, $event['end']);
+    }
+
+    public function test_a_duty_table_row_after_new_year_takes_the_next_year(): void
+    {
+        $this->travelTo('2026-12-28');
+
+        $event = app(TripInformationParser::class)->parse("Details\nDuty start 10:00\nFri R2 CVG-CVG 10:00 18:00 10:00 18:00 -\n1Jan Duty end 18:00")['calendar_events'][0];
+
+        $this->assertStringStartsWith('2027-01-01T10:00', $event['start']);
     }
 }
