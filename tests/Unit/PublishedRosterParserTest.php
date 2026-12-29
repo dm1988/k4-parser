@@ -140,4 +140,58 @@ TEXT;
 
         $this->assertSame("{$expectedDate}T08:10:00+00:00", $events[0]['start']);
     }
+
+    public function test_it_reads_rests_reserve_codes_and_split_reserves_and_skips_cancelled_flights(): void
+    {
+        $text = <<<'TEXT'
+Published Roster
+Planning period:December 2026Fleet:All fleetsRank:All ranks
+01 Tue	AFO   R2ICN 14:00 14:55
+14:00	DHCX427ICNHKG16:55 21:00 25:10
+AFO 1IN7
+02 Wed	AFO 1IN7	00:40
+AFO   R1HKG 22:40
+03 Thu	AFO   R1	00:25
+AFO  241HKGANC02:57 12:4977X14:41
+05 Sat	AFO FDR1ANC 10:15 23:30 11:00
+06 Sun10:30	AFO220 CNLANCANC13:51 13:5677X
+AFO220 CNLANCANC14:44 14:4577X
+AFO FDR1ANC 15:00 22:10 12:35
+07 Mon	AFO FDR1ANC 10:45 14:15 39:55
+AFO 1IN7
+09 Wed06:10	FO  256ANCHKG09:33 21:1077V24:40
+FOPL-1IN7
+10 Thu	FOPL-1IN7	00:35
+Created 29Dec2026 03:13 (UTC) by 10001	  1 (  2)
+Published Roster
+22:20	FO  201HKG 23:55	77V
+11 Fri	FO  201 ANC	08:4577V24:15
+TEXT;
+
+        $events = collect(app(PublishedRosterParser::class)->parse($text)['calendar_events'])->where('type', '!=', 'layover');
+
+        $this->assertSame([
+            'R2 ICN | 2026-12-01 14:00 | 2026-12-01 14:55',
+            'CX 427 ICN-HKG | 2026-12-01 16:55 | 2026-12-01 21:00',
+            '1-in-7 HKG | 2026-12-01 22:00 | 2026-12-02 22:00',
+            'R1 HKG | 2026-12-02 22:40 | 2026-12-03 00:25',
+            'CKS 241 HKG-ANC | 2026-12-03 02:57 | 2026-12-03 12:49',
+            'FDR1 ANC | 2026-12-05 10:15 | 2026-12-05 23:30',
+            'FDR1 ANC | 2026-12-06 15:00 | 2026-12-06 22:10',
+            'FDR1 ANC | 2026-12-07 10:45 | 2026-12-07 14:15',
+            '1-in-7 ANC (times estimated) | 2026-12-07 14:15 | 2026-12-08 14:15',
+            'CKS 256 ANC-HKG | 2026-12-09 09:33 | 2026-12-09 21:10',
+            '1-in-7 HKG | 2026-12-09 21:45 | 2026-12-10 21:45',
+            'CKS 201 HKG-ANC | 2026-12-10 23:55 | 2026-12-11 08:45',
+        ], $events->map(fn (array $event): string => implode(' | ', [
+            $event['title'],
+            substr(str_replace('T', ' ', $event['start']), 0, 16),
+            substr(str_replace('T', ' ', $event['end']), 0, 16),
+        ]))->values()->all());
+
+        $reserve = $events->firstWhere('metadata.activity_code', 'FDR1');
+        $this->assertSame('duty', $reserve['type']);
+        $this->assertSame('R1', $reserve['metadata']['duty_type']);
+        $this->assertSame('1in7', $events->firstWhere('metadata.activity_code', '1IN7')['type']);
+    }
 }
