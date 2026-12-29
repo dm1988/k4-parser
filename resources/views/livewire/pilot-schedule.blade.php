@@ -4,7 +4,7 @@
         labels: { all: '', scheduled: 'scheduled ', proposed: 'proposed ', inactive: 'cancelled ' },
         matching(types) { return types.filter((type) => this.roster === 'all' || this.roster === type) },
         summary(types) { const count = this.matching(types).length; return count + ' ' + this.labels[this.roster] + (count === 1 ? 'assignment' : 'assignments') },
-        details: { open: null, loading: null, cards: {}, version: 0 },
+        details: { open: null, loading: null, failed: null, cards: {}, version: 0 },
         async toggleDetails(reference) {
             this.details.open = this.details.open === reference ? null : reference;
             await this.loadDetails();
@@ -13,11 +13,12 @@
             const { open, version } = this.details;
             if (open === null || open in this.details.cards || this.details.loading === open) return;
             this.details.loading = open;
+            this.details.failed = null;
             try {
                 const card = await window.Livewire.getByName('schedule-entry-details')[0].show(open);
                 if (version === this.details.version) this.details.cards[open] = card;
             } catch {
-                if (version === this.details.version && this.details.open === open) this.details.open = null;
+                if (version === this.details.version) this.details.failed = open;
             } finally {
                 if (version === this.details.version && this.details.loading === open) this.details.loading = null;
             }
@@ -269,7 +270,10 @@
                                 {{ $icons['download'] }}
                             </a>
                         </span>
-                        <div id="details-{{ $entry['id'] }}" wire:ignore x-cloak x-show="details.open === '{{ $entry['reference'] }}'" x-html="details.cards['{{ $entry['reference'] }}'] ?? ''" class="min-w-0 sm:col-span-2"></div>
+                        <div id="details-{{ $entry['id'] }}" wire:ignore x-cloak x-show="details.open === '{{ $entry['reference'] }}'" class="min-w-0 sm:col-span-2">
+                            <p role="status" x-text="details.loading === '{{ $entry['reference'] }}' ? 'Loading details…' : (details.failed === '{{ $entry['reference'] }}' ? 'Details could not be loaded. Close and open them to try again.' : '')" class="text-xs text-[#4A5568] dark:text-slate-300"></p>
+                            <div x-html="details.cards['{{ $entry['reference'] }}'] ?? ''"></div>
+                        </div>
                         @if ($entry['filter'] === 'scheduled')
                             <div class="sm:col-span-2">
                                 <button type="button" aria-expanded="{{ $checking === $entry['reference'] ? 'true' : 'false' }}"
