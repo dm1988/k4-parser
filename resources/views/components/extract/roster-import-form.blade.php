@@ -10,7 +10,7 @@
                 wire:loading.attr="disabled" wire:target="files, extractRoster"
                 class="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait">
             <x-heroicon-o-arrow-up-tray class="h-4 w-4 shrink-0" aria-hidden="true" />
-            {{ $files === [] ? 'Import schedule' : 'Choose more files' }}
+            {{ $files === [] ? 'Choose files' : 'Choose more files' }}
         </label>
         <p id="schedule-import-help" class="text-sm text-[#4A5568] dark:text-slate-300">Choose one roster PDF or up to five screenshots.</p>
     </div>

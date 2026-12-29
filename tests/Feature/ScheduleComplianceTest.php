@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\ScheduleActivityKind as Kind;
 use App\Livewire\PilotSchedule;
+use App\Livewire\ScheduleCompanySettings;
 use App\Livewire\ScheduleImportReview;
 use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
@@ -36,21 +37,21 @@ class ScheduleComplianceTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin', 'airline_iata_code' => 'K4']);
         $pilot = User::factory()->create(['airline_iata_code' => 'K4']);
         $settings = ['from' => '2026-12-03', 'until' => '2026-12-03', 'authority' => 'standard', 'cargo' => 'other_cargo', 'other_cargo' => 'no', 'agreement' => 'kalitta2021'];
-        Livewire::actingAs($pilot)->test(PilotSchedule::class)->call('savePolicy')->assertForbidden();
-        Livewire::actingAs($admin)->test(PilotSchedule::class)
+        Livewire::actingAs($pilot)->test(ScheduleCompanySettings::class)->call('savePolicy')->assertForbidden();
+        Livewire::actingAs($admin)->test(ScheduleCompanySettings::class)
             ->set('company', $settings)->set('company.until', '2026-12-02')->call('savePolicy')->assertHasErrors('company.until')
-            ->set('company', $settings)->call('savePolicy')->assertHasNoErrors()->assertSee('Edit settings');
+            ->set('company', $settings)->call('savePolicy')->assertHasNoErrors()->assertDispatched('schedule-policy-saved')->assertSee('Edit settings');
 
         config(['schedule.legality.part_117_election.other_cargo' => true]);
         $duty = ScheduleActivity::factory()->for($pilot)->create(['details' => ['pilot_count' => '3']]);
         $key = 'activity:'.$duty->public_id;
         Livewire::actingAs($pilot)->test(PilotSchedule::class)->set('month', '2026-12')
-            ->assertDontSee('Save company settings')->call('checkSchedule', $key)
+            ->call('checkSchedule', $key)
             ->assertSee('FAR §121.507(b)')->assertDontSee('CBA §28')->assertSee('3 operating pilots');
         $duty->update(['service_date' => '2026-12-04']);
         Livewire::test(PilotSchedule::class)->set('month', '2026-12')->call('checkSchedule', $key)->assertSee('CBA §28');
         $pilot->update(['airline_iata_code' => 'AB']);
-        Livewire::actingAs($pilot)->test(PilotSchedule::class)->assertSee('No dated company settings');
+        Livewire::actingAs($pilot)->test(ScheduleCompanySettings::class)->assertSee('No dated company settings')->assertDontSee('Save company settings');
     }
 
     public function test_equivalent_elections_do_not_require_a_cargo_guess_and_ambiguous_elections_stay_unknown(): void

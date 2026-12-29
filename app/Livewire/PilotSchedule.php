@@ -29,6 +29,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -68,9 +69,6 @@ class PilotSchedule extends Component
     /** @var list<array{rule:string,status:string,detail:string}> */
     #[Locked]
     public array $findings = [];
-
-    /** @var array<string,mixed> */
-    public array $company = [];
 
     /** @var array<string,mixed> */
     #[Locked]
@@ -222,32 +220,6 @@ class PilotSchedule extends Component
         session()->flash('status', 'Restored to your schedule.');
     }
 
-    public function editPolicy(int $index): void
-    {
-        $user = $this->authorizedUser();
-        abort_unless($user->isAdmin(), 403);
-        $this->company = ScheduleEvidence::policies($user)[$index] ?? [];
-    }
-
-    public function savePolicy(): void
-    {
-        $user = $this->authorizedUser();
-        abort_unless($user->isAdmin(), 403);
-        $validated = $this->validate([
-            'company.from' => 'required|date_format:Y-m-d',
-            'company.until' => 'nullable|date_format:Y-m-d|after_or_equal:company.from',
-            'company.authority' => 'nullable|in:standard,domestic,flag,other',
-            'company.cargo' => 'nullable|in:government_contract_cargo,other_cargo',
-            'company.government_contract_cargo' => 'nullable|in:yes,no,unknown,inherit',
-            'company.other_cargo' => 'nullable|in:yes,no,unknown,inherit',
-            'company.agreement' => 'nullable|in:kalitta2021',
-            'company.utc' => 'boolean',
-        ]);
-        ScheduleEvidence::savePolicy($user, $validated['company']);
-        $this->closeCheck();
-        session()->flash('status', 'Company settings saved for '.ScheduleEvidence::airline($user).'.');
-    }
-
     public function clearEvidence(): void
     {
         $event = $this->assignment($this->authorizedUser(), $this->checking ?? '');
@@ -319,6 +291,7 @@ class PilotSchedule extends Component
         }
     }
 
+    #[On('schedule-policy-saved')]
     public function closeCheck(): void
     {
         $this->reset('checking', 'facts', 'findings', 'inherited', 'evidenceVersion');
@@ -355,9 +328,7 @@ class PilotSchedule extends Component
             'monthStart' => $month,
             'counts' => $counts,
             'calendar' => $calendar,
-            'admin' => $user->isAdmin(),
             'airline' => ScheduleEvidence::airline($user),
-            'policies' => ScheduleEvidence::policies($user),
             'correctionFields' => $this->editing === null ? [] : $this->correctionFields(),
             'participations' => FlightParticipation::cases(),
             'pendingCount' => (clone $pendingQuery)->count(),

@@ -189,6 +189,11 @@ class ScheduleExtractor extends Component
         $this->resetRosterForm();
     }
 
+    public function placeholder(): string
+    {
+        return '<div><p role="status" class="text-sm text-[#4A5568] dark:text-slate-300">Loading import form…</p></div>';
+    }
+
     public function render(): View
     {
         $user = auth()->user();

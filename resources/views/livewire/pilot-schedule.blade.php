@@ -138,7 +138,12 @@
         <section class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
             <h2 class="mb-2 font-semibold">Schedule tools</h2>
             @if ($canImportRoster)
-                <livewire:schedule-extractor :review-schedule="true" />
+                <details wire:ignore.self>
+                    <summary class="flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-lg bg-[#C5A059] px-4 py-2 text-sm font-semibold text-[#0B0E14] hover:bg-[#d3b271] focus-visible:ring-2 focus-visible:ring-[#C5A059] [&::-webkit-details-marker]:hidden">
+                        <x-heroicon-o-arrow-up-tray class="h-4 w-4 shrink-0" aria-hidden="true" />Import schedule
+                    </summary>
+                    <div class="mt-3"><livewire:schedule-extractor lazy :review-schedule="true" /></div>
+                </details>
             @endif
             <div class="mt-3 divide-y divide-slate-200 text-sm dark:divide-slate-700">
                 @if ($canUseBids)
@@ -147,7 +152,13 @@
                 @if ($hasSchedule)
                     <a href="{{ route('flights.search') }}" class="flex min-h-11 items-center gap-2 px-2 hover:underline"><x-heroicon-o-magnifying-glass class="size-4" />Search flights<x-heroicon-o-chevron-right class="ml-auto size-3" /></a>
                 @endif
-                @include('schedule.company-settings')
+                <details class="px-2" wire:ignore.self>
+                    <summary class="flex min-h-11 cursor-pointer items-center gap-2 hover:underline">
+                        <x-heroicon-o-cog-6-tooth class="size-4" /> Company settings · {{ $airline }}
+                        <x-heroicon-o-chevron-down class="ml-auto size-3" />
+                    </summary>
+                    <livewire:schedule-company-settings lazy />
+                </details>
             </div>
         </section>
     </div>

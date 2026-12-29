@@ -1,8 +1,7 @@
-<details class="px-2">
-    <summary class="flex min-h-11 cursor-pointer items-center gap-2 hover:underline">
-        <x-heroicon-o-cog-6-tooth class="size-4" /> Company settings · {{ $airline }}
-        <x-heroicon-o-chevron-down class="ml-auto size-3" />
-    </summary>
+<div>
+    @if (session('company-status'))
+        <p role="status" class="py-2 text-xs">{{ session('company-status') }}</p>
+    @endif
     @php
         $elections = ['inherit' => 'Use deployment setting', 'unknown' => 'Unknown', 'yes' => 'Elected', 'no' => 'Not elected'];
         $fields = [
@@ -47,4 +46,4 @@
             <button class="rounded-lg bg-[#1B365D] p-3 font-semibold text-white">Save company settings</button>
         </form>
     @endif
-</details>
+</div>

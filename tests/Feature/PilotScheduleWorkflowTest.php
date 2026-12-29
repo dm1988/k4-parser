@@ -176,7 +176,13 @@ class PilotScheduleWorkflowTest extends TestCase
 
         $this->get(route('schedule.index'))
             ->assertOk()
-            ->assertSee('id="schedule-import-files"', escape: false)
+            ->assertSee('Loading import form')
+            ->assertSee('Loading company settings')
+            ->assertDontSee('id="schedule-import-files"', escape: false)
+            ->assertDontSee('No dated company settings')
+            ->assertDontSee('Extract another roster');
+        Livewire::test(ScheduleExtractor::class, ['reviewSchedule' => true])
+            ->assertSeeHtml('id="schedule-import-files"')
             ->assertDontSee('Extract another roster');
         $this->get(route('dashboard'))->assertOk()->assertSee('Review and save to schedule');
     }
