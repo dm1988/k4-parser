@@ -73,7 +73,7 @@ final readonly class SavedEventCard
                 unset($event['metadata']['block_time']);
             }
             if (! isset($details['origin_name'], $details['destination_name'])) {
-                $event = $this->airports->enrich(['calendar_events' => [$event]])['calendar_events'][0];
+                $event = $this->airports->enrich(['calendar_events' => [$event]], allowRemote: false)['calendar_events'][0];
             }
             $dto = $this->flights->fromCalendarEvent($event, $record->public_id);
             if ($dto) {

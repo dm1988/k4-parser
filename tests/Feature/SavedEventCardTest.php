@@ -2,12 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\DTOs\AirportData;
+use App\DTOs\AirportResolution;
 use App\Livewire\PilotSchedule;
 use App\Livewire\ScheduleEntryDetails;
 use App\Livewire\ScheduleImportReview;
 use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
 use App\Models\User;
+use App\Services\Infrastructure\AirportCodeCache;
 use App\Services\Infrastructure\EngineResultCache;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -100,6 +103,22 @@ class SavedEventCardTest extends TestCase
         $queries = implode("\n", array_column(DB::getQueryLog(), 'query'));
         $this->assertStringContainsString('"public_id" = ?', $queries);
         $this->assertStringNotContainsString('"service_date" between', $queries);
+    }
+
+    public function test_opening_details_uses_cached_airports_without_requesting_missing_airports(): void
+    {
+        $leg = $this->saveFlight();
+        $cache = app(AirportCodeCache::class);
+        $cache->put(AirportResolution::found('ICN', new AirportData(
+            'RKSI', 'ICN', 'Incheon International Airport', 'Incheon', null, 'South Korea',
+        )));
+
+        $details = $this->details('leg:'.$leg->public_id);
+
+        $this->assertStringContainsString('Incheon International Airport', $details);
+        $this->assertStringContainsString('HKG', $details);
+        $this->assertNull($cache->get('HKG'));
+        Http::assertNothingSent();
     }
 
     public function test_details_are_fresh_after_a_correction(): void

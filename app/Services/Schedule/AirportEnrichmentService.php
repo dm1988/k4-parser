@@ -19,7 +19,7 @@ class AirportEnrichmentService
      * @param  array<string, mixed>  $parsed
      * @return array<string, mixed>
      */
-    public function enrich(array $parsed): array
+    public function enrich(array $parsed, bool $allowRemote = true): array
     {
         $events = is_array($parsed['calendar_events'] ?? null) ? $parsed['calendar_events'] : [];
         $flights = array_map(fn (mixed $event): ?Flight => $this->flightFromEvent($event), $events);
@@ -39,7 +39,7 @@ class AirportEnrichmentService
             }
         }
 
-        $resolutions = $this->airportResolver->resolveMany($codes);
+        $resolutions = $this->airportResolver->resolveMany($codes, $allowRemote);
 
         foreach ($events as $index => $event) {
             $flight = $flights[$index] ?? null;

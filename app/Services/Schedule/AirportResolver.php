@@ -20,7 +20,7 @@ final class AirportResolver
      * @param  iterable<string>  $codes
      * @return array<string, AirportResolution>
      */
-    public function resolveMany(iterable $codes): array
+    public function resolveMany(iterable $codes, bool $allowRemote = true): array
     {
         $validCodes = collect($codes)
             ->map(static function (string $code): ?AirportCode {
@@ -43,6 +43,10 @@ final class AirportResolver
             if ($cached[$code] === null) {
                 $uncached[] = $code;
             }
+        }
+
+        if (! $allowRemote) {
+            return array_filter($cached);
         }
 
         $lookups = [];
