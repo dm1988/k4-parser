@@ -307,6 +307,7 @@ class PilotSchedule extends Component
         $activities = $user->scheduleActivities()->with(['trip', 'legs', 'corrections'])->where('disposition', '!=', ScheduleDisposition::Duplicate)->whereBetween('service_date', $range)
             ->orderBy('service_date')->orderBy('public_id')->get();
         $pendingQuery = ScheduleObservation::query()->ownedBy($user)->pendingReview();
+        $pendingCount = (clone $pendingQuery)->count();
 
         $timeline = PilotScheduleTimeline::build($month, $legs, $activities, $this->scheduleCorrections);
         $calendar = [];
@@ -331,11 +332,11 @@ class PilotSchedule extends Component
             'airline' => ScheduleEvidence::airline($user),
             'correctionFields' => $this->editing === null ? [] : $this->correctionFields(),
             'participations' => FlightParticipation::cases(),
-            'pendingCount' => (clone $pendingQuery)->count(),
-            'pending' => $pendingQuery->with('import')->orderBy('id')->limit(self::PENDING_LIMIT)->get()
+            'pendingCount' => $pendingCount,
+            'pending' => $pendingCount === 0 ? [] : $pendingQuery->with('import')->orderBy('id')->limit(self::PENDING_LIMIT)->get()
                 ->map(fn (ScheduleObservation $observation): array => $this->pendingItem($user, $observation))->all(),
             'imports' => $user->scheduleImports()->latest('id')->limit(5)->get(),
-            'hasSchedule' => $user->pilotFlightLegs()->exists() || $user->scheduleActivities()->exists(),
+            'hasSchedule' => $timeline->entryCount > 0 || $user->pilotFlightLegs()->exists() || $user->scheduleActivities()->exists(),
             'canImportRoster' => $user->canUseScheduleExtractor(),
             'canUseBids' => $user->canUseCrewBids(),
         ]);
