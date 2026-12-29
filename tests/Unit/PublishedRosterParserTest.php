@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Services\Schedule\Extractor\PublishedRosterParser;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class PublishedRosterParserTest extends TestCase
@@ -88,5 +89,55 @@ TEXT;
         $this->assertSame('ANC', $hkgAnc['metadata']['destination']);
         $this->assertSame('2026-06-25T23:00:00+00:00', $hkgAnc['start']);
         $this->assertSame('2026-06-26T09:10:00+00:00', $hkgAnc['end']);
+    }
+
+    public function test_a_december_roster_can_open_in_november_and_close_in_january(): void
+    {
+        $text = <<<'TEXT'
+Published Roster
+Planning period:December 2026Fleet:All fleetsRank:All ranks
+10001, Example Pilot
+Rank: FO	Base:AUS	Seniority:1
+Passports:US (01Jan2030)Medical:MED (01Jan2030)Line check:777_LC (01Jan2030)Qualifications:B777
+DateReport (UTC)TagsPosActivityFromToStart (UTC)End (UTC)A/CLayoverTrip ID
+30 Mon05:30	AFO  912ANCPVG07:40 17:4477X
+AFO  913PVGICN21:53 23:4777X13:43
+01 Tue	AFO   R2ICN 14:00 14:55
+14:00	DHCX427ICNHKG16:55 21:00 25:10
+31 Thu	FO  OFF
+01 Fri06:10	AFO  256ANCHKG08:10 19:4577V24:40
+02 Sat	FOPL-1IN7	00:35
+Created 29Dec2026 03:13 (UTC) by 10001	  1 (  2)
+Published Roster
+Planning period:December 2026Fleet:All fleetsRank:All ranks
+DateReport (UTC)TagsPosActivityFromToStart (UTC)End (UTC)A/CLayoverTrip ID
+20:55	FO  201HKG 22:55	77V
+03 Sun	FO  201 ANC	08:4577V24:15
+01Dec-31Dec2026	Jan - Dec
+TEXT;
+
+        $events = collect(app(PublishedRosterParser::class)->parse($text)['calendar_events']);
+
+        $starts = $events->whereNotNull('metadata.flight_number')->pluck('start', 'metadata.flight_number')->all();
+
+        $this->assertSame('2026-11-30T07:40:00+00:00', $starts['CKS 912']);
+        $this->assertSame('2026-11-30T21:53:00+00:00', $starts['CKS 913']);
+        $this->assertSame('2026-12-01T14:00:00+00:00', $events->firstWhere('metadata.activity_code', 'R2')['start']);
+        $this->assertSame('2027-01-01T08:10:00+00:00', $starts['CKS 256']);
+        $this->assertSame('2027-01-02T22:55:00+00:00', $starts['CKS 201']);
+        $this->assertSame('2027-01-03T08:45:00+00:00', $events->firstWhere('metadata.flight_number', 'CKS 201')['end']);
+    }
+
+    #[TestWith(['January 2027', '31 Thu', '2026-12-31'], 'previous month in the previous year')]
+    #[TestWith(['December 2026', '30 Wed', '2026-12-30'], 'late day in the planning month')]
+    #[TestWith(['March 2027', '26 Fri', '2027-02-26'], 'weekday fits both months')]
+    #[TestWith(['March 2027', '30 Tue', '2027-03-30'], 'day missing from the previous month')]
+    public function test_the_first_row_weekday_decides_the_opening_month(string $period, string $firstDay, string $expectedDate): void
+    {
+        $events = app(PublishedRosterParser::class)->parse(
+            "Published Roster\nPlanning period:{$period}Fleet:All fleets\n{$firstDay}\tFO  256ANCHKG08:10 19:4577V",
+        )['calendar_events'];
+
+        $this->assertSame("{$expectedDate}T08:10:00+00:00", $events[0]['start']);
     }
 }
