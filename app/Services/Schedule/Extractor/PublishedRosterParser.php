@@ -4,6 +4,7 @@ namespace App\Services\Schedule\Extractor;
 
 use App\Enums\DutyEventType;
 use App\Enums\MetadataKey;
+use App\Enums\ScheduleEventType;
 use App\Services\Clients\AirlineCodeLookupClient;
 use App\Services\Schedule\DutyTypeResolver;
 use App\Services\Schedule\ScheduleAirlineCodes;
@@ -11,6 +12,8 @@ use Illuminate\Support\Carbon;
 
 class PublishedRosterParser
 {
+    private const string ONE_IN_SEVEN_PATTERN = '/^(?:AFO|FO)?(?:PL-)?1IN7/';
+
     public function __construct(
         private readonly AirlineCodeLookupClient $airlineCodeLookupClient,
         private readonly ScheduleAirlineCodes $scheduleAirlineCodes,
@@ -25,12 +28,26 @@ class PublishedRosterParser
         $tripIds = [];
         $events = [];
         $pendingFlight = null;
+        $pendingDuty = null;
 
-        foreach ($entries as $entry) {
+        foreach ($entries as $index => $entry) {
             $body = $entry['body'];
             $compactBody = $this->compact($body);
 
             if ($compactBody === '' || str_contains($compactBody, 'OFF') || str_starts_with($compactBody, 'LAYOVER:')) {
+                continue;
+            }
+
+            if ($this->isCancelledFlight($entry['body'])) {
+                continue;
+            }
+
+            if ($this->isOneInSeven($entry)) {
+                if (! isset($entries[$index + 1]) || ! $this->isOneInSeven($entries[$index + 1])) {
+                    $rest = $this->buildOneInSevenEvent($entry, array_slice($entries, $index + 1), $events);
+                    $events = $rest === null ? $events : [...$events, $rest];
+                }
+
                 continue;
             }
 
@@ -47,11 +64,33 @@ class PublishedRosterParser
 
             $pendingFlight = null;
 
-            $dutyEvent = $this->parseDutyEvent($entry);
+            $dutyFragment = $this->extractDutyFragment($entry);
 
-            if ($dutyEvent === null) {
+            if ($dutyFragment === null) {
                 continue;
             }
+
+            if ($dutyFragment['end_time'] === null) {
+                $pendingDuty = $dutyFragment;
+
+                continue;
+            }
+
+            if ($dutyFragment['station'] === null) {
+                if ($pendingDuty === null || $pendingDuty['activity_code'] !== $dutyFragment['activity_code']) {
+                    continue;
+                }
+
+                $dutyFragment = [
+                    ...$dutyFragment,
+                    'station' => $pendingDuty['station'],
+                    'start_date' => $pendingDuty['start_date'],
+                    'start_time' => $pendingDuty['start_time'],
+                ];
+            }
+
+            $pendingDuty = null;
+            $dutyEvent = $this->buildDutyEvent($dutyFragment);
 
             $events[] = $dutyEvent;
 
@@ -134,17 +173,10 @@ class PublishedRosterParser
     {
         $entries = [];
         $currentDate = null;
-        $currentMonth = $planningPeriod['month'];
-        $currentYear = $planningPeriod['year'];
+        $firstMonth = $this->firstRosterMonth($lines, $planningPeriod);
+        $currentMonth = (int) $firstMonth->month;
+        $currentYear = (int) $firstMonth->year;
         $previousDay = null;
-        $startsInPreviousMonth = isset($lines[5]) && preg_match('/^(\d{2})\s+[A-Z][a-z]{2}\b/', $lines[5], $matches) === 1
-            && (int) $matches[1] > 20;
-
-        if ($startsInPreviousMonth) {
-            $seed = Carbon::create($planningPeriod['year'], $planningPeriod['month'], 1)->subMonth();
-            $currentMonth = (int) $seed->month;
-            $currentYear = (int) $seed->year;
-        }
 
         foreach ($lines as $line) {
             if (preg_match('/^(\d{2})\s+([A-Z][a-z]{2})(\d{2}:\d{2})?\t(.+)$/', $line, $matches)) {
@@ -180,6 +212,40 @@ class PublishedRosterParser
         }
 
         return $entries;
+    }
+
+    /**
+     * The month of the first dated row. A roster can open with the last days of the month before
+     * its planning period, so the printed weekday decides between the two. When the weekday fits
+     * both months or neither, a day late in the month belongs to the previous one.
+     *
+     * @param  list<string>  $lines
+     * @param  array{month: int, year: int}  $planningPeriod
+     */
+    private function firstRosterMonth(array $lines, array $planningPeriod): Carbon
+    {
+        $planningMonth = Carbon::create($planningPeriod['year'], $planningPeriod['month'], 1)->startOfDay();
+        $previousMonth = $planningMonth->copy()->subMonth();
+
+        foreach ($lines as $line) {
+            if (preg_match('/^(\d{2})\s+(Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:\d{2}:\d{2})?\t/', $line, $matches) !== 1) {
+                continue;
+            }
+
+            $day = (int) $matches[1];
+            $fitsMonth = static fn (Carbon $month): bool => $day <= $month->daysInMonth
+                && $month->copy()->setDay($day)->format('D') === $matches[2];
+            $fitsPlanningMonth = $fitsMonth($planningMonth);
+            $fitsPreviousMonth = $fitsMonth($previousMonth);
+
+            if ($fitsPlanningMonth !== $fitsPreviousMonth) {
+                return $fitsPreviousMonth ? $previousMonth : $planningMonth;
+            }
+
+            return $day > 20 && $day <= $previousMonth->daysInMonth ? $previousMonth : $planningMonth;
+        }
+
+        return $planningMonth;
     }
 
     private function isSummaryLine(string $line): bool
@@ -385,42 +451,145 @@ class PublishedRosterParser
     }
 
     /**
+     * A cancelled flight prints CNL between its number and its route.
+     */
+    private function isCancelledFlight(string $body): bool
+    {
+        return preg_match('/^(?:\d{2}:\d{2}\s+)?(?:AFO|FO|DH)\s*[A-Z]{0,3}\d{1,4}\s+CNL/', $body) === 1;
+    }
+
+    /**
      * @param  array{date: Carbon, report_time: ?string, body: string}  $entry
      */
-    private function parseDutyEvent(array $entry): ?array
+    private function isOneInSeven(array $entry): bool
     {
-        $body = $this->compact($entry['body']);
+        return preg_match(self::ONE_IN_SEVEN_PATTERN, $this->compact($entry['body'])) === 1;
+    }
 
-        if (! preg_match('/^(?:AFO|FO)?(R\d+)([A-Z]{3})(.*)$/', $body, $matches)) {
+    /**
+     * A 1-in-7 rest prints no start or end, only the time left between its end and the next
+     * report. That dates the 24 hours exactly. Without it, the rest is taken to begin when the
+     * previous assignment ends, and its title says the times are estimated.
+     *
+     * @param  array{date: Carbon, report_time: ?string, body: string}  $lastRow
+     * @param  list<array{date: Carbon, report_time: ?string, body: string}>  $followingEntries
+     * @param  list<array<string, mixed>>  $events
+     * @return array<string, mixed>|null
+     */
+    private function buildOneInSevenEvent(array $lastRow, array $followingEntries, array $events): ?array
+    {
+        $previous = null;
+
+        foreach ($events as $event) {
+            $previous = $event['type'] === 'layover' ? $previous : $event;
+        }
+
+        $nextReport = $this->nextReport($followingEntries);
+        $hasRemainder = preg_match('/1IN7\D*(\d{2,3}):(\d{2})$/', $this->compact($lastRow['body']), $remainder) === 1;
+
+        if ($hasRemainder && $nextReport !== null) {
+            $end = $nextReport->subHours((int) $remainder[1])->subMinutes((int) $remainder[2]);
+            $start = $end->copy()->subDay();
+        } elseif ($previous !== null) {
+            $start = Carbon::parse($previous['end']);
+            $end = $start->copy()->addDay();
+            $isEstimated = true;
+        } else {
             return null;
         }
 
-        preg_match_all('/\d{2}:\d{2}/', $matches[3], $timeMatches);
+        $station = $previous['metadata']['destination'] ?? $previous['metadata']['station'] ?? null;
+
+        return $this->calendarEvent(
+            type: ScheduleEventType::OneInSeven->value,
+            title: trim(ScheduleEventType::OneInSeven->label().' '.$station).(isset($isEstimated) ? ' (times estimated)' : ''),
+            start: $start,
+            end: $end,
+            metadata: array_filter([
+                MetadataKey::Station->value => $station,
+                MetadataKey::ActivityCode->value => '1IN7',
+            ]),
+        );
+    }
+
+    /**
+     * When the next assignment reports, or starts if it prints no report time.
+     *
+     * @param  list<array{date: Carbon, report_time: ?string, body: string}>  $entries
+     */
+    private function nextReport(array $entries): ?Carbon
+    {
+        $entry = $entries[0] ?? null;
+
+        if ($entry === null || str_contains($this->compact($entry['body']), 'OFF')) {
+            return null;
+        }
+
+        $time = $entry['report_time'] ?? (preg_match('/\d{2}:\d{2}/', $entry['body'], $matches) === 1 ? $matches[0] : null);
+
+        return $time === null ? null : $this->applyTime($entry['date'], $time);
+    }
+
+    /**
+     * Read a reserve row. A reserve that crosses midnight is split over two rows: the first has
+     * the station and start, the second only the end.
+     *
+     * @param  array{date: Carbon, report_time: ?string, body: string}  $entry
+     * @return array{activity_code: string, station: ?string, start_date: Carbon, start_time: ?string, end_date: Carbon, end_time: ?string, layover_duration: ?string}|null
+     */
+    private function extractDutyFragment(array $entry): ?array
+    {
+        $body = preg_replace('/^\d{2}:\d{2}/', '', $this->compact($entry['body']), 1) ?? '';
+
+        if (! preg_match('/^(?:AFO|FO)?((?:FD)?R\d)([A-Z]{3})?((?:\d{1,3}:\d{2})+)$/', $body, $matches)) {
+            return null;
+        }
+
+        $station = $matches[2] !== '' ? $matches[2] : null;
+        preg_match_all('/\d{2}:\d{2}|\d{3}:\d{2}/', $matches[3], $timeMatches);
         $times = $timeMatches[0];
 
-        if (count($times) < 2) {
-            return null;
+        if ($station === null) {
+            array_unshift($times, null);
         }
 
-        $start = $this->applyTime($entry['date'], $times[0]);
-        $end = $this->applyTime($entry['date'], $times[1]);
+        return [
+            'activity_code' => $matches[1],
+            'station' => $station,
+            'start_date' => $entry['date'],
+            'start_time' => $times[0],
+            'end_date' => $entry['date'],
+            'end_time' => $times[1] ?? null,
+            'layover_duration' => $times[2] ?? null,
+        ];
+    }
+
+    /**
+     * @param  array{activity_code: string, station: string, start_date: Carbon, start_time: string, end_date: Carbon, end_time: string, layover_duration: ?string}  $fragment
+     * @return array<string, mixed>
+     */
+    private function buildDutyEvent(array $fragment): array
+    {
+        $start = $this->applyTime($fragment['start_date'], $fragment['start_time']);
+        $end = $this->applyTime($fragment['end_date'], $fragment['end_time']);
 
         if ($end->lessThanOrEqualTo($start)) {
             $end->addDay();
         }
 
-        $dutyType = $this->dutyTypeResolver->resolve($matches[1]);
+        // Other roster documents list an FDR1 window as the R1 reserve it is.
+        $dutyType = $this->dutyTypeResolver->resolve(preg_replace('/^FD/', '', $fragment['activity_code']));
 
         return $this->calendarEvent(
             type: 'duty',
-            title: $dutyType->label()." {$matches[2]}",
+            title: "{$fragment['activity_code']} {$fragment['station']}",
             start: $start,
             end: $end,
             metadata: array_filter([
-                'station' => $matches[2],
-                'activity_code' => $matches[1],
+                'station' => $fragment['station'],
+                'activity_code' => $fragment['activity_code'],
                 'duty_type' => $dutyType->value,
-                'layover_duration' => $times[2] ?? null,
+                'layover_duration' => $fragment['layover_duration'],
             ], fn (mixed $value): bool => $value !== null && $value !== ''),
         );
     }
