@@ -6,3 +6,23 @@ services:
         environment:
             APP_URL: 'http://localhost:${APP_PORT:-80}'
             REDIS_HOST: redis
+        volumes:
+            # Code and vendor, kept in step with the Mac folder by docker/mutagen.yml.
+            - type: volume
+              source: sail-code
+              target: /var/www/html
+              volume:
+                  subpath: code
+            # Never synced: these stay on the Mac folder. Keep the list equal to docker/mutagen.yml.
+            - './.git:/var/www/html/.git'
+            - './.worktrees:/var/www/html/.worktrees'
+            - './database:/var/www/html/database'
+            - './node_modules:/var/www/html/node_modules'
+            - './storage:/var/www/html/storage'
+volumes:
+    # Only docker/k4-colima.sh may create this volume and its `code` folder. If an empty volume met
+    # an old sync session, Mutagen would read the missing files as deletions and delete them on the
+    # Mac. External keeps it safe from `down -v`; without `code`, the container does not start.
+    sail-code:
+        name: k4-parser_sail-code
+        external: true
