@@ -5,6 +5,7 @@ namespace App\Services\Schedule\Extractor;
 use App\DTOs\Flight;
 use App\Enums\CrewPosition;
 use App\Enums\DutyEventType;
+use App\Enums\ScheduleActivityKind;
 use App\Enums\ScheduleEventType;
 use App\Mappers\FlightMapper;
 use App\Services\Clients\AirlineCodeLookupClient;
@@ -132,7 +133,8 @@ class TripInformationParser
             $start = now()->createFromFormat('Y-M-d H:i', "{$year}-{$monthStr}-{$day} {$depTime}");
             $end = now()->createFromFormat('Y-M-d H:i', "{$year}-{$monthStr}-{$day} {$arrTime}");
 
-            if ($end->lessThan($start)) {
+            // A 1-in-7 row that starts and ends at the same clock time is a 24-hour rest.
+            if ($end->lessThan($start) || ($end->equalTo($start) && strtoupper($flightNumber) === ScheduleActivityKind::ONE_IN_SEVEN_CODE)) {
                 $end->addDay();
             }
         } catch (InvalidFormatException) {
@@ -166,7 +168,7 @@ class TripInformationParser
 
     private function activityEventType(string $activityCode, DutyEventType $dutyType): ScheduleEventType
     {
-        if (strtoupper($activityCode) === '1IN7') {
+        if (strtoupper($activityCode) === ScheduleActivityKind::ONE_IN_SEVEN_CODE) {
             return ScheduleEventType::OneInSeven;
         }
 

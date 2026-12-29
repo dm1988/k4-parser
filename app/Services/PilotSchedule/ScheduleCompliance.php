@@ -13,7 +13,7 @@ use Carbon\CarbonImmutable;
 /** @phpstan-type Finding array{rule:string,status:string,detail:string} */
 final class ScheduleCompliance
 {
-    private const UNKNOWN = 'Insufficient data';
+    public const string UNKNOWN = 'Insufficient data';
 
     private const PASS = 'Meets checked rule';
 

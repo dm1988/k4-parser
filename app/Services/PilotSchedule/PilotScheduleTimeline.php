@@ -6,6 +6,7 @@ use App\DTOs\ScheduleObservationData;
 use App\Enums\FlightParticipation;
 use App\Enums\ScheduleCorrectionAction;
 use App\Enums\ScheduleDisposition;
+use App\Enums\ScheduleSourceKind;
 use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
 use App\Models\ScheduleCorrection;
@@ -83,13 +84,12 @@ final readonly class PilotScheduleTimeline
             'revision' => $leg->revision,
             'kind' => 'flight',
             'filter' => $leg->disposition->isOffSchedule() ? 'inactive' : $leg->disposition->value,
-            'time' => $leg->scheduled_departure_at->utc()->format('H:i').'Z'.($leg->scheduled_arrival_at === null ? '' : ' – '.$leg->scheduled_arrival_at->utc()->format(
-                $leg->scheduled_arrival_at->utc()->isSameDay($leg->scheduled_departure_at->utc()) ? 'H:i' : 'M j H:i').'Z'),
+            'time' => self::period($leg->scheduled_departure_at, $leg->scheduled_arrival_at),
             'title' => $leg->displayDesignator().' · '.$leg->routeLabel(),
             'subtitle' => $leg->trip?->pairing_code === null ? null : 'Trip '.$leg->trip->pairing_code,
             'status' => self::assignmentLabel($leg->disposition),
             'statusClasses' => $leg->disposition->badgeClasses(),
-            'source' => $leg->authority->label(),
+            'source' => self::sourceLabel($leg->authority, $leg->disposition),
             'badges' => array_values(array_filter([
                 $leg->participation === FlightParticipation::Operating ? null : $leg->participation->label(),
                 $leg->tail_number === null ? null : 'Tail '.$leg->tail_number,
@@ -106,6 +106,41 @@ final readonly class PilotScheduleTimeline
         ];
     }
 
+    /**
+     * A UTC period with the end date when it ends on another day. A period saved without a
+     * later end has no known end, so it is not shown as ending when it starts.
+     */
+    private static function period(CarbonImmutable $start, ?CarbonImmutable $end, bool $withDuration = false): string
+    {
+        $time = $start->utc()->format('H:i').'Z';
+
+        if ($end === null) {
+            return $time;
+        }
+
+        if ($end <= $start) {
+            return $time.' · end time not recorded';
+        }
+
+        $minutes = (int) $start->diffInMinutes($end);
+
+        return $time.' – '.$end->utc()->format($end->utc()->isSameDay($start->utc()) ? 'H:i' : 'M j H:i').'Z'
+            .($withDuration ? ' · '.intdiv($minutes, 60).'h'.($minutes % 60 === 0 ? '' : ' '.($minutes % 60).'m') : '');
+    }
+
+    /**
+     * Where the assignment came from, and whether a roster has confirmed it. A verified award
+     * proves the bid result, not that the assignment reached the roster.
+     */
+    private static function sourceLabel(ScheduleSourceKind $source, ScheduleDisposition $disposition): string
+    {
+        return 'Source: '.$source->label().match ($disposition) {
+            ScheduleDisposition::Proposed => ', not yet confirmed by a roster',
+            ScheduleDisposition::Scheduled => $source === ScheduleSourceKind::Roster ? ', confirmed' : '',
+            default => '',
+        };
+    }
+
     private static function assignmentLabel(ScheduleDisposition $disposition): string
     {
         return $disposition === ScheduleDisposition::Proposed ? 'Proposed bid assignment' : $disposition->label();
@@ -116,9 +151,7 @@ final readonly class PilotScheduleTimeline
      */
     private static function activityEntry(ScheduleActivity $activity, ScheduleCorrections $corrections): array
     {
-        $time = $activity->all_day || $activity->starts_at === null ? 'All day'
-            : $activity->starts_at->utc()->format('H:i').'Z'.($activity->ends_at === null ? '' : ' – '.$activity->ends_at->utc()->format(
-                $activity->ends_at->utc()->isSameDay($activity->starts_at->utc()) ? 'H:i' : 'M j H:i').'Z');
+        $time = $activity->all_day || $activity->starts_at === null ? 'All day' : self::period($activity->starts_at, $activity->ends_at, withDuration: $activity->kind->isRest());
 
         return [
             'id' => $activity->public_id,
@@ -132,7 +165,7 @@ final readonly class PilotScheduleTimeline
             'subtitle' => implode(' · ', array_filter([$activity->kind->label(), $activity->station, $activity->trip?->pairing_code === null ? null : 'Trip '.$activity->trip->pairing_code])),
             'status' => self::assignmentLabel($activity->disposition),
             'statusClasses' => $activity->disposition->badgeClasses(),
-            'source' => $activity->authority->label(),
+            'source' => self::sourceLabel($activity->authority, $activity->disposition),
             'badges' => [],
             'baseline' => null,
             'cancelled' => $activity->disposition->isOffSchedule(),
@@ -170,7 +203,7 @@ final readonly class PilotScheduleTimeline
         }
 
         return $record->corrections->map(static function (ScheduleCorrection $correction) use ($corrections): array {
-            $fields = collect($correction->changes)->except('disposition')
+            $fields = collect($correction->changes)->except(['disposition', 'duplicate'])
                 ->map(static fn (array $change, string $field): string => $corrections->label($field).' '.$corrections->display($field, $change['from'] ?? null).' → '.$corrections->display($field, $change['to'] ?? null))
                 ->implode('; ');
 
@@ -178,7 +211,7 @@ final readonly class PilotScheduleTimeline
                 'when' => ($correction->created_at?->utc()->format('M j H:i') ?? '').'Z',
                 'summary' => match ($correction->action) {
                     ScheduleCorrectionAction::Corrected => $correction->action->label().' '.$fields,
-                    ScheduleCorrectionAction::ImportAccepted => $correction->action->label().($fields === '' ? '' : ': '.$fields),
+                    ScheduleCorrectionAction::ImportAccepted, ScheduleCorrectionAction::RestEndRepaired => $correction->action->label().($fields === '' ? '' : ': '.$fields),
                     default => $correction->action->label(),
                 },
                 'reason' => $correction->reason,

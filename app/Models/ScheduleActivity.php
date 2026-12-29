@@ -137,6 +137,6 @@ class ScheduleActivity extends Model
     #[Scope]
     protected function active(Builder $query): void
     {
-        $query->whereNotIn('disposition', [ScheduleDisposition::Cancelled, ScheduleDisposition::Removed]);
+        $query->whereIn('disposition', [ScheduleDisposition::Proposed, ScheduleDisposition::Scheduled]);
     }
 }

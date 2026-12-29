@@ -1,4 +1,20 @@
-<div class="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6 text-slate-900 dark:text-slate-100 sm:px-6" data-pilot-schedule x-data="{ roster: 'all' }">
+<div class="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6 text-slate-900 dark:text-slate-100 sm:px-6" data-pilot-schedule
+    x-data="{
+        roster: 'all',
+        labels: { all: '', scheduled: 'scheduled ', proposed: 'proposed ', inactive: 'cancelled ' },
+        matching(types) { return types.filter((type) => this.roster === 'all' || this.roster === type) },
+        summary(types) { const count = this.matching(types).length; return count + ' ' + this.labels[this.roster] + (count === 1 ? 'assignment' : 'assignments') },
+    }">
+    @php
+        // Rendered once: a Blade icon component per roster row is the page's main view cost.
+        $icons = collect([
+            'edit' => 'heroicon-o-pencil-square', 'remove' => 'heroicon-o-minus-circle', 'restore' => 'heroicon-o-arrow-uturn-left',
+            'download' => 'heroicon-o-arrow-down-tray', 'day' => 'heroicon-o-calendar',
+        ])->map(fn (string $icon) => svg($icon, 'h-4 w-4', ['aria-hidden' => 'true']))
+            ->put('details', svg('heroicon-o-chevron-down', 'size-3', ['aria-hidden' => 'true']))
+            ->put('corrected', svg('heroicon-m-pencil', 'h-3 w-3 text-[#C5A059]', ['aria-hidden' => 'true']));
+        $latestImport = $imports->first();
+    @endphp
     <header class="flex flex-wrap items-end justify-between gap-3">
         <div>
             <p class="mb-3 font-mono text-sm uppercase tracking-[.18em] text-indigo-700 dark:text-indigo-300">Flight operations</p>
@@ -16,6 +32,35 @@
 
     @if (session('status'))
         <p role="status" class="rounded-lg border border-[#1B365D]/15 bg-white p-3 text-sm text-[#0B0E14] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">{{ session('status') }}</p>
+    @endif
+
+    @if ($hasSchedule)
+        <section aria-label="Schedule summary" data-schedule-summary class="grid gap-x-6 gap-y-3 rounded-xl border border-slate-200 bg-white p-4 text-sm sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-900">
+            <div class="min-w-0" data-next-scheduled>
+                <h2 class="text-xs font-semibold text-[#4A5568] dark:text-slate-400">Next scheduled</h2>
+                @if ($nextAssignment)
+                    <a href="{{ $nextAssignment->href }}" class="mt-1 block truncate rounded font-mono font-semibold text-[#1B365D] underline decoration-[#C5A059] underline-offset-4 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-100">{{ $nextAssignment->title }}</a>
+                    <p class="mt-1 font-mono text-[#0B0E14] dark:text-slate-200"><time datetime="{{ $nextAssignment->datetime }}">{{ $nextAssignment->when }}</time></p>
+                    @if ($nextAssignment->note)<p class="text-xs text-[#4A5568] dark:text-slate-400">{{ $nextAssignment->note }}</p>@endif
+                @else
+                    <p class="mt-1 text-[#4A5568] dark:text-slate-300">No upcoming scheduled assignment is saved.</p>
+                @endif
+            </div>
+            @if ($latestImport)
+                @php($partialImport = $latestImport->completeness === \App\Enums\ImportCompleteness::Partial)
+                <div class="min-w-0" data-import-freshness>
+                    <h2 class="text-xs font-semibold text-[#4A5568] dark:text-slate-400">Latest import</h2>
+                    <p class="mt-1 flex flex-wrap items-center gap-2">
+                        <time datetime="{{ $latestImport->created_at?->utc()->toIso8601String() }}" class="font-mono text-[#0B0E14] dark:text-slate-200">{{ $latestImport->created_at?->utc()->format('M j, Y H:i') }}Z</time>
+                        <span @class(['rounded-full px-2 py-0.5 text-xs', 'bg-amber-50 text-amber-900 ring-1 ring-inset ring-[#C5A059]/60 dark:bg-amber-950/40 dark:text-amber-200' => $partialImport, 'bg-[#1B365D]/10 text-[#1B365D] dark:bg-blue-900/40 dark:text-blue-200' => ! $partialImport])>{{ $partialImport ? 'Partial import' : $latestImport->completeness->label() }}</span>
+                    </p>
+                    <p class="mt-1 text-xs text-[#4A5568] dark:text-slate-400">
+                        {{ $latestImport->label }}{{ $partialImport ? '. Some assignments may be missing.' : '.' }}
+                        <a href="#schedule-imports-heading" class="font-semibold text-[#1B365D] underline decoration-[#C5A059] underline-offset-2 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200">Import history</a>
+                    </p>
+                </div>
+            @endif
+        </section>
     @endif
 
     <div class="my-3 grid gap-5 md:grid-cols-2">
@@ -40,12 +85,16 @@
                 @for ($i = 1; $i <= $monthStart->daysInMonth; $i++)
                     @php($date = $monthStart->day($i)->toDateString())
                     @if (isset($calendar[$date]))
-                        <a href="#day-{{ $date }}" x-on:click="roster = 'all'" aria-label="{{ $date }}, {{ count($calendar[$date]) }} assignments"
-                            class="relative grid h-11 place-items-center rounded-md bg-indigo-100 text-indigo-900 hover:ring-1 hover:ring-indigo-400 dark:bg-indigo-400/15 dark:text-indigo-200">
+                        <a wire:key="cell-{{ $date }}-{{ implode('-', $calendar[$date]) }}" x-data="{ types: @js($calendar[$date]) }"
+                            href="#day-{{ $date }}" aria-label="{{ $monthStart->day($i)->format('M j') }}, {{ count($calendar[$date]) }} {{ Str::plural('assignment', count($calendar[$date])) }}"
+                            x-bind:href="matching(types).length ? '#day-{{ $date }}' : null"
+                            x-bind:aria-label="matching(types).length ? '{{ $monthStart->day($i)->format('M j') }}, ' + summary(types) : null"
+                            x-bind:class="matching(types).length ? 'bg-indigo-100 text-indigo-900 hover:ring-1 hover:ring-indigo-400 dark:bg-indigo-400/15 dark:text-indigo-200' : 'text-slate-600 dark:text-slate-300'"
+                            class="relative grid h-11 place-items-center rounded-md focus-visible:ring-2 focus-visible:ring-[#C5A059]">
                             {{ $i }}
-                            <span class="absolute bottom-1.5 flex gap-1">
+                            <span class="absolute bottom-1.5 flex gap-1" aria-hidden="true">
                                 @foreach (array_unique($calendar[$date]) as $type)
-                                    <span @class(['size-1 rounded-full', 'bg-[#C5A059]' => $type === 'proposed', 'bg-indigo-500 dark:bg-indigo-300' => $type === 'scheduled', 'bg-slate-400' => $type === 'inactive'])></span>
+                                    <span x-show="roster === 'all' || roster === '{{ $type }}'" @class(['size-1 rounded-full', 'bg-[#C5A059]' => $type === 'proposed', 'bg-indigo-500 dark:bg-indigo-300' => $type === 'scheduled', 'bg-slate-400' => $type === 'inactive'])></span>
                                 @endforeach
                             </span>
                         </a>
@@ -57,6 +106,7 @@
             <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pb-2 pt-4 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-400">
                 <span class="size-1.5 rounded-full bg-indigo-500 dark:bg-indigo-300"></span> Scheduled
                 <span class="ml-2 size-1.5 rounded-full bg-[#C5A059]"></span> Proposed bid
+                <span class="ml-2 size-1.5 rounded-full bg-slate-400"></span> {{ $filters['inactive'] }}
             </div>
         </section>
         <section class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
@@ -112,7 +162,7 @@
         <span class="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"><x-heroicon-o-clock class="size-4" /> UTC</span>
     </div>
     <div role="group" aria-label="Filter roster" class="flex flex-wrap gap-1 border-b border-slate-200 pb-3 dark:border-slate-700">
-        @foreach (['all' => 'All', 'scheduled' => 'Scheduled', 'proposed' => 'Proposed bids'] as $type => $label)
+        @foreach ($filters as $type => $label)
             <button type="button" x-on:click="roster = '{{ $type }}'" x-bind:aria-pressed="roster === '{{ $type }}'"
                 class="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-slate-600 aria-pressed:bg-indigo-100 aria-pressed:text-indigo-900 sm:px-4 dark:text-slate-400 dark:aria-pressed:bg-indigo-300/20 dark:aria-pressed:text-indigo-100">
                 {{ $label }} <span class="rounded-md bg-slate-500/20 px-1.5 py-0.5 font-mono text-xs">{{ $counts[$type] }}</span>
@@ -120,13 +170,13 @@
         @endforeach
     </div>
     @if ($timeline->entryCount)
-        <p x-cloak x-show="(roster === 'scheduled' && !{{ $counts['scheduled'] }}) || (roster === 'proposed' && !{{ $counts['proposed'] }})">No matching assignments this month.</p>
+        <p x-cloak x-show="(roster === 'scheduled' && !{{ $counts['scheduled'] }}) || (roster === 'proposed' && !{{ $counts['proposed'] }}) || (roster === 'inactive' && !{{ $counts['inactive'] }})">No matching assignments this month.</p>
     @endif
     @forelse ($timeline->days as $day)
-        <section aria-labelledby="day-{{ $day['date'] }}" wire:key="day-{{ $day['date'] }}-{{ implode('-', $calendar[$day['date']]) }}" x-data="{ types: @js($calendar[$day['date']]) }" x-show="roster === 'all' || types.includes(roster)" class="rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+        <section aria-labelledby="day-{{ $day['date'] }}" wire:key="day-{{ $day['date'] }}-{{ implode('-', $calendar[$day['date']]) }}" x-data="{ types: @js($calendar[$day['date']]) }" x-show="matching(types).length" class="rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
             <h3 id="day-{{ $day['date'] }}" class="flex scroll-mt-24 items-center gap-2 rounded-t-xl bg-slate-50 px-4 py-3 font-mono text-sm font-semibold uppercase tracking-wide dark:bg-slate-800/50 dark:text-slate-300">
-                <x-heroicon-o-calendar class="size-4" /><time datetime="{{ $day['date'] }}">{{ $day['label'] }}</time>
-                <span class="ml-auto font-sans text-xs font-normal normal-case tracking-normal text-slate-500 dark:text-slate-400" x-text="((n) => n + (n === 1 ? ' assignment' : ' assignments'))(types.filter(t => roster === 'all' || roster === t).length)"></span>
+                {{ $icons['day'] }}<time datetime="{{ $day['date'] }}">{{ $day['label'] }}</time>
+                <span class="ml-auto font-sans text-xs font-normal normal-case tracking-normal text-slate-500 dark:text-slate-400" x-text="summary(types)"></span>
             </h3>
             <ul class="divide-y divide-slate-200 border-t border-slate-200 dark:divide-slate-700 dark:border-slate-700">
                 @foreach ($day['entries'] as $entry)
@@ -144,7 +194,7 @@
                                 wire:loading.attr="disabled" wire:target="toggleEventDetails('{{ $entry['reference'] }}')"
                                 aria-expanded="{{ $expandedEvent === $entry['reference'] ? 'true' : 'false' }}"
                                 class="mt-1 inline-flex min-h-8 items-center gap-1 rounded text-xs font-semibold text-[#1B365D] hover:underline focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-indigo-200">
-                                <x-heroicon-o-chevron-down class="size-3" />
+                                {{ $icons['details'] }}
                                 {{ $expandedEvent === $entry['reference'] ? 'Hide details' : 'View details' }}
                                 <span class="sr-only">{{ $entry['title'] }}</span>
                             </button>
@@ -152,7 +202,7 @@
                             @if ($entry['corrected'] !== [])
                                 <span class="mt-0.5 flex flex-wrap gap-x-3 text-xs text-[#4A5568] dark:text-slate-400" data-corrected-fields>
                                     @foreach ($entry['corrected'] as $note)
-                                        <span class="inline-flex items-center gap-1"><x-heroicon-m-pencil class="h-3 w-3 text-[#C5A059]" aria-hidden="true" />{{ $note }}</span>
+                                        <span class="inline-flex items-center gap-1">{{ $icons['corrected'] }}{{ $note }}</span>
                                     @endforeach
                                 </span>
                             @endif
@@ -165,7 +215,7 @@
                             @endif
                             @if ($entry['history'] !== [])
                                 <details class="mt-1 text-xs text-[#4A5568] dark:text-slate-400" data-correction-history>
-                                    <summary class="w-fit cursor-pointer rounded focus-visible:ring-2 focus-visible:ring-[#C5A059]">Your changes · {{ count($entry['history']) }}</summary>
+                                    <summary class="w-fit cursor-pointer rounded focus-visible:ring-2 focus-visible:ring-[#C5A059]">History · {{ count($entry['history']) }}</summary>
                                     <ol class="mt-1 flex flex-col gap-1 border-l border-[#1B365D]/15 pl-3 dark:border-slate-700">
                                         @foreach ($entry['history'] as $item)
                                             <li><span class="font-mono">{{ $item['when'] }}</span> · {{ $item['summary'] }}@if ($item['reason']) · “{{ $item['reason'] }}”@endif</li>
@@ -179,20 +229,20 @@
                             @if ($entry['removed'])
                                 <button type="button" wire:click="restore(@js($entry['reference']), {{ $entry['revision'] }})" wire:loading.attr="disabled" wire:target="restore" aria-label="Restore {{ $entry['title'] }} to your schedule" title="Restore"
                                     class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#4A5568] hover:bg-slate-100 hover:text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800">
-                                    <x-heroicon-o-arrow-uturn-left class="h-4 w-4" aria-hidden="true" />
+                                    {{ $icons['restore'] }}
                                 </button>
                             @elseif (! $entry['cancelled'])
                                 <button type="button" wire:click="edit(@js($entry['reference']))" aria-label="Correct {{ $entry['title'] }}" title="Correct" aria-expanded="{{ $editing === $entry['reference'] ? 'true' : 'false' }}"
                                     class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#4A5568] hover:bg-slate-100 hover:text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-400 dark:hover:bg-slate-800">
-                                    <x-heroicon-o-pencil-square class="h-4 w-4" aria-hidden="true" />
+                                    {{ $icons['edit'] }}
                                 </button>
                                 <button type="button" wire:click="remove(@js($entry['reference']), {{ $entry['revision'] }})" wire:confirm="Remove {{ $entry['title'] }} from your schedule? Its imported details and history are kept, and you can restore it." wire:loading.attr="disabled" wire:target="remove" aria-label="Remove {{ $entry['title'] }} from your schedule" title="Remove from schedule"
                                     class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#4A5568] hover:bg-slate-100 hover:text-red-700 focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-red-300">
-                                    <x-heroicon-o-minus-circle class="h-4 w-4" aria-hidden="true" />
+                                    {{ $icons['remove'] }}
                                 </button>
                             @endif
                             <a href="{{ $entry['downloadHref'] }}" aria-label="Download {{ $entry['title'] }} (.ics)" title="Download .ics" class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#4A5568] hover:bg-slate-100 hover:text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-400 dark:hover:bg-slate-800">
-                                <x-heroicon-o-arrow-down-tray class="h-4 w-4" aria-hidden="true" />
+                                {{ $icons['download'] }}
                             </a>
                         </span>
                         @if ($expandedEvent === $entry['reference'])
@@ -202,11 +252,12 @@
                             <div class="sm:col-span-2">
                                 <button type="button" aria-expanded="{{ $checking === $entry['reference'] ? 'true' : 'false' }}"
                                     wire:click="{{ $checking === $entry['reference'] ? 'closeCheck' : "checkSchedule('".$entry['reference']."')" }}"
-                                    wire:loading.attr="disabled" wire:target="checkSchedule"
-                                    class="min-h-9 rounded text-xs font-semibold text-[#1B365D] underline decoration-[#C5A059] underline-offset-4 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200">
+                                    wire:loading.attr="disabled" wire:target="checkSchedule('{{ $entry['reference'] }}')"
+                                    class="min-h-9 rounded text-xs font-semibold text-[#1B365D] underline decoration-[#C5A059] underline-offset-4 focus-visible:ring-2 focus-visible:ring-[#C5A059] disabled:cursor-wait disabled:opacity-60 dark:text-slate-200">
                                     {{ $checking === $entry['reference'] ? 'Close duty and rest checks' : 'Check duty and rest' }}
                                     <span class="sr-only">{{ $entry['title'] }}</span>
                                 </button>
+                                <span wire:loading wire:target="checkSchedule('{{ $entry['reference'] }}')" role="status" class="ml-2 text-xs text-[#4A5568] dark:text-slate-300">Checking duty and rest…</span>
                                 @if ($checking === $entry['reference'])
                                     @include('schedule.compliance')
                                 @endif
@@ -260,7 +311,7 @@
 
     @if ($imports->isNotEmpty())
         <section aria-labelledby="schedule-imports-heading" class="border-t border-[#1B365D]/10 pt-4 dark:border-slate-800">
-            <h2 id="schedule-imports-heading" class="text-sm font-semibold text-[#4A5568] dark:text-slate-300">Recent imports</h2>
+            <h2 id="schedule-imports-heading" class="scroll-mt-24 text-sm font-semibold text-[#4A5568] dark:text-slate-300">Recent imports</h2>
             <ul class="mt-2 flex flex-col gap-1 text-xs text-[#4A5568] dark:text-slate-400">
                 @foreach ($imports as $import)
                     <li wire:key="import-{{ $import->public_id }}">

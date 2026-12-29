@@ -13,6 +13,9 @@ enum ScheduleActivityKind: string
     case Off = 'off';
     case OneInSeven = '1in7';
 
+    /** The roster activity code of a 24-hour rest free from duty in seven days. */
+    public const string ONE_IN_SEVEN_CODE = '1IN7';
+
     /**
      * Map a parsed calendar event to the activity it describes.
      *
@@ -45,6 +48,14 @@ enum ScheduleActivityKind: string
             self::OneInSeven => self::Off->value,
             default => $this->value,
         };
+    }
+
+    /**
+     * Whether the activity is time free from duty rather than something to report for.
+     */
+    public function isRest(): bool
+    {
+        return in_array($this, [self::Off, self::OneInSeven, self::Layover], true);
     }
 
     public function label(): string

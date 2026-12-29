@@ -10,6 +10,7 @@ use App\Models\ScheduleActivity;
 use App\Models\ScheduleImport;
 use App\Models\User;
 use App\Services\PilotSchedule\DutyLegLinker;
+use App\Services\PilotSchedule\ScheduleDuplicates;
 use App\Services\PilotSchedule\ScheduleImportOutcome;
 use App\Services\PilotSchedule\ScheduleReconciler;
 use App\Services\PilotSchedule\ScheduleWriter;
@@ -29,6 +30,7 @@ class ApplyScheduleImport
         private ScheduleReconciler $reconciler,
         private ScheduleWriter $writer,
         private DutyLegLinker $dutyLegLinker,
+        private ScheduleDuplicates $duplicates,
     ) {}
 
     /**
@@ -116,7 +118,8 @@ class ApplyScheduleImport
             ...$removals->only($approvedRemovals)->map(DutyLegLinker::interval(...))->values()->all(),
         ]);
 
-        $import->update(['summary' => [...$summary, 'cancelled' => count(array_unique($approvedRemovals))]]);
+        $combined = array_filter($this->duplicates->repair($user, apply: true), static fn (array $repair): bool => $repair['action'] === ScheduleDuplicates::COMBINED);
+        $import->update(['summary' => [...$summary, 'cancelled' => count(array_unique($approvedRemovals)), 'duplicates combined' => count($combined)]]);
 
         return $import;
     }

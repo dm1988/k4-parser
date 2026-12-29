@@ -8,10 +8,13 @@ use App\Actions\PilotSchedule\ResolvePendingObservation;
 use App\Actions\PilotSchedule\RestoreScheduleAssignment;
 use App\DTOs\ScheduleObservationData;
 use App\Enums\FlightParticipation;
+use App\Enums\ScheduleDisposition;
 use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
 use App\Models\ScheduleObservation;
 use App\Models\User;
+use App\Services\PilotSchedule\MissingEvidence;
+use App\Services\PilotSchedule\NextScheduledAssignment;
 use App\Services\PilotSchedule\PilotScheduleTimeline;
 use App\Services\PilotSchedule\SavedEventCard;
 use App\Services\PilotSchedule\ScheduleCompliance;
@@ -330,20 +333,22 @@ class PilotSchedule extends Component
         $user = $this->authorizedUser();
         $month = $this->monthStart();
         $range = [$month, $month->endOfMonth()->startOfDay()];
-        $legs = $user->pilotFlightLegs()->with(['trip', 'duty', 'baselineObservation', 'corrections'])->whereBetween('service_date', $range)
+        $legs = $user->pilotFlightLegs()->with(['trip', 'duty', 'baselineObservation', 'corrections'])->where('disposition', '!=', ScheduleDisposition::Duplicate)->whereBetween('service_date', $range)
             ->orderBy('scheduled_departure_at')->orderBy('public_id')->get();
-        $activities = $user->scheduleActivities()->with(['trip', 'legs', 'corrections'])->whereBetween('service_date', $range)
+        $activities = $user->scheduleActivities()->with(['trip', 'legs', 'corrections'])->where('disposition', '!=', ScheduleDisposition::Duplicate)->whereBetween('service_date', $range)
             ->orderBy('service_date')->orderBy('public_id')->get();
         $pendingQuery = ScheduleObservation::query()->ownedBy($user)->pendingReview();
 
         $timeline = PilotScheduleTimeline::build($month, $legs, $activities, $this->scheduleCorrections);
         $calendar = [];
+        $removed = false;
         $counts = ['all' => $timeline->entryCount, 'scheduled' => 0, 'proposed' => 0, 'inactive' => 0];
         foreach ($timeline->days as $day) {
             $calendar[$day['date']] = array_column($day['entries'], 'filter');
             foreach ($calendar[$day['date']] as $type) {
                 $counts[$type]++;
             }
+            $removed = $removed || in_array(true, array_column($day['entries'], 'removed'), true);
         }
 
         return view('livewire.pilot-schedule', [
@@ -351,6 +356,9 @@ class PilotSchedule extends Component
             'eventCard' => $this->expandedEvent === null ? null : app(SavedEventCard::class)->forAssignment(
                 $user, $this->assignment($user, $this->expandedEvent),
             ),
+            'nextAssignment' => NextScheduledAssignment::for($user, CarbonImmutable::now('UTC')),
+            'missingEvidence' => MissingEvidence::for($this->findings, $this->facts + $this->inherited),
+            'filters' => ['all' => 'All', 'scheduled' => 'Scheduled', 'proposed' => 'Proposed bids', 'inactive' => $removed ? 'Cancelled or removed' : 'Cancelled'],
             'monthStart' => $month,
             'counts' => $counts,
             'calendar' => $calendar,

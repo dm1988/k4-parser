@@ -87,14 +87,14 @@ class ScheduleReconciler
         $uids = array_values(array_filter(array_map(static fn (ScheduleObservationData $observation): ?string => $observation->calendarUid, $observations)));
         $tripRefs = array_values(array_unique(array_filter(array_map(static fn (ScheduleObservationData $observation): ?string => $observation->tripRef, $observations))));
 
-        $legs = $user->pilotFlightLegs()->with('trip')
+        $legs = $user->pilotFlightLegs()->with('trip')->where('disposition', '!=', ScheduleDisposition::Duplicate)
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $window) => $window->where('disposition', '!=', ScheduleDisposition::Cancelled)->whereBetween('scheduled_departure_at', [$from, $until]))
                 ->orWhereIn('calendar_uid', $uids)
                 ->orWhereHas('trip', fn (Builder $trip) => $trip->whereIn('occurrence_ref', $tripRefs)))
             ->orderBy('scheduled_departure_at')->orderBy('id')->get();
 
-        $activities = $user->scheduleActivities()
+        $activities = $user->scheduleActivities()->where('disposition', '!=', ScheduleDisposition::Duplicate)
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $window) => $window->where('disposition', '!=', ScheduleDisposition::Cancelled)->whereBetween('service_date', [$from->subDay()->startOfDay(), $until->startOfDay()]))
                 ->orWhereIn('calendar_uid', $uids))
@@ -166,7 +166,7 @@ class ScheduleReconciler
             return $activity->disposition !== ScheduleDisposition::Cancelled
                 && $activity->kind->matchFamily() === $observation->activityKind?->matchFamily()
                 && ($observation->station === null || $activity->station === null || $activity->station === $observation->station)
-                && $activityStart < $end && $start < $activityEnd;
+                && ($activityStart->equalTo($start) || ($activityStart < $end && $start < $activityEnd));
         });
 
         if ($overlapping->count() === 1) {
