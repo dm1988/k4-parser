@@ -137,7 +137,10 @@ class PilotScheduleWorkflowTest extends TestCase
 
         Livewire::actingAs($user)->test(PilotSchedule::class)
             ->call('resolve', ScheduleObservation::query()->sole()->id, 'leg:'.$later->public_id)
-            ->assertHasNoErrors();
+            ->assertHasNoErrors()
+            ->set('month', '2026-12')
+            ->call('checkSchedule', 'leg:'.$later->public_id)
+            ->assertSee('Leg outside reported duty or missing arrival');
 
         $this->assertSame($duty->id, $later->fresh()->schedule_activity_id);
     }

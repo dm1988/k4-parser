@@ -19,7 +19,7 @@ use Illuminate\Support\Collection;
  * corrected, and the history of those corrections.
  *
  * @phpstan-type HistoryItem array{when: string, summary: string, reason: ?string}
- * @phpstan-type Entry array{id: string, anchor: string, reference: string, revision: int, kind: string, time: string, title: string, subtitle: ?string, status: string, statusClasses: string, source: string, badges: list<string>, baseline: ?string, cancelled: bool, removed: bool, corrected: list<string>, history: list<HistoryItem>, downloadHref: string, links: list<array{label: string, href: string}>}
+ * @phpstan-type Entry array{id: string, anchor: string, reference: string, revision: int, kind: string, filter: string, time: string, title: string, subtitle: ?string, status: string, statusClasses: string, source: string, badges: list<string>, baseline: ?string, cancelled: bool, removed: bool, corrected: list<string>, history: list<HistoryItem>, downloadHref: string, links: list<array{label: string, href: string}>}
  */
 final readonly class PilotScheduleTimeline
 {
@@ -48,7 +48,7 @@ final readonly class PilotScheduleTimeline
         $days = [];
 
         foreach ($entries as $entry) {
-            $days[$entry['date']] ??= ['date' => $entry['date'], 'label' => CarbonImmutable::parse($entry['date'], 'UTC')->format('D, M j'), 'entries' => []];
+            $days[$entry['date']] ??= ['date' => $entry['date'], 'label' => CarbonImmutable::parse($entry['date'], 'UTC')->format('l, M j'), 'entries' => []];
             $days[$entry['date']]['entries'][] = $entry['entry'];
         }
 
@@ -82,6 +82,7 @@ final readonly class PilotScheduleTimeline
             'reference' => 'leg:'.$leg->public_id,
             'revision' => $leg->revision,
             'kind' => 'flight',
+            'filter' => $leg->disposition->isOffSchedule() ? 'inactive' : $leg->disposition->value,
             'time' => $leg->scheduled_departure_at->utc()->format('H:i').'Z'.($leg->scheduled_arrival_at === null ? '' : ' – '.$leg->scheduled_arrival_at->utc()->format(
                 $leg->scheduled_arrival_at->utc()->isSameDay($leg->scheduled_departure_at->utc()) ? 'H:i' : 'M j H:i').'Z'),
             'title' => $leg->displayDesignator().' · '.$leg->routeLabel(),
@@ -99,9 +100,9 @@ final readonly class PilotScheduleTimeline
             'corrected' => self::correctedNotes($leg, $corrections),
             'history' => self::history($leg, $corrections),
             'downloadHref' => route('schedule.calendar.event', ['eventId' => $leg->public_id]),
-            'links' => array_values(array_filter([
-                $leg->relationLoaded('duty') && $leg->duty !== null ? ['label' => 'Duty '.self::dutyTimes($leg->duty), 'href' => $leg->duty->scheduleUrl()] : null,
-            ])),
+            'links' => $leg->relationLoaded('duty') && $leg->duty !== null
+                ? [['label' => 'Duty '.self::dutyTimes($leg->duty), 'href' => $leg->duty->scheduleUrl()]]
+                : [],
         ];
     }
 
@@ -125,6 +126,7 @@ final readonly class PilotScheduleTimeline
             'reference' => 'activity:'.$activity->public_id,
             'revision' => $activity->revision,
             'kind' => 'activity',
+            'filter' => $activity->disposition->isOffSchedule() ? 'inactive' : $activity->disposition->value,
             'time' => $time,
             'title' => (string) ($activity->details['title'] ?? $activity->kind->label()),
             'subtitle' => implode(' · ', array_filter([$activity->kind->label(), $activity->station, $activity->trip?->pairing_code === null ? null : 'Trip '.$activity->trip->pairing_code])),

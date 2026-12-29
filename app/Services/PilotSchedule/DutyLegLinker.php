@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Collection;
  * Links each of the owner's flight legs to the duty period that contains it. A leg belongs to
  * a flight or general duty when its scheduled departure falls between the duty's report and
  * release and neither is off the schedule; legs and duties on different trips never link. A leg that
- * fits no duty, or fits more than one, stays unlinked. The link is derived from the schedule,
+ * fits multiple duties uses a unique full-leg match when available. Ambiguous legs stay unlinked. The link is derived from the schedule,
  * so it is recomputed for the affected time span after each change rather than stored as a
  * pilot decision.
  */
@@ -46,7 +46,7 @@ class DutyLegLinker
             ->where(fn ($query) => $query
                 ->whereBetween('scheduled_departure_at', [$from, $to])
                 ->orWhereIn('schedule_activity_id', $duties->modelKeys()))
-            ->get(['id', 'user_id', 'schedule_trip_id', 'schedule_activity_id', 'scheduled_departure_at', 'disposition']);
+            ->get(['id', 'user_id', 'schedule_trip_id', 'schedule_activity_id', 'scheduled_departure_at', 'scheduled_arrival_at', 'disposition']);
         $changed = 0;
 
         foreach ($legs as $leg) {
@@ -90,6 +90,10 @@ class DutyLegLinker
 
         if ($candidates->count() > 1 && $leg->schedule_trip_id !== null) {
             $candidates = $candidates->where('schedule_trip_id', $leg->schedule_trip_id);
+        }
+
+        if ($candidates->count() > 1 && $leg->scheduled_arrival_at !== null && $leg->scheduled_arrival_at->greaterThan($departure)) {
+            $candidates = $candidates->filter(fn (ScheduleActivity $duty): bool => $leg->scheduled_arrival_at->lessThanOrEqualTo($duty->ends_at));
         }
 
         return $candidates->count() === 1 ? $candidates->first() : null;

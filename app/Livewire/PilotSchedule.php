@@ -13,7 +13,9 @@ use App\Models\ScheduleActivity;
 use App\Models\ScheduleObservation;
 use App\Models\User;
 use App\Services\PilotSchedule\PilotScheduleTimeline;
+use App\Services\PilotSchedule\ScheduleCompliance;
 use App\Services\PilotSchedule\ScheduleCorrections;
+use App\Services\PilotSchedule\ScheduleEvidence;
 use App\Services\PilotSchedule\ScheduleObservationNormalizer;
 use App\Services\PilotSchedule\ScheduleWriter;
 use App\ValueObjects\FlightDesignator;
@@ -52,6 +54,26 @@ class PilotSchedule extends Component
 
     public string $correctionReason = '';
 
+    #[Locked]
+    public ?string $checking = null;
+
+    /** @var array<string,mixed> */
+    public array $facts = [];
+
+    /** @var list<array{rule:string,status:string,detail:string}> */
+    #[Locked]
+    public array $findings = [];
+
+    /** @var array<string,mixed> */
+    public array $company = [];
+
+    /** @var array<string,mixed> */
+    #[Locked]
+    public array $inherited = [];
+
+    #[Locked]
+    public string $evidenceVersion = '';
+
     protected ResolvePendingObservation $resolvePendingObservation;
 
     protected ScheduleWriter $scheduleWriter;
@@ -73,6 +95,7 @@ class PilotSchedule extends Component
 
     public function resolve(int $observationId, string $decision): void
     {
+        $this->closeCheck();
         $user = $this->authorizedUser();
 
         if (! in_array($decision, [ScheduleWriter::DECISION_NEW, ResolvePendingObservation::DECISION_DISMISS], true)
@@ -134,6 +157,8 @@ class PilotSchedule extends Component
 
     public function saveCorrection(CorrectScheduleAssignment $correctScheduleAssignment): void
     {
+        $this->closeCheck();
+        $this->closeCheck();
         $user = $this->authorizedUser();
         abort_if($this->editing === null, 404);
         $record = $this->assignment($user, $this->editing);
@@ -154,6 +179,7 @@ class PilotSchedule extends Component
 
     public function remove(string $reference, int $revision, RemoveScheduleAssignment $removeScheduleAssignment): void
     {
+        $this->closeCheck();
         $user = $this->authorizedUser();
 
         try {
@@ -173,6 +199,7 @@ class PilotSchedule extends Component
 
     public function restore(string $reference, int $revision, RestoreScheduleAssignment $restoreScheduleAssignment): void
     {
+        $this->closeCheck();
         $user = $this->authorizedUser();
 
         try {
@@ -186,6 +213,108 @@ class PilotSchedule extends Component
         session()->flash('status', 'Restored to your schedule.');
     }
 
+    public function editPolicy(int $index): void
+    {
+        $user = $this->authorizedUser();
+        abort_unless($user->isAdmin(), 403);
+        $this->company = ScheduleEvidence::policies($user)[$index] ?? [];
+    }
+
+    public function savePolicy(): void
+    {
+        $user = $this->authorizedUser();
+        abort_unless($user->isAdmin(), 403);
+        $validated = $this->validate([
+            'company.from' => 'required|date_format:Y-m-d',
+            'company.until' => 'nullable|date_format:Y-m-d|after_or_equal:company.from',
+            'company.authority' => 'nullable|in:standard,domestic,flag,other',
+            'company.cargo' => 'nullable|in:government_contract_cargo,other_cargo',
+            'company.government_contract_cargo' => 'nullable|in:yes,no,unknown,inherit',
+            'company.other_cargo' => 'nullable|in:yes,no,unknown,inherit',
+            'company.agreement' => 'nullable|in:kalitta2021',
+            'company.utc' => 'boolean',
+        ]);
+        ScheduleEvidence::savePolicy($user, $validated['company']);
+        $this->closeCheck();
+        session()->flash('status', 'Company settings saved for '.ScheduleEvidence::airline($user).'.');
+    }
+
+    public function clearEvidence(): void
+    {
+        $event = $this->assignment($this->authorizedUser(), $this->checking ?? '');
+        $event->compliance_overrides = null;
+        $event->save();
+        $this->closeCheck();
+    }
+
+    public function checkSchedule(string $reference, ScheduleCompliance $compliance): void
+    {
+        $user = $this->authorizedUser();
+        $event = $this->assignment($user, $reference);
+        $opening = $this->checking !== $reference;
+        $version = ScheduleEvidence::version($event);
+        $this->inherited = ScheduleEvidence::defaults($user, $event);
+        if ($opening || $version !== $this->evidenceVersion) {
+            $this->evidenceVersion = $version;
+            $saved = $event->compliance_overrides;
+            $this->facts = ($saved['version'] ?? null) === $version ? $saved['facts'] : [];
+            $this->reset('findings');
+            $this->resetValidation();
+            $this->checking = $reference;
+            if (! $opening) {
+                $this->addError('facts', 'Assignment changed. Review the latest schedule before saving.');
+
+                return;
+            }
+        }
+
+        $rules = [
+            'facts.travel' => 'nullable|date_format:Y-m-d\TH:i',
+            'facts.authority' => 'nullable|in:standard,domestic,flag,other',
+            'facts.cargo' => 'nullable|in:government_contract_cargo,other_cargo',
+            'facts.crew' => 'nullable|integer|between:2,5',
+            'facts.priorCrew' => 'nullable|integer|between:2,5',
+            'facts.pairing' => 'nullable|in:domestic,international',
+            'facts.contact' => 'nullable|in:clear,restart',
+            'facts.notice' => 'nullable|in:valid,late',
+            'facts.offBase' => 'nullable|in:yes,no',
+            'facts.concurrence' => 'nullable|in:yes,no',
+            'facts.captains' => 'nullable|in:two,one',
+            'facts.flown' => 'nullable|integer|between:0,1440',
+            'facts.extension' => 'nullable|integer|between:0,120',
+            'facts.complete' => 'boolean',
+            'facts.utc' => 'boolean',
+            'facts.agreement' => 'boolean',
+        ];
+        foreach (['deck', 'aloft', 'breakAfter', 'beforeBreak', 'breakLength'] as $field) {
+            $rules['facts.'.$field] = 'nullable|integer|between:0,1440';
+        }
+        foreach (['ground', 'checkin', 'room', 'assignment', 'restart', 'change'] as $field) {
+            $rules['facts.'.$field] = 'nullable|date_format:Y-m-d\TH:i';
+        }
+        if (isset($this->inherited['unlinked']) && $event instanceof PilotFlightLeg) {
+            $rules['facts.report'] = 'nullable|required_with:facts.release|date_format:Y-m-d\\TH:i|before_or_equal:'.$event->scheduled_departure_at->format(self::DATETIME_INPUT);
+            $rules['facts.release'] = 'nullable|required_with:facts.report|date_format:Y-m-d\\TH:i|after:facts.report|after_or_equal:'.($event->scheduled_arrival_at ?? $event->scheduled_departure_at)->format(self::DATETIME_INPUT);
+        }
+        $this->findings = [];
+        $this->facts = array_filter($this->facts, static fn (mixed $value): bool => $value !== '' && $value !== null);
+        $validated = $this->validate($rules);
+        $this->facts = $validated['facts'] ?? [];
+        $effective = $this->facts + $this->inherited;
+        $this->findings = $compliance->evaluate($user, $event, $effective);
+        if (! $opening) {
+            $persisted = $this->facts;
+            unset($persisted['complete']);
+            $event->compliance_overrides = $persisted ? ['version' => $version, 'facts' => $persisted] : null;
+            $event->save();
+        }
+    }
+
+    public function closeCheck(): void
+    {
+        $this->reset('checking', 'facts', 'findings', 'inherited', 'evidenceVersion');
+    }
+
     public function render(): View
     {
         $user = $this->authorizedUser();
@@ -197,8 +326,24 @@ class PilotSchedule extends Component
             ->orderBy('service_date')->orderBy('public_id')->get();
         $pendingQuery = ScheduleObservation::query()->ownedBy($user)->pendingReview();
 
+        $timeline = PilotScheduleTimeline::build($month, $legs, $activities, $this->scheduleCorrections);
+        $calendar = [];
+        $counts = ['all' => $timeline->entryCount, 'scheduled' => 0, 'proposed' => 0, 'inactive' => 0];
+        foreach ($timeline->days as $day) {
+            $calendar[$day['date']] = array_column($day['entries'], 'filter');
+            foreach ($calendar[$day['date']] as $type) {
+                $counts[$type]++;
+            }
+        }
+
         return view('livewire.pilot-schedule', [
-            'timeline' => PilotScheduleTimeline::build($month, $legs, $activities, $this->scheduleCorrections),
+            'timeline' => $timeline,
+            'monthStart' => $month,
+            'counts' => $counts,
+            'calendar' => $calendar,
+            'admin' => $user->isAdmin(),
+            'airline' => ScheduleEvidence::airline($user),
+            'policies' => ScheduleEvidence::policies($user),
             'correctionFields' => $this->editing === null ? [] : $this->correctionFields(),
             'participations' => FlightParticipation::cases(),
             'pendingCount' => (clone $pendingQuery)->count(),

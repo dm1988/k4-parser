@@ -6,6 +6,7 @@ use App\DTOs\ExtractedEventDTO;
 use App\DTOs\ScheduleImportSource;
 use App\DTOs\ScheduleObservationData;
 use App\DTOs\ScheduleRemovalScope;
+use App\Enums\CrewPosition;
 use App\Enums\DutyEventType;
 use App\Enums\FlightParticipation;
 use App\Enums\ImportCompleteness;
@@ -26,22 +27,41 @@ class RosterScheduleSource
     public const PARSER_VERSION = 'jca-roster-v1';
 
     /**
-     * @param  array{events: list<mixed>, failed_file_count: int, failed_files?: list<array{filename: string, error: string}>, source: string, extract_request_id?: int, received_at: string}  $evidence
+     * @param  array{events: list<mixed>, conflict_count?: int, failed_file_count: int, failed_files?: list<array{filename: string, error: string}>, source: string, extract_request_id?: int, received_at: string}  $evidence
      */
     public function fromEvidence(array $evidence, bool $declaredComplete): ScheduleImportSource
     {
         $observations = [];
         $warnings = [];
         $ordinals = [];
+        $conflicts = $evidence['conflict_count'] ?? 0;
+        if ($conflicts > 0) {
+            $warnings[] = 'Uploaded sources disagree. Review conflicting times and assignments before relying on this schedule.';
+        }
 
+        $events = [];
         foreach ($evidence['events'] as $event) {
             $event = $event instanceof ExtractedEventDTO ? $event->toArray() : $event;
+            $events[] = $event;
+            foreach ($event['metadata']['schedule_duties'] ?? $event['meta']['schedule_duties'] ?? [] as $duty) {
+                $events[] = $duty;
+            }
+        }
+
+        foreach ($events as $event) {
             $observation = is_array($event) ? $this->observation($event) : null;
 
             if ($observation === null) {
                 $warnings['unsupported'] = 'Some events have incomplete times or routes and were left out of this import.';
 
                 continue;
+            }
+
+            if ($conflicts > 0) {
+                $observation = new ScheduleObservationData(...[
+                    ...get_object_vars($observation),
+                    'details' => [...$observation->details, 'source_conflicts' => (string) $conflicts],
+                ]);
             }
 
             $ordinals[$observation->occurrenceKey] = ($ordinals[$observation->occurrenceKey] ?? 0) + 1;
@@ -113,6 +133,7 @@ class RosterScheduleSource
             'timezone' => $event['timezone'] ?? null,
             'source_start' => $event['start'],
             'source_end' => $event['end'],
+            'pilot_count' => $this->pilotCount($metadata['crew'] ?? []),
             'crew_count' => $metadata['crew_count'] ?? null,
             'operating_crew_count' => $metadata['operating_crew_count'] ?? null,
             'deadheading_crew_count' => $metadata['deadheading_crew_count'] ?? null,
@@ -178,6 +199,31 @@ class RosterScheduleSource
             station: $station,
             details: $details,
         );
+    }
+
+    private function pilotCount(mixed $crew): ?int
+    {
+        if (! is_array($crew)) {
+            return null;
+        }
+        $count = 0;
+        foreach ($crew as $member) {
+            if (! empty($member['deadheading'])) {
+                continue;
+            }
+            $role = CrewPosition::tryFrom((string) ($member['role'] ?? ''));
+            if (! $role || in_array($role, [CrewPosition::AugmentedCrew, CrewPosition::AdditionalCrewMember], true)) {
+                return null;
+            }
+            if (in_array($role, [CrewPosition::Captain, CrewPosition::CaptainPilot, CrewPosition::CaptainLong,
+                CrewPosition::PilotInCommand, CrewPosition::SecondInCommand, CrewPosition::AdditionalCaptain,
+                CrewPosition::InternationalReliefPilot, CrewPosition::FirstOfficer, CrewPosition::AugmentedFirstOfficer,
+                CrewPosition::AircraftCommander], true)) {
+                $count++;
+            }
+        }
+
+        return $count >= 2 ? $count : null;
     }
 
     /**

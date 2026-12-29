@@ -1,10 +1,10 @@
 @props(['files', 'bugReportAddress'])
 
 <form id="schedule-import-form" wire:submit="extractRoster" aria-label="Import schedule"
-    class="flex flex-col gap-3 rounded-xl border border-[#1B365D]/15 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
-    <div class="flex flex-wrap items-center gap-3">
+    class="flex flex-col gap-1">
+    <div class="flex flex-col-reverse gap-4">
         <label for="schedule-import-files"
-            class="relative inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg bg-[#1B365D] px-4 py-2 text-sm font-semibold text-white hover:bg-[#142a49] focus-within:ring-2 focus-within:ring-[#C5A059] focus-within:ring-offset-2 dark:bg-[#C5A059] dark:text-[#0B0E14] dark:hover:bg-[#d3b271] dark:focus-within:ring-offset-slate-900">
+            class="relative inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#C5A059] px-4 py-2 text-sm font-semibold text-[#0B0E14] hover:bg-[#d3b271] focus-within:ring-2 focus-within:ring-[#C5A059] focus-within:ring-offset-2 dark:bg-[#C5A059] dark:text-[#0B0E14] dark:hover:bg-[#d3b271] dark:focus-within:ring-offset-slate-900">
             <input id="schedule-import-files" type="file" wire:model="files" multiple
                 accept="image/png,image/jpeg,image/webp,application/pdf" aria-describedby="schedule-import-help"
                 wire:loading.attr="disabled" wire:target="files, extractRoster"

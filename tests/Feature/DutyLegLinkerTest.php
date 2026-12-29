@@ -9,6 +9,7 @@ use App\Models\ScheduleActivity;
 use App\Models\ScheduleTrip;
 use App\Models\User;
 use App\Services\PilotSchedule\DutyLegLinker;
+use App\Services\PilotSchedule\ScheduleCompliance;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -52,6 +53,19 @@ class DutyLegLinkerTest extends TestCase
         $this->assertSame($dutyA->id, $onTripA->fresh()->schedule_activity_id);
         $this->assertNull($withoutTrip->fresh()->schedule_activity_id);
         $this->assertNull($otherTrip->fresh()->schedule_activity_id);
+
+        $findings = app(ScheduleCompliance::class)->evaluate($user, $withoutTrip->fresh(), []);
+        $this->assertSame('Insufficient data', collect($findings)->firstWhere('rule', 'FAR / CBA · Duty and rest')['status']);
+    }
+
+    public function test_full_leg_containment_resolves_overlapping_departure_windows(): void
+    {
+        $pilot = User::factory()->create();
+        $duty = ScheduleActivity::factory()->for($pilot)->create();
+        ScheduleActivity::factory()->for($pilot)->create(['ends_at' => '2026-12-03 16:00']);
+        $leg = PilotFlightLeg::factory()->for($pilot)->create();
+        app(DutyLegLinker::class)->linkAround($pilot, [DutyLegLinker::interval($leg)]);
+        $this->assertSame($duty->id, $leg->fresh()->schedule_activity_id);
     }
 
     public function test_cancelled_legs_and_cancelled_duties_are_never_linked(): void

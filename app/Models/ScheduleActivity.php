@@ -19,9 +19,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * A pilot's duty period, reserve, layover, training, or other non-flight assignment.
  * All-day assignments keep their date in `service_date` without invented hours.
+ *
+ * @property array{version:string,facts:array<string,mixed>}|null $compliance_overrides
  */
 #[Fillable(['user_id', 'schedule_trip_id', 'kind', 'station', 'starts_at', 'ends_at', 'service_date', 'all_day', 'disposition', 'authority', 'calendar_uid', 'details', 'revision', 'baseline_observation_id', 'current_observation_id', 'corrected_fields'])]
-#[Hidden(['details'])]
+#[Hidden(['details', 'compliance_overrides'])]
 class ScheduleActivity extends Model
 {
     /** @use HasFactory<ScheduleActivityFactory> */
@@ -51,6 +53,7 @@ class ScheduleActivity extends Model
      *     authority: 'App\Enums\ScheduleSourceKind',
      *     details: 'encrypted:array',
      *     revision: 'integer',
+     *     compliance_overrides: 'encrypted:array',
      *     corrected_fields: 'array'
      * }
      */
@@ -66,6 +69,7 @@ class ScheduleActivity extends Model
             'authority' => ScheduleSourceKind::class,
             'details' => 'encrypted:array',
             'revision' => 'integer',
+            'compliance_overrides' => 'encrypted:array',
             'corrected_fields' => 'array',
         ];
     }

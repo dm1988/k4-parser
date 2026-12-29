@@ -105,6 +105,11 @@ class TripDutyFlightContext
             ...$dutyRawLines,
         ]));
         $flightMetadata['duty_raw_lines'] = $dutyRawLines;
+        $flightMetadata['schedule_duties'][] = [
+            'type' => 'duty', 'title' => $dutyEvent['title'] ?? 'Duty',
+            'start' => $dutyEvent['start'], 'end' => $dutyEvent['end'],
+            'metadata' => array_intersect_key($dutyMetadata, array_flip(['station', 'trip_id', 'duty_type', 'activity_code', 'crew', 'operating_crew_count'])),
+        ];
         $flightMetadata = [
             ...$flightMetadata,
             ...$this->extractFlightLocalTimes($flightMetadata['raw_lines']),

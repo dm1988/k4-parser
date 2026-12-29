@@ -7,6 +7,7 @@ use App\Enums\ScheduleDisposition;
 use App\Enums\ScheduleSourceKind;
 use Database\Factories\PilotFlightLegFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -18,8 +19,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * One pilot's flight assignment. The public ID and calendar UID are assigned once and
  * survive time corrections; the planned times follow the highest accepted authority.
+ *
+ * @property array{version:string,facts:array<string,mixed>}|null $compliance_overrides
  */
 #[Fillable(['user_id', 'schedule_trip_id', 'schedule_activity_id', 'leg_sequence', 'carrier', 'flight_number', 'flight_suffix', 'flight_designator', 'origin', 'destination', 'service_date', 'scheduled_departure_at', 'scheduled_arrival_at', 'block_minutes', 'tail_number', 'aircraft_id', 'participation', 'disposition', 'authority', 'calendar_uid', 'revision', 'baseline_observation_id', 'current_observation_id', 'corrected_fields'])]
+#[Hidden(['compliance_overrides'])]
 class PilotFlightLeg extends Model
 {
     /** @use HasFactory<PilotFlightLegFactory> */
@@ -49,6 +53,7 @@ class PilotFlightLeg extends Model
      *     disposition: 'App\Enums\ScheduleDisposition',
      *     authority: 'App\Enums\ScheduleSourceKind',
      *     revision: 'integer',
+     *     compliance_overrides: 'encrypted:array',
      *     corrected_fields: 'array'
      * }
      */
@@ -64,6 +69,7 @@ class PilotFlightLeg extends Model
             'disposition' => ScheduleDisposition::class,
             'authority' => ScheduleSourceKind::class,
             'revision' => 'integer',
+            'compliance_overrides' => 'encrypted:array',
             'corrected_fields' => 'array',
         ];
     }

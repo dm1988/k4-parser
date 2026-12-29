@@ -140,6 +140,7 @@ class ScheduleExtractor extends Component
         $this->parseKey = $result->parseKey;
         $this->failedFiles = $payload['failed_files'] ?? [];
         $this->engineResultCache->putEvidence($parseKey, [
+            'conflict_count' => count($payload['parsed']['merge_conflicts'] ?? []),
             'events' => array_values($payload['parsed']['calendar_events'] ?? []),
             'failed_file_count' => count($this->failedFiles),
             'failed_files' => $this->failedFiles,
