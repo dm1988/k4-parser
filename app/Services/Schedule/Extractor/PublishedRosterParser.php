@@ -134,17 +134,10 @@ class PublishedRosterParser
     {
         $entries = [];
         $currentDate = null;
-        $currentMonth = $planningPeriod['month'];
-        $currentYear = $planningPeriod['year'];
+        $firstMonth = $this->firstRosterMonth($lines, $planningPeriod);
+        $currentMonth = (int) $firstMonth->month;
+        $currentYear = (int) $firstMonth->year;
         $previousDay = null;
-        $startsInPreviousMonth = isset($lines[5]) && preg_match('/^(\d{2})\s+[A-Z][a-z]{2}\b/', $lines[5], $matches) === 1
-            && (int) $matches[1] > 20;
-
-        if ($startsInPreviousMonth) {
-            $seed = Carbon::create($planningPeriod['year'], $planningPeriod['month'], 1)->subMonth();
-            $currentMonth = (int) $seed->month;
-            $currentYear = (int) $seed->year;
-        }
 
         foreach ($lines as $line) {
             if (preg_match('/^(\d{2})\s+([A-Z][a-z]{2})(\d{2}:\d{2})?\t(.+)$/', $line, $matches)) {
@@ -180,6 +173,40 @@ class PublishedRosterParser
         }
 
         return $entries;
+    }
+
+    /**
+     * The month of the first dated row. A roster can open with the last days of the month before
+     * its planning period, so the printed weekday decides between the two. When the weekday fits
+     * both months or neither, a day late in the month belongs to the previous one.
+     *
+     * @param  list<string>  $lines
+     * @param  array{month: int, year: int}  $planningPeriod
+     */
+    private function firstRosterMonth(array $lines, array $planningPeriod): Carbon
+    {
+        $planningMonth = Carbon::create($planningPeriod['year'], $planningPeriod['month'], 1)->startOfDay();
+        $previousMonth = $planningMonth->copy()->subMonth();
+
+        foreach ($lines as $line) {
+            if (preg_match('/^(\d{2})\s+(Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:\d{2}:\d{2})?\t/', $line, $matches) !== 1) {
+                continue;
+            }
+
+            $day = (int) $matches[1];
+            $fitsMonth = static fn (Carbon $month): bool => $day <= $month->daysInMonth
+                && $month->copy()->setDay($day)->format('D') === $matches[2];
+            $fitsPlanningMonth = $fitsMonth($planningMonth);
+            $fitsPreviousMonth = $fitsMonth($previousMonth);
+
+            if ($fitsPlanningMonth !== $fitsPreviousMonth) {
+                return $fitsPreviousMonth ? $previousMonth : $planningMonth;
+            }
+
+            return $day > 20 && $day <= $previousMonth->daysInMonth ? $previousMonth : $planningMonth;
+        }
+
+        return $planningMonth;
     }
 
     private function isSummaryLine(string $line): bool
