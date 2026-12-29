@@ -79,7 +79,7 @@ class AirlineCodeLookupClient
 
         $airlines = [];
 
-        while (($row = fgetcsv($handle)) !== false) {
+        while (($row = fgetcsv($handle, escape: '\\')) !== false) {
             $iataCode = $this->normalizeValue($row[3] ?? null);
             $name = $this->normalizeValue($row[1] ?? null);
             $icaoCode = $this->normalizeValue($row[4] ?? null);
