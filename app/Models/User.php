@@ -162,7 +162,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
         return $this->hasMany(ScheduleExtraction::class);
     }
 
-    /** @return HasOne<FlightPlanResult, $this> */
+    /** @return HasOne<FlightPlanResult, $this, FlightPlanResult|null> */
     public function flightPlanResult(): HasOne
     {
         return $this->hasOne(FlightPlanResult::class);

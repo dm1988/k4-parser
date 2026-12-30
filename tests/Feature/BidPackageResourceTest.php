@@ -196,8 +196,9 @@ class BidPackageResourceTest extends TestCase
         $package = BidPackage::query()->sole();
         $import->assertRedirect(BidPackageResource::getUrl('view', ['record' => $package, 'action' => 'publish']));
 
-        $this->get(BidPackageResource::getUrl('view', ['record' => $package, 'action' => 'publish']))->assertOk()->assertSee('wire:init="mountAction(', false);
-        $page = Livewire::test(ViewBidPackage::class, ['record' => $package->id])->mountAction('publish')
+        $this->get(BidPackageResource::getUrl('view', ['record' => $package, 'action' => 'publish']))->assertOk()->assertSee('wire:init="mountDefaultActions"', false);
+        $page = Livewire::withQueryParams(['action' => 'publish'])->test(ViewBidPackage::class, ['record' => $package->id])
+            ->call('mountDefaultActions')
             ->assertMountedActionModalSee(['Publish B777 2026-11?', 'LINES_4 / 94.PUBLISH: 1 line, 0 trips. Not imported: Overview, Trips.', 'Publish now', 'Keep as draft']);
         $this->assertNull($package->fresh()->published_at);
 
