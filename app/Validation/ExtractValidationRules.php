@@ -21,8 +21,11 @@ final class ExtractValidationRules
         'webp' => 'image/webp',
     ];
 
-    /** @return array<string, ValidationRule|array<mixed>|string> */
-    public static function rosterRules(string $eventTypesField = 'event_types'): array
+    /**
+     * @param  bool  $separatePdfs  Whether several PDFs may be uploaded together, each as its own roster.
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public static function rosterRules(string $eventTypesField = 'event_types', bool $separatePdfs = false): array
     {
         return [
             'files' => [
@@ -31,7 +34,7 @@ final class ExtractValidationRules
                 'max:'.config('schedule.max_screenshot_uploads'),
                 'required_without:text',
                 'prohibits:text',
-                self::pdfUploadedAlone(...),
+                $separatePdfs ? self::pdfsNotMixedWithImages(...) : self::pdfUploadedAlone(...),
             ],
             'files.*' => ['file', 'mimes:pdf,jpg,jpeg,png,bmp,tif,tiff,webp', 'max:'.self::MAX_FILE_KILOBYTES],
             'text' => [
@@ -85,19 +88,26 @@ final class ExtractValidationRules
 
     private static function pdfUploadedAlone(string $attribute, mixed $value, \Closure $fail): void
     {
-        if (! is_array($value)) {
-            return;
+        if (is_array($value) && self::pdfCount($value) > 0 && count($value) > 1) {
+            $fail('A PDF must be uploaded by itself.');
         }
+    }
 
-        $pdfCount = count(array_filter(
-            $value,
+    private static function pdfsNotMixedWithImages(string $attribute, mixed $value, \Closure $fail): void
+    {
+        if (is_array($value) && self::pdfCount($value) > 0 && self::pdfCount($value) < count($value)) {
+            $fail('Upload roster PDFs and screenshots separately.');
+        }
+    }
+
+    /** @param  array<mixed>  $files */
+    private static function pdfCount(array $files): int
+    {
+        return count(array_filter(
+            $files,
             static fn (mixed $file): bool => $file instanceof UploadedFile
                 && $file->getMimeType() === 'application/pdf',
         ));
-
-        if ($pdfCount > 0 && count($value) > 1) {
-            $fail('A PDF must be uploaded by itself.');
-        }
     }
 
     /** Requires a supported extension that matches the detected content, and a safe decoded image size. */

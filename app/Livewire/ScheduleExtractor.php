@@ -9,6 +9,7 @@ use App\Enums\ScheduleEventType;
 use App\Exceptions\ExtractSourceResolutionException;
 use App\Models\User;
 use App\Services\Infrastructure\EngineResultCache;
+use App\Services\Infrastructure\RosterImportQueue;
 use App\Services\Schedule\JcaScheduleProcessor;
 use App\Validation\ExtractValidationRules;
 use App\View\Models\Extract\ExtractPageViewModel;
@@ -58,12 +59,16 @@ class ScheduleExtractor extends Component
 
     protected ShouldPromptForCoffee $shouldPromptForCoffee;
 
+    protected RosterImportQueue $rosterImportQueue;
+
     public function boot(
         HandleExtractExecution $handleExtractExecution,
         JcaScheduleProcessor $jcaScheduleProcessor,
         EngineResultCache $engineResultCache,
         ShouldPromptForCoffee $shouldPromptForCoffee,
+        RosterImportQueue $rosterImportQueue,
     ): void {
+        $this->rosterImportQueue = $rosterImportQueue;
         $this->handleExtractExecution = $handleExtractExecution;
         $this->jcaScheduleProcessor = $jcaScheduleProcessor;
         $this->engineResultCache = $engineResultCache;
@@ -105,18 +110,14 @@ class ScheduleExtractor extends Component
         $sourceType = $this->resolveSourceType($files);
         $this->failedFiles = [];
 
+        if ($this->reviewSchedule) {
+            $this->queueRosters($user, $files, $text, $sourceType);
+
+            return;
+        }
+
         try {
-            $payload = $this->handleExtractExecution->handle(
-                userId: $user->id,
-                sourceType: $sourceType,
-                parserType: $sourceType === 'image' ? 'screenshot' : 'unknown',
-                file: $files,
-                operation: fn (): array => $this->jcaScheduleProcessor->extractRoster(
-                    $files,
-                    $text,
-                    $eventTypes,
-                ),
-            );
+            $parseKey = $this->extractOne($user, $files, $text, $eventTypes, $sourceType);
         } catch (ExtractSourceResolutionException $exception) {
             $this->addExtractErrors($exception);
 
@@ -125,37 +126,15 @@ class ScheduleExtractor extends Component
             return;
         }
 
-        $result = $payload['result'];
-
-        if (($result->parsed['calendar_events'] ?? []) === []) {
-            $this->addError('files', $this->reviewSchedule
-                ? 'No calendar events were found in that schedule. Try another file.'
-                : 'No calendar events were found in that schedule. Try another file or adjust the event filters.');
+        if ($parseKey === null) {
+            $this->addError('files', 'No calendar events were found in that schedule. Try another file or adjust the event filters.');
             $this->view = self::VIEW_UPLOAD;
 
             return;
         }
 
-        $parseKey = (string) $result->parseKey;
-        $this->parseKey = $result->parseKey;
-        $this->failedFiles = $payload['failed_files'] ?? [];
-        $this->engineResultCache->putEvidence($parseKey, [
-            'conflict_count' => count($payload['parsed']['merge_conflicts'] ?? []),
-            'events' => array_values($payload['parsed']['calendar_events'] ?? []),
-            'failed_file_count' => count($this->failedFiles),
-            'failed_files' => $this->failedFiles,
-            'source' => $sourceType === 'pasted_text' ? 'text' : $sourceType,
-            'extract_request_id' => $payload['extract_request_id'],
-        ]);
         $this->reset('files');
         $this->resetValidation();
-
-        if ($this->reviewSchedule) {
-            $this->redirectRoute('schedule.imports.roster', ['parseKey' => $parseKey], navigate: true);
-
-            return;
-        }
-
         $this->view = self::VIEW_RESULTS;
 
         if ($this->failedFiles !== []) {
@@ -165,13 +144,108 @@ class ScheduleExtractor extends Component
         }
     }
 
+    /**
+     * Extract an upload for review. Each PDF is a roster of its own; screenshots, like pasted
+     * text, are parts of one roster. A roster that fails does not stop the others.
+     *
+     * @param  list<UploadedFile>  $files
+     */
+    private function queueRosters(User $user, array $files, ?string $text, string $sourceType): void
+    {
+        $rosters = $sourceType === 'pdf' ? array_map(static fn (UploadedFile $file): array => [$file], $files) : [$files];
+        $queued = [];
+
+        foreach ($rosters as $roster) {
+            $filename = match (count($roster)) {
+                0 => 'Pasted text',
+                1 => $roster[0]->getClientOriginalName(),
+                default => count($roster).' screenshots',
+            };
+
+            try {
+                $parseKey = $this->extractOne($user, $roster, $text, [], $sourceType);
+                $error = 'No calendar events were found in that schedule. Try another file.';
+            } catch (ExtractSourceResolutionException $exception) {
+                if (count($rosters) === 1) {
+                    $this->addExtractErrors($exception);
+
+                    return;
+                }
+
+                $parseKey = null;
+                $error = $exception->getMessage();
+            }
+
+            if ($parseKey === null) {
+                $this->addError('files', count($rosters) === 1 ? $error : $filename.': '.$error);
+                $queued[] = ['filename' => $filename, 'error' => $error];
+
+                continue;
+            }
+
+            $created = $this->engineResultCache->evidence($parseKey)['document']['created_at'] ?? [];
+            $queued[] = ['parse_key' => $parseKey, 'filename' => $filename, 'created_at' => count($created) === 1 ? $created[0] : null];
+        }
+
+        if (array_filter($queued, static fn (array $roster): bool => isset($roster['parse_key'])) === []) {
+            return;
+        }
+
+        $this->parseKey = $this->rosterImportQueue->add($queued);
+        $this->reset('files');
+        $this->resetValidation();
+        $this->redirectRoute('schedule.imports.roster', ['parseKey' => $this->parseKey], navigate: true);
+    }
+
+    /**
+     * Extract one roster and keep its evidence for review.
+     *
+     * @param  list<UploadedFile>  $files
+     * @param  list<string>  $eventTypes
+     * @return ?string The parse key, or null when the roster shows no events.
+     *
+     * @throws ExtractSourceResolutionException
+     *
+     * @phpstan-impure
+     */
+    private function extractOne(User $user, array $files, ?string $text, array $eventTypes, string $sourceType): ?string
+    {
+        $payload = $this->handleExtractExecution->handle(
+            userId: $user->id,
+            sourceType: $sourceType,
+            parserType: $sourceType === 'image' ? 'screenshot' : 'unknown',
+            file: $files,
+            operation: fn (): array => $this->jcaScheduleProcessor->extractRoster($files, $text, $eventTypes),
+        );
+        $result = $payload['result'];
+
+        if (($result->parsed['calendar_events'] ?? []) === []) {
+            return null;
+        }
+
+        $this->parseKey = $result->parseKey;
+        $this->failedFiles = $payload['failed_files'] ?? [];
+        $this->engineResultCache->putEvidence((string) $result->parseKey, [
+            'conflict_count' => count($payload['parsed']['merge_conflicts'] ?? []),
+            'events' => array_values($payload['parsed']['calendar_events'] ?? []),
+            'failed_file_count' => count($this->failedFiles),
+            'failed_files' => $this->failedFiles,
+            'files' => array_filter(array_column($payload['parsed']['sources'] ?? [], 'filename', 'id')),
+            'document' => $payload['parsed']['roster_document'] ?? [],
+            'source' => $sourceType === 'pasted_text' ? 'text' : $sourceType,
+            'extract_request_id' => $payload['extract_request_id'],
+        ]);
+
+        return (string) $result->parseKey;
+    }
+
     public function updatedFiles(): void
     {
         $this->resetValidation(['files', 'files.*']);
 
-        $file = $this->files[0] ?? null;
+        $isPdf = static fn (mixed $file): bool => $file instanceof TemporaryUploadedFile && $file->getMimeType() === 'application/pdf';
 
-        if ($this->reviewSchedule && count($this->files) === 1 && $file instanceof TemporaryUploadedFile && $file->getMimeType() === 'application/pdf') {
+        if ($this->reviewSchedule && $this->files !== [] && array_all($this->files, $isPdf)) {
             $this->extractRoster();
         }
     }
@@ -215,7 +289,7 @@ class ScheduleExtractor extends Component
     /** @return array<string, mixed> */
     protected function rules(): array
     {
-        return ExtractValidationRules::rosterRules(eventTypesField: 'eventTypes');
+        return ExtractValidationRules::rosterRules(eventTypesField: 'eventTypes', separatePdfs: $this->reviewSchedule);
     }
 
     /** @return array<string, string> */

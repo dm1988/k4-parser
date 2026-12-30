@@ -12,6 +12,7 @@ use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
 use App\Models\ScheduleImport;
 use App\Models\User;
+use App\Services\PilotSchedule\PilotScheduleTimeline;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -72,7 +73,25 @@ class PilotScheduleRosterTest extends TestCase
         ScheduleActivity::factory()->for($user)->create(['kind' => ScheduleActivityKind::OneInSeven, 'starts_at' => '2026-12-05 22:00:00', 'ends_at' => '2026-12-05 22:00:00', 'service_date' => '2026-12-05']);
 
         Livewire::actingAs($user)->test(PilotSchedule::class, ['month' => '2026-12'])
-            ->assertSee('22:00Z · end time not recorded')->assertDontSee('22:00Z – 22:00Z');
+            ->assertSee('22:00Z · no end time')->assertDontSee('22:00Z–22:00Z');
+    }
+
+    public function test_a_collapsed_row_keeps_the_overnight_date_and_marks_deadheads_and_corrections(): void
+    {
+        $user = User::factory()->create();
+        $this->flight($user, '2026-12-05 22:40:00', [
+            'scheduled_arrival_at' => '2026-12-06 00:25:00', 'participation' => FlightParticipation::Deadhead,
+            'corrected_fields' => ['tail_number' => 'N700CK'],
+        ]);
+        $this->flight($user, '2026-12-07 10:15:00', ['scheduled_arrival_at' => '2026-12-07 23:30:00']);
+
+        Livewire::actingAs($user)->test(PilotSchedule::class, ['month' => '2026-12'])
+            ->assertViewHas('timeline', function (PilotScheduleTimeline $timeline): bool {
+                $rows = array_merge(...array_column($timeline->days, 'entries'));
+
+                return array_column($rows, 'time') === ['22:40Z–Dec 6 00:25Z', '10:15Z–23:30Z']
+                    && array_column($rows, 'markers') === [['Deadhead', 'Corrected'], []];
+            });
     }
 
     public function test_next_scheduled_skips_past_proposed_cancelled_rest_and_other_pilots(): void

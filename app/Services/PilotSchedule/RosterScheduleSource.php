@@ -3,6 +3,7 @@
 namespace App\Services\PilotSchedule;
 
 use App\DTOs\ExtractedEventDTO;
+use App\DTOs\RosterPeriod;
 use App\DTOs\ScheduleImportSource;
 use App\DTOs\ScheduleObservationData;
 use App\DTOs\ScheduleRemovalScope;
@@ -10,11 +11,13 @@ use App\Enums\CrewPosition;
 use App\Enums\DutyEventType;
 use App\Enums\FlightParticipation;
 use App\Enums\ImportCompleteness;
+use App\Enums\MetadataKey;
 use App\Enums\ScheduleActivityKind;
 use App\Enums\ScheduleEventType;
 use App\Enums\ScheduleSourceKind;
 use App\ValueObjects\FlightDesignator;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -27,10 +30,17 @@ class RosterScheduleSource
     public const PARSER_VERSION = 'jca-roster-v1';
 
     /**
-     * @param  array{events: list<mixed>, conflict_count?: int, failed_file_count: int, failed_files?: list<array{filename: string, error: string}>, source: string, extract_request_id?: int, received_at: string}  $evidence
+     * A roster can only be complete for the period it states, or, when it states none clearly,
+     * for the dates the pilot confirms. Anything else is partial and removes nothing.
+     *
+     * @param  array{events: list<mixed>, conflict_count?: int, failed_file_count: int, failed_files?: list<array{filename: string, error: string}>, files?: array<string, string>, document?: array{ranges?: list<string>, planning_months?: list<string>, created_at?: list<string>, missing_pages?: list<string>}, source: string, extract_request_id?: int, received_at: string}  $evidence
      */
-    public function fromEvidence(array $evidence, bool $declaredComplete): ScheduleImportSource
+    public function fromEvidence(array $evidence, bool $declaredComplete, ?string $confirmedFrom = null, ?string $confirmedUntil = null): ScheduleImportSource
     {
+        $document = $evidence['document'] ?? [];
+        $files = $evidence['files'] ?? [];
+        $period = RosterPeriod::fromDocument($document);
+        $sourceFiles = [];
         $observations = [];
         $warnings = [];
         $ordinals = [];
@@ -44,7 +54,7 @@ class RosterScheduleSource
             $event = $event instanceof ExtractedEventDTO ? $event->toArray() : $event;
             $events[] = $event;
             foreach ($event['metadata']['schedule_duties'] ?? $event['meta']['schedule_duties'] ?? [] as $duty) {
-                $events[] = $duty;
+                $events[] = is_array($duty) ? [...$duty, 'source_files' => $this->files($event, $files)] : $duty;
             }
         }
 
@@ -65,12 +75,22 @@ class RosterScheduleSource
             }
 
             $ordinals[$observation->occurrenceKey] = ($ordinals[$observation->occurrenceKey] ?? 0) + 1;
-            $observations[] = $ordinals[$observation->occurrenceKey] === 1 ? $observation
-                : new ScheduleObservationData(...[...get_object_vars($observation), 'occurrenceKey' => $observation->occurrenceKey.'#'.$ordinals[$observation->occurrenceKey]]);
+
+            if ($ordinals[$observation->occurrenceKey] > 1) {
+                $observation = new ScheduleObservationData(...[...get_object_vars($observation), 'occurrenceKey' => $observation->occurrenceKey.'#'.$ordinals[$observation->occurrenceKey]]);
+            }
+
+            $observations[] = $observation;
+            $sourceFiles[$observation->occurrenceKey] = $event['source_files'] ?? $this->files($event, $files);
         }
 
         usort($observations, static fn (ScheduleObservationData $left, ScheduleObservationData $right): int => [$left->interval()[0], $left->occurrenceKey] <=> [$right->interval()[0], $right->occurrenceKey]);
-        $complete = $declaredComplete && $evidence['failed_file_count'] === 0 && $warnings === [];
+        if (($document['missing_pages'] ?? []) !== []) {
+            $warnings['pages'] = 'Page '.implode(', ', $document['missing_pages']).' is missing from this file. Assignments it does not show are left as they are.';
+        }
+
+        [$coversFrom, $coversUntil] = $period->isStated() ? [$period->startsOn, $period->endsOn] : $this->confirmedDates($confirmedFrom, $confirmedUntil);
+        $complete = $declaredComplete && $coversFrom !== null && $coversUntil !== null && $evidence['failed_file_count'] === 0 && $warnings === [];
         $from = $observations === [] ? null : min(array_map(static fn (ScheduleObservationData $observation): CarbonImmutable => $observation->interval()[0], $observations));
         $until = $observations === [] ? null : max(array_map(static fn (ScheduleObservationData $observation): CarbonImmutable => $observation->interval()[1], $observations));
 
@@ -82,25 +102,71 @@ class RosterScheduleSource
             }
         }
 
+        $assignmentDates = [$from?->format('Y-m-d'), $until?->subSecond()->format('Y-m-d')];
+        $coverage = $complete ? [$coversFrom->format('Y-m-d'), $coversUntil->format('Y-m-d')] : $assignmentDates;
+        $created = $document['created_at'] ?? [];
+
         return new ScheduleImportSource(
             kind: ScheduleSourceKind::Roster,
-            sourceKey: $this->sourceKey($observations, $complete),
+            sourceKey: $this->sourceKey($observations, $complete, $coverage === $assignmentDates ? null : $coverage),
             label: 'Roster · '.match ($evidence['source']) {
                 'pdf' => 'PDF',
                 'image' => 'screenshot',
                 default => 'pasted text',
-            },
+            }.$this->fileLabel($files, $evidence['failed_files'] ?? []),
             parserVersion: self::PARSER_VERSION,
             completeness: $complete ? ImportCompleteness::Complete : ImportCompleteness::Partial,
             observations: $observations,
             receivedAt: CarbonImmutable::parse($evidence['received_at'])->utc(),
-            removalScope: $complete && $from !== null && $until !== null ? ScheduleRemovalScope::between($from, $until) : ScheduleRemovalScope::none(),
+            removalScope: $complete ? ScheduleRemovalScope::between($coversFrom, $coversUntil->addDay()) : ScheduleRemovalScope::none(),
             warnings: array_values($warnings),
-            coverageStartsOn: $from?->format('Y-m-d'),
-            coverageEndsOn: $until?->subSecond()->format('Y-m-d'),
+            coverageStartsOn: $coverage[0],
+            coverageEndsOn: $coverage[1],
             failedSourceCount: $evidence['failed_file_count'],
             extractRequestId: $evidence['extract_request_id'] ?? null,
+            rosterPeriod: $period,
+            assignmentsStartOn: $assignmentDates[0],
+            assignmentsEndOn: $assignmentDates[1],
+            sourceFiles: count($files) > 1 ? $sourceFiles : [],
+            documentCreatedAt: count($created) === 1 ? CarbonImmutable::parse($created[0])->utc() : null,
         );
+    }
+
+    /**
+     * @return array{0: ?CarbonImmutable, 1: ?CarbonImmutable}
+     */
+    private function confirmedDates(?string $from, ?string $until): array
+    {
+        if (! CarbonImmutable::hasFormat((string) $from, 'Y-m-d') || ! CarbonImmutable::hasFormat((string) $until, 'Y-m-d') || $from > $until) {
+            return [null, null];
+        }
+
+        return [CarbonImmutable::parse($from, 'UTC'), CarbonImmutable::parse($until, 'UTC')];
+    }
+
+    /**
+     * The uploaded files that show an event.
+     *
+     * @param  array<string, mixed>  $event
+     * @param  array<string, string>  $files  Filenames keyed by the extraction's source ID.
+     * @return list<string>
+     */
+    private function files(array $event, array $files): array
+    {
+        $sourceIds = array_column($event['metadata']['source_observations'] ?? [], 'source_id');
+
+        return array_values(array_unique(array_values(array_intersect_key($files, array_flip($sourceIds)))));
+    }
+
+    /**
+     * @param  array<string, string>  $files
+     * @param  list<array{filename: string, error: string}>  $failedFiles
+     */
+    private function fileLabel(array $files, array $failedFiles): string
+    {
+        $names = array_values(array_unique([...array_values($files), ...array_column($failedFiles, 'filename')]));
+
+        return $names === [] ? '' : ' · '.Str::limit($names[0], 100).(count($names) > 1 ? ' and '.(count($names) - 1).' more' : '');
     }
 
     /**
@@ -138,6 +204,7 @@ class RosterScheduleSource
 
         $details = array_filter([
             'timezone' => $event['timezone'] ?? null,
+            'report_utc' => $metadata[MetadataKey::RosterReportUtc->value] ?? null,
             'source_start' => $event['start'],
             'source_end' => $event['end'],
             'pilot_count' => $this->pilotCount($metadata['crew'] ?? []),
@@ -235,14 +302,16 @@ class RosterScheduleSource
     }
 
     /**
-     * Identical observations under the same completeness declaration replay to one import.
+     * Identical observations under the same completeness declaration replay to one import. A
+     * declared coverage other than the assignments' own dates is a different declaration.
      *
      * @param  list<ScheduleObservationData>  $observations
+     * @param  array{0: ?string, 1: ?string}|null  $coverage
      */
-    private function sourceKey(array $observations, bool $complete): string
+    private function sourceKey(array $observations, bool $complete, ?array $coverage): string
     {
         $canonical = array_map(static fn (ScheduleObservationData $observation): array => [$observation->occurrenceKey, $observation->toArray()], $observations);
 
-        return hash('sha256', json_encode(['roster', $complete ? 'complete' : 'partial', $canonical], JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode(['roster', $complete ? 'complete' : 'partial', $canonical, ...($coverage === null ? [] : [$coverage])], JSON_THROW_ON_ERROR));
     }
 }

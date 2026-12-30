@@ -20,7 +20,7 @@ use Illuminate\Support\Collection;
  * corrected, and the history of those corrections.
  *
  * @phpstan-type HistoryItem array{when: string, summary: string, reason: ?string}
- * @phpstan-type Entry array{id: string, anchor: string, reference: string, revision: int, kind: string, filter: string, time: string, title: string, subtitle: ?string, status: string, statusClasses: string, source: string, badges: list<string>, baseline: ?string, cancelled: bool, removed: bool, corrected: list<string>, history: list<HistoryItem>, downloadHref: string, links: list<array{label: string, href: string}>}
+ * @phpstan-type Entry array{id: string, anchor: string, reference: string, revision: int, kind: string, filter: string, time: string, title: string, markers: list<string>, status: string, statusClasses: string, facts: list<string>, baseline: ?string, cancelled: bool, removed: bool, corrected: list<string>, history: list<HistoryItem>, downloadHref: string, links: list<array{label: string, href: string}>}
  */
 final readonly class PilotScheduleTimeline
 {
@@ -84,15 +84,19 @@ final readonly class PilotScheduleTimeline
             'revision' => $leg->revision,
             'kind' => 'flight',
             'filter' => $leg->disposition->isOffSchedule() ? 'inactive' : $leg->disposition->value,
-            'time' => self::time($leg),
+            'time' => self::compactPeriod($leg->scheduled_departure_at, $leg->scheduled_arrival_at),
             'title' => $leg->displayDesignator().' · '.$leg->routeLabel(),
-            'subtitle' => $leg->trip?->pairing_code === null ? null : 'Trip '.$leg->trip->pairing_code,
+            'markers' => array_values(array_filter([
+                $leg->participation === FlightParticipation::Operating ? null : $leg->participation->label(),
+                $baselineNote === null ? null : 'Changed',
+                ($leg->corrected_fields ?? []) === [] ? null : 'Corrected',
+            ])),
             'status' => self::assignmentLabel($leg->disposition),
             'statusClasses' => $leg->disposition->badgeClasses(),
-            'source' => self::sourceLabel($leg->authority, $leg->disposition),
-            'badges' => array_values(array_filter([
-                $leg->participation === FlightParticipation::Operating ? null : $leg->participation->label(),
+            'facts' => array_values(array_filter([
+                $leg->trip?->pairing_code === null ? null : 'Trip '.$leg->trip->pairing_code,
                 $leg->tail_number === null ? null : 'Tail '.$leg->tail_number,
+                self::sourceLabel($leg->authority, $leg->disposition),
             ])),
             'baseline' => $baselineNote,
             'cancelled' => $leg->disposition->isOffSchedule(),
@@ -136,10 +140,30 @@ final readonly class PilotScheduleTimeline
             return $time.' · end time not recorded';
         }
 
+        return $time.' – '.$end->utc()->format($end->utc()->isSameDay($start->utc()) ? 'H:i' : 'M j H:i').'Z'
+            .($withDuration ? ' · '.self::duration($start, $end) : '');
+    }
+
+    /**
+     * The same period in the fewest characters for a collapsed roster row. Every time keeps
+     * its UTC marker, and an end on another day keeps its date.
+     */
+    private static function compactPeriod(CarbonImmutable $start, ?CarbonImmutable $end): string
+    {
+        $time = $start->utc()->format('H:i').'Z';
+
+        return match (true) {
+            $end === null => $time,
+            $end <= $start => $time.' · no end time',
+            default => $time.'–'.$end->utc()->format($end->utc()->isSameDay($start->utc()) ? 'H:i' : 'M j H:i').'Z',
+        };
+    }
+
+    private static function duration(CarbonImmutable $start, CarbonImmutable $end): string
+    {
         $minutes = (int) $start->diffInMinutes($end);
 
-        return $time.' – '.$end->utc()->format($end->utc()->isSameDay($start->utc()) ? 'H:i' : 'M j H:i').'Z'
-            .($withDuration ? ' · '.intdiv($minutes, 60).'h'.($minutes % 60 === 0 ? '' : ' '.($minutes % 60).'m') : '');
+        return intdiv($minutes, 60).'h'.($minutes % 60 === 0 ? '' : ' '.($minutes % 60).'m');
     }
 
     /**
@@ -172,13 +196,18 @@ final readonly class PilotScheduleTimeline
             'revision' => $activity->revision,
             'kind' => 'activity',
             'filter' => $activity->disposition->isOffSchedule() ? 'inactive' : $activity->disposition->value,
-            'time' => self::time($activity),
+            'time' => $activity->all_day || $activity->starts_at === null ? 'All day' : self::compactPeriod($activity->starts_at, $activity->ends_at),
             'title' => (string) ($activity->details['title'] ?? $activity->kind->label()),
-            'subtitle' => implode(' · ', array_filter([$activity->kind->label(), $activity->station, $activity->trip?->pairing_code === null ? null : 'Trip '.$activity->trip->pairing_code])),
+            'markers' => ($activity->corrected_fields ?? []) === [] ? [] : ['Corrected'],
             'status' => self::assignmentLabel($activity->disposition),
             'statusClasses' => $activity->disposition->badgeClasses(),
-            'source' => self::sourceLabel($activity->authority, $activity->disposition),
-            'badges' => [],
+            'facts' => array_values(array_filter([
+                $activity->kind->label(),
+                $activity->station,
+                $activity->trip?->pairing_code === null ? null : 'Trip '.$activity->trip->pairing_code,
+                $activity->kind->isRest() && $activity->starts_at !== null && $activity->ends_at > $activity->starts_at ? self::duration($activity->starts_at, $activity->ends_at) : null,
+                self::sourceLabel($activity->authority, $activity->disposition),
+            ])),
             'baseline' => null,
             'cancelled' => $activity->disposition->isOffSchedule(),
             'removed' => $activity->disposition === ScheduleDisposition::Removed,

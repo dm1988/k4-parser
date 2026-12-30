@@ -75,6 +75,26 @@ final readonly class ScheduleObservationData
     }
 
     /**
+     * The printed report time of a flight, when the roster shows one.
+     */
+    public function reportsAt(): ?CarbonImmutable
+    {
+        $report = $this->details['report_utc'] ?? null;
+
+        return is_string($report) ? CarbonImmutable::parse($report)->utc() : null;
+    }
+
+    /**
+     * The label with the planned UTC start, or the date of an all-day assignment.
+     */
+    public function labelWithTime(): string
+    {
+        return $this->label().' · '.($this->allDay || $this->startsAt === null
+            ? CarbonImmutable::parse($this->serviceDate, 'UTC')->format('M j').' all day'
+            : $this->startsAt->utc()->format('M j H:i').'Z');
+    }
+
+    /**
      * The immutable payload stored with the observation.
      *
      * @return array<string, mixed>

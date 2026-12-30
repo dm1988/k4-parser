@@ -3,6 +3,7 @@
 namespace App\Services\PilotSchedule;
 
 use App\DTOs\ScheduleObservationData;
+use App\DTOs\ScheduleTimeChange;
 use App\Enums\ReconciliationAction;
 use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
@@ -16,6 +17,7 @@ final readonly class ReconciliationItem
     /**
      * @param  list<string>  $changes
      * @param  list<PilotFlightLeg|ScheduleActivity>  $candidates
+     * @param  list<ScheduleTimeChange>  $timeChanges  The moved times among the changes.
      * @param  bool  $heldForPilot  The single candidate is a confident match, held only because applying it would undo the pilot's own change.
      */
     public function __construct(
@@ -26,6 +28,7 @@ final readonly class ReconciliationItem
         public array $candidates = [],
         public ?string $reason = null,
         public bool $heldForPilot = false,
+        public array $timeChanges = [],
     ) {}
 
     /**

@@ -45,7 +45,7 @@ class LayoverArrivalsTest extends TestCase
         $this->assertSame('23:40h', $details['duration']);
         $this->assertArrayNotHasKey('layover_duration', $details);
         Livewire::actingAs($user)->test(PilotSchedule::class, ['month' => '2026-12'])
-            ->assertSee('20:50Z – Dec 30 20:30Z · 23h 40m')
+            ->assertSee('20:50Z–Dec 30 20:30Z')->assertSee('23h 40m')
             ->assertSee('Moved to begin when the flight arrives: Start Dec 29 20:33Z → Dec 29 20:50Z');
     }
 

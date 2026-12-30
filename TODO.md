@@ -45,6 +45,25 @@ Priority order. Unified upload is the largest remaining change.
 
 Usage: keep only the 5 most recent completed tasks. Add the newest at the top, just below this line.
 
+## Completed: Schedule: Compact event rows
+
+- [x] A collapsed event shows its UTC time, assignment and status on one line, or two on a phone, with overnight end dates and Deadhead, Changed and Corrected markers. Source, duty and rest checks, history and links moved into the expanded details.
+- [x] The disclosure is a chevron on the row. On phones, Correct, Remove and Download sit in a labeled menu that closes with Escape and returns focus.
+- The FDR 1 row went from 177 to 53 px at 1280 px wide, 217 to 65 px at 375 px and 237 to 65 px at 320 px. All row actions were checked in Chrome at those widths.
+
+Commit message `feat: make schedule event rows compact`
+
+## Completed: Schedule: Roster import workflow
+
+- [x] Saving a roster opens a receipt with its source, coverage, counts and changes. "Import another roster" opens an empty upload form; saved receipts stay available under Recent imports.
+- [x] The review shows the printed roster period and the assignment dates separately. A missing, conflicting or unclear period needs confirmed dates before cancellations are offered. Missing pages and failed files keep the import partial.
+- [x] Report time changes, cancellations and unresolved matches come first, with dated UTC times before and after. Reserve blocks with different codes, such as FDR1 and R1, wait for review.
+- [x] Several PDFs picked together get a review and receipt each. Each review is compared with the schedule as saved at that moment. Several screenshots remain one roster.
+- Covered by new import workflow tests and a browser run with generated PDFs. Page and report time detection still needs a check with real CrewAccess PDFs.
+- Run `php artisan migrate` when deploying: imports now store what they changed.
+
+Commit message `feat: queue roster imports with separate reviews and receipts`
+
 ## Completed: Schedule: Flight block time on re-import
 
 - [x] A re-import that changes only a flight's block time now lists the change in the review, updates the saved flight and advances its calendar revision. An import without a block time keeps the saved one.
@@ -67,22 +86,3 @@ Commit message `fix: update saved activity details when a re-import changes them
 - Covered by three new import tests for tied flights and layovers, which failed before the fix.
 
 Commit message `fix: keep ambiguous schedule matches from duplicating later items`
-
-## Completed: Keep Flight Plan Brief tasks accessible in landscape
-
-- [x] The sidebar pins to the top of the viewport as the brief scrolls. When space is tight, the task list scrolls independently under the Task heading. Verified with an FMS sample at tablet sizes in desktop Chrome. Physical iPad verification remains open.
-- [x] The flight number and route stay visible beside Task on every sidebar page at widths of 1,024 pixels and above. Checked all 14 task types at 1,024, 1,280 and 1,440 pixels in desktop Chrome, including the return-to-summary button.
-
-Commit message `fix: keep the flight plan task sidebar pinned while links scroll`
-
-## Completed: Schedule: Retain extracted event cards and duty downloads
-
-- [x] **View details** opens the saved flight card with available local flight and duty times, aircraft, tracking, airport information and crew names, roles and counts. Activity details include available hotel, crew and duration. New roster observations keep display data encrypted without crew identifiers or raw OCR. Older imports need reimporting to recover omitted fields.
-- [x] The private duty download uses the linked duty when available or the extractor's validated local offsets. Changed routes or times invalidate those offsets. Duty download permissions still apply.
-- [x] **View details** loads one assignment through a separate Livewire component. The card uses saved or cached airport labels and falls back to the airport code on a cache miss.
-- The airport cache follow-up passed 13 focused tests and 93 assertions. Opening a card with one cached airport and one cache miss sent zero HTTP requests.
-- Verification covered 179 focused tests and 801 assertions, including cache expiry, sparse repeat imports, access control and duty export bounds. Pint and Vite passed. Simplified the redundant null-safe access flagged by the single Larastan run.
-
-Commit message `feat: retain extracted event details and duty downloads in My Schedule`
-
-Follow-up commit message `perf: keep airport provider requests out of saved schedule cards`

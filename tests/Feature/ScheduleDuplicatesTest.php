@@ -52,7 +52,7 @@ class ScheduleDuplicatesTest extends TestCase
         );
         $this->artisan('schedule:repair-duplicates', ['--apply' => true])->expectsOutputToContain('Saved 0 repairs')->assertSuccessful();
         Livewire::actingAs($user)->test(PilotSchedule::class, ['month' => '2026-12'])
-            ->assertSee('22:00Z – Dec 2 22:00Z · 24h')->assertDontSee('activity-'.$copy->public_id);
+            ->assertSee('22:00Z–Dec 2 22:00Z')->assertSee('· 24h ·')->assertDontSee('activity-'.$copy->public_id);
     }
 
     public function test_rests_that_one_import_lists_twice_stay_separate(): void

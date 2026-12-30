@@ -25,7 +25,6 @@ use App\Services\Clients\AirportLookupClient;
 use App\Services\Infrastructure\EngineResultCache;
 use App\Services\PilotSchedule\BidScheduleSource;
 use App\Services\PilotSchedule\PilotScheduleCalendar;
-use App\Services\PilotSchedule\ReconciliationItem;
 use App\Services\PilotSchedule\ScheduleReconciler;
 use App\Services\Schedule\Extractor\ScheduleFormatParser;
 use App\Services\Schedule\ScheduleInputResolver;
@@ -77,10 +76,9 @@ class PilotScheduleWorkflowTest extends TestCase
             ['type' => 'duty', 'title' => 'Duty ANC', 'start' => '2026-11-30T23:30:00+00:00', 'end' => '2026-12-01T07:30:00+00:00', 'metadata' => ['station' => 'ANC']],
         ], eventTypes: ['duty']);
 
-        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey])
-            ->assertSee('Departure Nov 30 23:00 → Dec 1 00:30 UTC')
-            ->call('apply')
-            ->assertHasNoErrors();
+        $review = Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey]);
+        $review->assertSeeInOrder(['Departure', 'Mon Nov 30, 2026 23:00 UTC', 'Tue Dec 1, 2026 00:30 UTC', 'Moves to the next day']);
+        $review->call('apply')->assertHasNoErrors();
 
         $leg->refresh();
         $this->assertSame(ScheduleDisposition::Scheduled, $leg->disposition);
@@ -212,7 +210,7 @@ class PilotScheduleWorkflowTest extends TestCase
             ->assertOk()->assertSee('Review schedule changes')->assertSee('K4 255');
         Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey])
             ->call('apply')->assertHasNoErrors()
-            ->assertRedirect(route('schedule.index', ['month' => '2026-12']));
+            ->assertRedirect(route('schedule.imports.receipt', ['import' => $user->scheduleImports()->sole()->public_id]));
         $this->assertSame('255', $user->pilotFlightLegs()->sole()->flight_number);
         $this->assertTrue($user->scheduleImports()->sole()->extractRequest->is($user->extractRequests()->sole()));
     }
@@ -376,6 +374,9 @@ class PilotScheduleWorkflowTest extends TestCase
         Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey])
             ->assertDontSee('Not in this source')
             ->set('complete', true)
+            ->assertDontSee('Not in this source')
+            ->set('coverageFrom', '2026-12-03')
+            ->set('coverageUntil', '2026-12-03')
             ->assertSee('Not in this source')
             ->set('removals', ['leg:'.$omitted->public_id])
             ->call('apply')->assertHasNoErrors();
@@ -444,8 +445,10 @@ class PilotScheduleWorkflowTest extends TestCase
         ]);
         $review = Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey])
             ->set('complete', true)
+            ->set('coverageFrom', '2026-12-03')
+            ->set('coverageUntil', '2026-12-04')
             ->assertDontSee('Not in this source');
-        [$first, $second] = array_map(static fn (ReconciliationItem $item): string => $item->observation->occurrenceKey, $review->viewData('reviewItems'));
+        [$first, $second] = array_column($review->viewData('preview')->undecided, 'key');
 
         $review->set('decisions', [$first => 'leg:'.$earlier->public_id, $second => 'leg:'.$earlier->public_id])
             ->call('apply')
@@ -569,6 +572,24 @@ class PilotScheduleWorkflowTest extends TestCase
         $this->assertSame(['2026-12-03', '2026-12-05'], $user->pilotFlightLegs()->orderBy('service_date')->get()
             ->map(fn (PilotFlightLeg $leg): string => $leg->service_date->toDateString())->all());
         $this->assertSame(2, $user->pilotFlightLegs()->distinct()->count('calendar_uid'));
+    }
+
+    public function test_a_changed_bid_line_preselects_the_proposals_it_replaces(): void
+    {
+        $user = $this->pilot();
+        $package = $this->packageWithTrip();
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['package' => (string) $package->id, 'line' => 'F1'])->call('apply');
+        $dropped = PilotFlightLeg::query()->where('flight_number', '102')->sole();
+        $payload = $package->payload;
+        array_pop($payload['trips']['700']['legs']);
+        $payload['trips']['700']['duties'][0]['leg_indexes'] = [0];
+        $package->update(['payload' => $payload, 'fingerprint' => hash('sha256', 'revision-2')]);
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['package' => (string) $package->id, 'line' => 'F1'])
+            ->assertSet('removals', ['leg:'.$dropped->public_id])
+            ->call('apply')->assertHasNoErrors();
+
+        $this->assertSame(ScheduleDisposition::Cancelled, $dropped->fresh()->disposition);
     }
 
     public function test_verified_award_supersedes_the_selected_line_and_keeps_leg_identity(): void

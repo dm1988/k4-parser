@@ -105,6 +105,16 @@ class PilotFlightLeg extends Model
     }
 
     /**
+     * Every import's evidence for this leg, newest first.
+     *
+     * @return HasMany<ScheduleObservation, $this>
+     */
+    public function observations(): HasMany
+    {
+        return $this->hasMany(ScheduleObservation::class)->latest('id');
+    }
+
+    /**
      * The pilot's corrections, removals, and restorations of this assignment, newest first.
      *
      * @return HasMany<ScheduleCorrection, $this>
