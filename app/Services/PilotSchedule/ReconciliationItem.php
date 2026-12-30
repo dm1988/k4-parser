@@ -16,6 +16,7 @@ final readonly class ReconciliationItem
     /**
      * @param  list<string>  $changes
      * @param  list<PilotFlightLeg|ScheduleActivity>  $candidates
+     * @param  bool  $heldForPilot  The single candidate is a confident match, held only because applying it would undo the pilot's own change.
      */
     public function __construct(
         public ScheduleObservationData $observation,
@@ -24,7 +25,16 @@ final readonly class ReconciliationItem
         public array $changes = [],
         public array $candidates = [],
         public ?string $reason = null,
+        public bool $heldForPilot = false,
     ) {}
+
+    /**
+     * The record this observation confidently describes, or null when it is new or undecided.
+     */
+    public function matchedRecord(): PilotFlightLeg|ScheduleActivity|null
+    {
+        return $this->target ?? ($this->heldForPilot ? $this->candidates[0] : null);
+    }
 
     /** @return list<mixed> */
     public function fingerprint(): array

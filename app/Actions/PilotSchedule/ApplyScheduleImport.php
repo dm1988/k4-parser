@@ -105,6 +105,7 @@ class ApplyScheduleImport
         }
 
         $summary = array_fill_keys(array_map(static fn (ObservationDecision $decision): string => $decision->value, ObservationDecision::cases()), 0);
+        $this->writer->ensureDistinctTargets($plan->items, $decisions);
         $joinedTrips = $this->writer->joinedTrips($plan->items, $decisions);
 
         foreach ($plan->items as $item) {

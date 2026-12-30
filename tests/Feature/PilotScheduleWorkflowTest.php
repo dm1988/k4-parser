@@ -24,6 +24,7 @@ use App\Models\User;
 use App\Services\Clients\AirportLookupClient;
 use App\Services\Infrastructure\EngineResultCache;
 use App\Services\PilotSchedule\BidScheduleSource;
+use App\Services\PilotSchedule\ReconciliationItem;
 use App\Services\PilotSchedule\ScheduleReconciler;
 use App\Services\Schedule\Extractor\ScheduleFormatParser;
 use App\Services\Schedule\ScheduleInputResolver;
@@ -414,6 +415,70 @@ class PilotScheduleWorkflowTest extends TestCase
         $this->assertSame('2026-12-03 13:00', $earlier->fresh()->scheduled_departure_at->format('Y-m-d H:i'));
     }
 
+    public function test_an_ambiguous_item_does_not_make_a_later_item_duplicate_its_saved_leg(): void
+    {
+        $user = User::factory()->create();
+        $earlier = PilotFlightLeg::factory()->for($user)->create(['scheduled_departure_at' => '2026-12-03 10:00:00', 'scheduled_arrival_at' => '2026-12-03 16:30:00']);
+        $later = PilotFlightLeg::factory()->for($user)->create(['scheduled_departure_at' => '2026-12-03 18:00:00', 'scheduled_arrival_at' => '2026-12-04 00:30:00']);
+        $parseKey = $this->extractRoster($user, [
+            $this->flightEvent('K4 255', 'ANC', 'YHM', '2026-12-03T14:00:00+00:00', '2026-12-03T20:30:00+00:00'),
+            $this->flightEvent('K4 255', 'ANC', 'YHM', '2026-12-03T19:00:00+00:00', '2026-12-04T01:30:00+00:00'),
+        ]);
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey])->call('apply')->assertHasNoErrors();
+
+        $this->assertSame(2, $user->pilotFlightLegs()->count());
+        $this->assertSame('2026-12-03 14:00', $earlier->fresh()->scheduled_departure_at->format('Y-m-d H:i'));
+        $this->assertSame('2026-12-03 19:00', $later->fresh()->scheduled_departure_at->format('Y-m-d H:i'));
+    }
+
+    public function test_items_tied_on_the_same_saved_legs_all_wait_for_review_and_cannot_share_one(): void
+    {
+        $user = User::factory()->create();
+        $earlier = PilotFlightLeg::factory()->for($user)->create(['scheduled_departure_at' => '2026-12-03 13:00:00']);
+        $later = PilotFlightLeg::factory()->for($user)->create(['scheduled_departure_at' => '2026-12-03 17:00:00']);
+        $parseKey = $this->extractRoster($user, [
+            $this->flightEvent('K4 255', 'ANC', 'YHM', '2026-12-03T14:00:00+00:00', '2026-12-03T20:30:00+00:00'),
+            $this->flightEvent('K4 255', 'ANC', 'YHM', '2026-12-03T16:00:00+00:00', '2026-12-03T22:30:00+00:00'),
+        ]);
+        $review = Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey])
+            ->set('complete', true)
+            ->assertDontSee('Not in this source');
+        [$first, $second] = array_map(static fn (ReconciliationItem $item): string => $item->observation->occurrenceKey, $review->viewData('reviewItems'));
+
+        $review->set('decisions', [$first => 'leg:'.$earlier->public_id, $second => 'leg:'.$earlier->public_id])
+            ->call('apply')
+            ->assertHasErrors('preview')
+            ->assertSee('Two items cannot update the same assignment');
+
+        $this->assertSame(0, ScheduleImport::query()->count());
+
+        $review->set('decisions', [$first => 'leg:'.$earlier->public_id, $second => 'leg:'.$later->public_id])
+            ->call('apply')
+            ->assertHasNoErrors();
+
+        $this->assertSame(2, $user->pilotFlightLegs()->count());
+        $this->assertSame('2026-12-03 14:00', $earlier->fresh()->scheduled_departure_at->format('Y-m-d H:i'));
+        $this->assertSame('2026-12-03 16:00', $later->fresh()->scheduled_departure_at->format('Y-m-d H:i'));
+    }
+
+    public function test_an_ambiguous_layover_does_not_make_a_later_layover_duplicate_its_saved_record(): void
+    {
+        $user = User::factory()->create();
+        $layover = ['kind' => ScheduleActivityKind::Layover, 'station' => 'ANC'];
+        ScheduleActivity::factory()->for($user)->create([...$layover, 'starts_at' => '2026-12-03 08:00:00', 'ends_at' => '2026-12-03 12:00:00']);
+        ScheduleActivity::factory()->for($user)->create([...$layover, 'starts_at' => '2026-12-03 14:00:00', 'ends_at' => '2026-12-03 20:00:00']);
+        $parseKey = $this->extractRoster($user, [
+            $this->layoverEvent('2026-12-03T11:00:00+00:00', '2026-12-03T15:00:00+00:00'),
+            $this->layoverEvent('2026-12-03T16:00:00+00:00', '2026-12-03T20:00:00+00:00'),
+        ]);
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey])->call('apply')->assertHasNoErrors();
+
+        $this->assertSame(['2026-12-03 11:00', '2026-12-03 16:00'], $user->scheduleActivities()->orderBy('starts_at')->get()
+            ->map(fn (ScheduleActivity $activity): string => $activity->starts_at->format('Y-m-d H:i'))->all());
+    }
+
     public function test_apply_from_a_stale_preview_is_rejected_without_saving(): void
     {
         $user = User::factory()->create();
@@ -587,6 +652,20 @@ class PilotScheduleWorkflowTest extends TestCase
                 'duty_type' => $deadhead ? 'deadhead' : null,
                 'trip_id' => $tripId,
             ]),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function layoverEvent(string $start, string $end, ?string $hotel = null, string $title = 'Layover ANC'): array
+    {
+        return [
+            'type' => 'layover',
+            'title' => $title,
+            'start' => $start,
+            'end' => $end,
+            'metadata' => array_filter(['station' => 'ANC', 'hotel' => $hotel]),
         ];
     }
 }

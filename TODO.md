@@ -31,6 +31,9 @@ Optionally add references and constraints.
 
 Priority order. Unified upload is the largest remaining change.
 
+## Outdated calendar details: 
+if a re-import changes only details such as the layover hotel, calendar downloads keep the old hotel (ScheduleWriter.php:262).
+
 ## 6. Unified upload
 
 **Goal** — One upload path. The service determines whether a schedule or a flight plan was uploaded.
@@ -44,6 +47,14 @@ Priority order. Unified upload is the largest remaining change.
 # Completed Tasks
 
 Usage: keep only the 5 most recent completed tasks. Add the newest at the top, just below this line.
+
+## Completed: Schedule: Possible duplicate entries
+
+- [x] An imported item that could match several saved entries no longer reserves them, so a later item in the same upload updates its own entry instead of being added as a duplicate. Items are checked again as others settle, so upload order no longer decides the result.
+- [x] Undecided items that share candidates all wait for review, and the review rejects applying two items to the same entry. Candidates are still never offered for removal.
+- Covered by three new import tests for tied flights and layovers, which failed before the fix.
+
+Commit message `fix: keep ambiguous schedule matches from duplicating later items`
 
 ## Completed: Keep Flight Plan Brief tasks accessible in landscape
 
@@ -90,9 +101,3 @@ Follow-up commit message `feat: reuse the flight brief route summary for the nex
 - Verification covered 171 focused tests in Sail, including the private OCR fixture run separately. The frontend build and Pint passed. Fixed redundant list and timestamp handling reported by Larastan, then reran 37 affected tests. Static analysis ran once.
 
 Commit message `feat: add a persistent pilot-owned schedule with reviewed imports and calendar downloads`
-
-## Completed: Improve Jepp copying and tablet layout
-
-- [x] Route and ETOPS have larger touch targets and a selection fallback for clipboard failures. Route feedback appears beside the button. The ETOPS grid uses available space alongside the sticky navigation. Checked in desktop Chrome at landscape widths with sample data. Physical iPad verification remains open.
-
-Commit message `fix: improve Jepp copy controls and tablet layout`
