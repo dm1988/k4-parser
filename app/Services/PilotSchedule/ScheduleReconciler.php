@@ -290,6 +290,11 @@ class ScheduleReconciler
             $changes[] = 'Tail '.($leg->tail_number ?? 'not recorded').' → '.$observation->tailNumber;
         }
 
+        if ($observation->blockMinutes !== null && $leg->block_minutes !== $observation->blockMinutes) {
+            $block = static fn (?int $minutes): string => $minutes === null ? 'not recorded' : sprintf('%d:%02d', intdiv($minutes, 60), $minutes % 60);
+            $changes[] = 'Block '.$block($leg->block_minutes).' → '.$block($observation->blockMinutes);
+        }
+
         if ($observation->participation !== null && $leg->participation !== $observation->participation) {
             $changes[] = $leg->participation->label().' → '.$observation->participation->label();
         }
