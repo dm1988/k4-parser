@@ -45,6 +45,14 @@ Priority order. Unified upload is the largest remaining change.
 
 Usage: keep only the 5 most recent completed tasks. Add the newest at the top, just below this line.
 
+## Completed: Schedule: Compact event rows
+
+- [x] A collapsed event shows its UTC time, assignment and status on one line, or two on a phone, with overnight end dates and Deadhead, Changed and Corrected markers. Source, duty and rest checks, history and links moved into the expanded details.
+- [x] The disclosure is a chevron on the row. On phones, Correct, Remove and Download sit in a labeled menu that closes with Escape and returns focus.
+- The FDR 1 row went from 177 to 53 px at 1280 px wide, 217 to 65 px at 375 px and 237 to 65 px at 320 px. All row actions were checked in Chrome at those widths.
+
+Commit message `feat: make schedule event rows compact`
+
 ## Completed: Schedule: Roster import workflow
 
 - [x] Saving a roster opens a receipt with its source, coverage, counts and changes. "Import another roster" opens an empty upload form; saved receipts stay available under Recent imports.
@@ -78,10 +86,3 @@ Commit message `fix: update saved activity details when a re-import changes them
 - Covered by three new import tests for tied flights and layovers, which failed before the fix.
 
 Commit message `fix: keep ambiguous schedule matches from duplicating later items`
-
-## Completed: Keep Flight Plan Brief tasks accessible in landscape
-
-- [x] The sidebar pins to the top of the viewport as the brief scrolls. When space is tight, the task list scrolls independently under the Task heading. Verified with an FMS sample at tablet sizes in desktop Chrome. Physical iPad verification remains open.
-- [x] The flight number and route stay visible beside Task on every sidebar page at widths of 1,024 pixels and above. Checked all 14 task types at 1,024, 1,280 and 1,440 pixels in desktop Chrome, including the return-to-summary button.
-
-Commit message `fix: keep the flight plan task sidebar pinned while links scroll`

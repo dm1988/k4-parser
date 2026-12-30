@@ -4,6 +4,12 @@
         labels: { all: '', scheduled: 'scheduled ', proposed: 'proposed ', inactive: 'cancelled ' },
         matching(types) { return types.filter((type) => this.roster === 'all' || this.roster === type) },
         summary(types) { const count = this.matching(types).length; return count + ' ' + this.labels[this.roster] + (count === 1 ? 'assignment' : 'assignments') },
+        menu: null,
+        closeMenu(actions) {
+            if (this.menu === null) return;
+            this.menu = null;
+            actions.querySelector('[data-schedule-menu]').focus();
+        },
         details: { open: null, loading: null, failed: null, cards: {}, version: 0 },
         async toggleDetails(reference) {
             this.details.open = this.details.open === reference ? null : reference;
@@ -40,7 +46,8 @@
         $sprite = [
             'edit' => ['heroicon-o-pencil-square', 'h-4 w-4'], 'remove' => ['heroicon-o-minus-circle', 'h-4 w-4'],
             'restore' => ['heroicon-o-arrow-uturn-left', 'h-4 w-4'], 'download' => ['heroicon-o-arrow-down-tray', 'h-4 w-4'],
-            'day' => ['heroicon-o-calendar', 'h-4 w-4'], 'details' => ['heroicon-o-chevron-down', 'size-3'],
+            'day' => ['heroicon-o-calendar', 'h-4 w-4'], 'details' => ['heroicon-o-chevron-down', 'size-4 transition-transform motion-reduce:transition-none'],
+            'menu' => ['heroicon-o-ellipsis-vertical', 'size-5'],
             'corrected' => ['heroicon-m-pencil', 'h-3 w-3 text-[#C5A059]'],
         ];
         $icons = collect($sprite)->map(fn (array $icon, string $name) => new \Illuminate\Support\HtmlString(
@@ -264,27 +271,29 @@
     @if ($timeline->entryCount)
         <p x-cloak x-show="(roster === 'scheduled' && !{{ $counts['scheduled'] }}) || (roster === 'proposed' && !{{ $counts['proposed'] }}) || (roster === 'inactive' && !{{ $counts['inactive'] }})">No matching assignments this month.</p>
     @endif
-    @forelse ($timeline->days as $day)
-        <section aria-labelledby="day-{{ $day['date'] }}" wire:key="day-{{ $day['date'] }}-{{ implode('-', $calendar[$day['date']]) }}" x-data="{ types: @js($calendar[$day['date']]) }" x-show="matching(types).length" class="rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-            <h3 id="day-{{ $day['date'] }}" class="flex scroll-mt-24 items-center gap-2 rounded-t-xl bg-slate-50 px-4 py-3 font-mono text-sm font-semibold uppercase tracking-wide dark:bg-slate-800/50 dark:text-slate-300">
-                {{ $icons['day'] }}<time datetime="{{ $day['date'] }}">{{ $day['label'] }}</time>
-                <span class="ml-auto font-sans text-xs font-normal normal-case tracking-normal text-slate-500 dark:text-slate-400" x-text="summary(types)"></span>
-            </h3>
-            <ul class="divide-y divide-slate-200 border-t border-slate-200 dark:divide-slate-700 dark:border-slate-700">
-                @foreach ($day['entries'] as $entry)
-                    @include('schedule.roster-entry')
-                @endforeach
-            </ul>
-        </section>
-    @empty
-        <p class="rounded-xl bg-white p-5 text-sm text-[#4A5568] dark:bg-slate-900 dark:text-slate-300">
-            @if ($hasSchedule)
-                No saved assignments in {{ $timeline->monthLabel }}.
-            @else
-                Your schedule is empty. Add a selected line or verified award from Bidding, or import a roster to start.
-            @endif
-        </p>
-    @endforelse
+    <div class="flex flex-col gap-2">
+        @forelse ($timeline->days as $day)
+            <section aria-labelledby="day-{{ $day['date'] }}" wire:key="day-{{ $day['date'] }}-{{ implode('-', $calendar[$day['date']]) }}" x-data="{ types: @js($calendar[$day['date']]) }" x-show="matching(types).length" class="rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+                <h3 id="day-{{ $day['date'] }}" class="flex scroll-mt-24 items-center gap-2 rounded-t-xl bg-slate-50 px-3 py-1.5 font-mono text-sm font-semibold uppercase tracking-wide sm:px-4 dark:bg-slate-800/50 dark:text-slate-300">
+                    {{ $icons['day'] }}<time datetime="{{ $day['date'] }}">{{ $day['label'] }}</time>
+                    <span class="ml-auto font-sans text-xs font-normal normal-case tracking-normal text-slate-500 dark:text-slate-400" x-text="summary(types)"></span>
+                </h3>
+                <ul class="divide-y divide-slate-200 border-t border-slate-200 dark:divide-slate-700 dark:border-slate-700">
+                    @foreach ($day['entries'] as $entry)
+                        @include('schedule.roster-entry')
+                    @endforeach
+                </ul>
+            </section>
+        @empty
+            <p class="rounded-xl bg-white p-5 text-sm text-[#4A5568] dark:bg-slate-900 dark:text-slate-300">
+                @if ($hasSchedule)
+                    No saved assignments in {{ $timeline->monthLabel }}.
+                @else
+                    Your schedule is empty. Add a selected line or verified award from Bidding, or import a roster to start.
+                @endif
+            </p>
+        @endforelse
+    </div>
 
     @if ($imports->isNotEmpty())
         <section aria-labelledby="schedule-imports-heading" class="border-t border-[#1B365D]/10 pt-4 dark:border-slate-800">
