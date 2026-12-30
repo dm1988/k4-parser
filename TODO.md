@@ -80,6 +80,7 @@ Usage: keep only the 5 most recent completed tasks. Add the newest at the top, j
 ## Completed: Keep Flight Plan Brief tasks accessible in landscape
 
 - [x] The sidebar pins to the top of the viewport as the brief scrolls. When space is tight, the task list scrolls independently under the Task heading. Verified with an FMS sample at tablet sizes in desktop Chrome. Physical iPad verification remains open.
+- [x] The flight number and route stay visible beside Task on every sidebar page at widths of 1,024 pixels and above. Checked all 14 task types at 1,024, 1,280 and 1,440 pixels in desktop Chrome, including the return-to-summary button.
 
 Commit message `fix: keep the flight plan task sidebar pinned while links scroll`
 
