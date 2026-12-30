@@ -45,6 +45,14 @@ Priority order. Unified upload is the largest remaining change.
 
 Usage: keep only the 5 most recent completed tasks. Add the newest at the top, just below this line.
 
+## Completed: Faster PHP tests
+
+- [x] PHPUnit compiles Blade views under `bootstrap/cache/testing-views` to avoid repeated reads from Colima's host-mounted storage. Laravel reuses configuration and routes within each test process.
+- [x] The CI test job uses the in-memory SQLite database required by the suite and skips starting MySQL.
+- The same 40 tests and 158 assertions took 44.7 seconds before and 7.7 seconds after in Sail. A separate 107-test sample passed, as did 66 tests with two parallel workers.
+
+Commit message `perf: speed up Laravel test startup and Blade rendering`
+
 ## Completed: Schedule: Flight block time on re-import
 
 - [x] A re-import that changes only a flight's block time now lists the change in the review, updates the saved flight and advances its calendar revision. An import without a block time keeps the saved one.
@@ -74,15 +82,3 @@ Commit message `fix: keep ambiguous schedule matches from duplicating later item
 - [x] The flight number and route stay visible beside Task on every sidebar page at widths of 1,024 pixels and above. Checked all 14 task types at 1,024, 1,280 and 1,440 pixels in desktop Chrome, including the return-to-summary button.
 
 Commit message `fix: keep the flight plan task sidebar pinned while links scroll`
-
-## Completed: Schedule: Retain extracted event cards and duty downloads
-
-- [x] **View details** opens the saved flight card with available local flight and duty times, aircraft, tracking, airport information and crew names, roles and counts. Activity details include available hotel, crew and duration. New roster observations keep display data encrypted without crew identifiers or raw OCR. Older imports need reimporting to recover omitted fields.
-- [x] The private duty download uses the linked duty when available or the extractor's validated local offsets. Changed routes or times invalidate those offsets. Duty download permissions still apply.
-- [x] **View details** loads one assignment through a separate Livewire component. The card uses saved or cached airport labels and falls back to the airport code on a cache miss.
-- The airport cache follow-up passed 13 focused tests and 93 assertions. Opening a card with one cached airport and one cache miss sent zero HTTP requests.
-- Verification covered 179 focused tests and 801 assertions, including cache expiry, sparse repeat imports, access control and duty export bounds. Pint and Vite passed. Simplified the redundant null-safe access flagged by the single Larastan run.
-
-Commit message `feat: retain extracted event details and duty downloads in My Schedule`
-
-Follow-up commit message `perf: keep airport provider requests out of saved schedule cards`
