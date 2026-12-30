@@ -1,4 +1,4 @@
-<div class="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6 text-slate-900 dark:text-slate-100 sm:px-6" data-pilot-schedule
+<div class="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-4 text-slate-900 dark:text-slate-100 sm:px-6" data-pilot-schedule
     x-data="{
         roster: 'all',
         labels: { all: '', scheduled: 'scheduled ', proposed: 'proposed ', inactive: 'cancelled ' },
@@ -58,19 +58,17 @@
             {!! str_replace(['<svg', '</svg>'], ['<symbol id="schedule-icon-'.$name.'"', '</symbol>'], svg($icon)->toHtml()) !!}
         @endforeach
     </svg>
-    <header class="flex flex-wrap items-end justify-between gap-3">
-        <div>
-            <p class="mb-3 font-mono text-sm uppercase tracking-[.18em] text-indigo-700 dark:text-indigo-300">Flight operations</p>
-            <h1 class="text-4xl tracking-tight font-bold text-[#1B365D] dark:text-slate-100">Schedule</h1>
-            <p class="mt-3 text-base text-[#4A5568] dark:text-slate-300">Your saved assignments. Planned times are UTC.</p>
+    <header class="flex items-center justify-between gap-3">
+        <div class="flex flex-col gap-x-4 sm:flex-row sm:items-baseline">
+            <h1 class="text-2xl font-bold tracking-tight text-[#1B365D] sm:text-3xl dark:text-slate-100">Schedule</h1>
+            <p class="text-xs text-[#4A5568] sm:text-sm dark:text-slate-400">Planned times in UTC</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-            @if ($hasSchedule)
-                <a href="{{ route('schedule.calendar') }}" data-schedule-calendar class="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#1B365D] px-4 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-[#C5A059]">
-                    <x-heroicon-o-arrow-down-tray class="h-4 w-4" aria-hidden="true" />Download calendar (.ics)
-                </a>
-            @endif
-        </div>
+        @if ($hasSchedule)
+            <a href="{{ route('schedule.calendar') }}" data-schedule-calendar class="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-[#1B365D] px-3 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-[#C5A059] sm:px-4">
+                <x-heroicon-o-arrow-down-tray class="size-4" aria-hidden="true" />
+                <span>Download <span class="max-sm:sr-only">calendar </span>(.ics)</span>
+            </a>
+        @endif
     </header>
 
     @if (session('status'))
@@ -78,31 +76,47 @@
     @endif
 
     @if ($hasSchedule)
-        <section aria-label="Schedule summary" data-schedule-summary class="grid gap-x-6 gap-y-3 rounded-xl border border-slate-200 bg-white p-4 text-sm sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-900">
-            <div class="min-w-0" data-next-scheduled>
-                <h2 class="text-xs font-semibold text-[#4A5568] dark:text-slate-400">Next scheduled</h2>
+        <section aria-label="Schedule summary" data-schedule-summary class="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900">
+            <div data-next-scheduled class="relative grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(10rem,1fr)_minmax(16rem,2fr)_auto] sm:gap-x-6 lg:gap-x-12">
+                <h2 class="text-xs font-semibold text-[#4A5568] sm:self-end dark:text-slate-400">Next scheduled</h2>
                 @if ($nextAssignment)
-                    <a href="{{ $nextAssignment->href }}" class="mt-1 block truncate rounded font-mono font-semibold text-[#1B365D] underline decoration-[#C5A059] underline-offset-4 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-100">{{ $nextAssignment->title }}</a>
-                    <p class="mt-1 font-mono text-[#0B0E14] dark:text-slate-200"><time datetime="{{ $nextAssignment->datetime }}">{{ $nextAssignment->when }}</time></p>
-                    @if ($nextAssignment->note)<p class="text-xs text-[#4A5568] dark:text-slate-400">{{ $nextAssignment->note }}</p>@endif
+                    <a href="{{ $nextAssignment->href }}" class="inline-flex items-center gap-1 text-xs font-semibold text-[#1B365D] underline decoration-[#C5A059] underline-offset-4 after:absolute after:-inset-2 after:rounded-lg hover:decoration-2 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-[#C5A059] sm:col-start-3 sm:row-span-2 sm:row-start-1 dark:text-slate-200">
+                        View in roster <span class="sr-only">{{ $nextAssignment->title }}, {{ $nextAssignment->when }}</span><x-heroicon-o-chevron-right class="size-3" aria-hidden="true" />
+                    </a>
+                    @php($route = $nextAssignment->route)
+                    <div @class(['col-span-full sm:col-start-1 sm:row-start-2 sm:self-start', 'sm:col-span-1' => $route !== null, 'sm:col-span-2' => $route === null])>
+                        @if ($route)
+                            <div class="flex flex-wrap items-center gap-x-2">
+                                <x-heroicon-s-paper-airplane class="size-5 text-[#C5A059]" aria-hidden="true" />
+                                <span class="font-mono text-xl font-semibold tracking-tight text-[#1B365D] dark:text-slate-100">{{ $route['designator'] }}</span>
+                                @if ($route['participation'])
+                                    <span class="text-xs text-[#4A5568] dark:text-slate-300">{{ $route['participation'] }}</span>
+                                @endif
+                            </div>
+                        @else
+                            <p class="text-lg font-bold wrap-anywhere text-[#1B365D] dark:text-slate-100">{{ $nextAssignment->title }}</p>
+                            <time class="block font-mono" datetime="{{ $nextAssignment->datetime }}">{{ $nextAssignment->when }}</time>
+                        @endif
+                        @if ($nextAssignment->note)
+                            <p class="font-mono text-xs text-[#4A5568] dark:text-slate-300">{{ $nextAssignment->note }}</p>
+                        @endif
+                    </div>
+                    @if ($route)
+                        <x-flight-route-summary
+                            :departure="$route['origin']"
+                            :destination="$route['destination']"
+                            :departure-date="$route['departure']->format('D, M j')"
+                            :departure-time="$route['departure']->format('Hi')"
+                            :arrival-date="$route['arrival']?->format('D, M j')"
+                            :arrival-time="$route['arrival']?->format('Hi')"
+                            :duration="$route['duration']"
+                            class="col-span-full items-center gap-2 sm:col-span-1 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:gap-4"
+                        />
+                    @endif
                 @else
-                    <p class="mt-1 text-[#4A5568] dark:text-slate-300">No upcoming scheduled assignment is saved.</p>
+                    <p class="col-span-full text-[#4A5568] dark:text-slate-300">No upcoming scheduled assignment is saved.</p>
                 @endif
             </div>
-            @if ($latestImport)
-                @php($partialImport = $latestImport->completeness === \App\Enums\ImportCompleteness::Partial)
-                <div class="min-w-0" data-import-freshness>
-                    <h2 class="text-xs font-semibold text-[#4A5568] dark:text-slate-400">Latest import</h2>
-                    <p class="mt-1 flex flex-wrap items-center gap-2">
-                        <time datetime="{{ $latestImport->created_at?->utc()->toIso8601String() }}" class="font-mono text-[#0B0E14] dark:text-slate-200">{{ $latestImport->created_at?->utc()->format('M j, Y H:i') }}Z</time>
-                        <span @class(['rounded-full px-2 py-0.5 text-xs', 'bg-amber-50 text-amber-900 ring-1 ring-inset ring-[#C5A059]/60 dark:bg-amber-950/40 dark:text-amber-200' => $partialImport, 'bg-[#1B365D]/10 text-[#1B365D] dark:bg-blue-900/40 dark:text-blue-200' => ! $partialImport])>{{ $partialImport ? 'Partial import' : $latestImport->completeness->label() }}</span>
-                    </p>
-                    <p class="mt-1 text-xs text-[#4A5568] dark:text-slate-400">
-                        {{ $latestImport->label }}{{ $partialImport ? '. Some assignments may be missing.' : '.' }}
-                        <a href="#schedule-imports-heading" class="font-semibold text-[#1B365D] underline decoration-[#C5A059] underline-offset-2 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200">Import history</a>
-                    </p>
-                </div>
-            @endif
         </section>
         @include('schedule.month-summary')
     @endif
@@ -172,7 +186,21 @@
                     <div class="mt-3"><livewire:schedule-extractor lazy :review-schedule="true" /></div>
                 </details>
             @endif
-            <div class="mt-3 divide-y divide-slate-200 text-sm dark:divide-slate-700">
+            @if ($latestImport)
+                @php($partialImport = $latestImport->completeness === \App\Enums\ImportCompleteness::Partial)
+                <div data-import-freshness class="mt-3 border-b border-slate-200 pb-3 text-xs text-[#4A5568] dark:border-slate-700 dark:text-slate-400">
+                    <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <h3 class="font-semibold text-slate-800 dark:text-slate-200">Latest import</h3>
+                        <a href="#schedule-imports-heading" class="rounded font-semibold text-[#1B365D] underline decoration-[#C5A059] underline-offset-2 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200">Import history</a>
+                    </div>
+                    <p class="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                        <time datetime="{{ $latestImport->created_at?->utc()->toIso8601String() }}" class="font-mono text-slate-800 dark:text-slate-200">{{ $latestImport->created_at?->utc()->format('M j, Y H:i') }}Z</time>
+                        <span @class(['font-semibold', 'text-amber-800 dark:text-amber-300' => $partialImport])>{{ $partialImport ? 'Partial import' : $latestImport->completeness->label() }}</span>
+                    </p>
+                    <p class="mt-1">{{ $latestImport->label }}{{ $partialImport ? '. Some assignments may be missing.' : '.' }}</p>
+                </div>
+            @endif
+            <div class="mt-2 divide-y divide-slate-200 text-sm dark:divide-slate-700">
                 @if ($canUseBids)
                     <a href="{{ route('crew-bids.index') }}" class="flex min-h-11 items-center gap-2 px-2 hover:underline"><x-heroicon-o-queue-list class="size-4" />Add from Bidding<x-heroicon-o-chevron-right class="ml-auto size-3" /></a>
                 @endif

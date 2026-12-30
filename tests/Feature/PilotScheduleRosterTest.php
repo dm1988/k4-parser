@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\FlightParticipation;
 use App\Enums\ImportCompleteness;
 use App\Enums\ScheduleActivityKind;
 use App\Enums\ScheduleDisposition;
@@ -97,6 +98,50 @@ class PilotScheduleRosterTest extends TestCase
 
         Livewire::actingAs($user)->test(PilotSchedule::class, ['month' => '2026-12'])
             ->assertViewHas('nextAssignment', fn (?object $next): bool => $next?->title === 'K4 5 · ICN–HKG' && $next->note === 'Report Dec 5 05:00Z');
+    }
+
+    public function test_next_scheduled_shows_both_utc_dates_for_an_overnight_deadhead_and_links_to_its_roster(): void
+    {
+        $user = User::factory()->create();
+        $leg = $this->flight($user, '2026-12-31 23:00:00', [
+            'flight_designator' => 'CKS 693', 'origin' => 'HKG', 'destination' => 'ANC',
+            'participation' => FlightParticipation::Deadhead,
+        ]);
+
+        Livewire::actingAs($user)->test(PilotSchedule::class, ['month' => '2026-11'])
+            ->assertSeeHtml('href="'.$leg->scheduleUrl().'"')
+            ->assertSeeTextInOrder(['Next scheduled', 'View in roster', 'CKS 693', 'Deadhead', 'HKG', 'Thu, Dec 31', '2300z', '04h00m', 'ANC', 'Fri, Jan 1', '0300z']);
+    }
+
+    public function test_next_scheduled_does_not_show_an_invalid_arrival_as_a_planned_time(): void
+    {
+        $user = User::factory()->create();
+        $this->flight($user, '2026-12-05 07:00:00', ['scheduled_arrival_at' => '2026-12-05 07:00:00']);
+
+        Livewire::actingAs($user)->test(PilotSchedule::class)
+            ->assertSeeTextInOrder(['Next scheduled', 'Sat, Dec 5', '0700z', 'YHM', 'Arrival', 'Not recorded']);
+    }
+
+    public function test_next_scheduled_keeps_an_all_day_reserve_date_without_inventing_a_flight_or_time(): void
+    {
+        $user = User::factory()->create();
+        ScheduleActivity::factory()->for($user)->allDayReserve('2026-12-05')->create();
+
+        Livewire::actingAs($user)->test(PilotSchedule::class)
+            ->assertSeeInOrder(['Next scheduled', 'Reserve ANC', 'Sat, Dec 5 · All day (UTC)'])
+            ->assertDontSee('Not recorded');
+    }
+
+    public function test_next_scheduled_includes_the_end_of_a_timed_activity(): void
+    {
+        $user = User::factory()->create();
+        ScheduleActivity::factory()->for($user)->create([
+            'service_date' => '2026-12-05', 'starts_at' => '2026-12-05 20:00:00', 'ends_at' => '2026-12-06 04:00:00',
+            'details' => ['title' => 'Simulator briefing'], 'kind' => ScheduleActivityKind::Training,
+        ]);
+
+        Livewire::actingAs($user)->test(PilotSchedule::class)
+            ->assertSeeInOrder(['Next scheduled', 'Simulator briefing', 'Sat, Dec 5 · 20:00Z – Dec 6 04:00Z', 'Training ANC']);
     }
 
     public function test_an_empty_month_keeps_the_next_assignment_and_marks_a_partial_import(): void

@@ -70,6 +70,7 @@ Follow-up commit message `perf: keep airport provider requests out of saved sche
 - [x] Ambiguous links, partial times, proposals, unresolved revisions and recorded roster conflicts limit the conclusions. Scheduled estimates do not establish actual duty or legal clearance.
 - [x] The monthly calendar links to grouped UTC roster cards with scheduled and proposed filters. Schedule tools include import, bidding, search and company settings where available.
 - [x] My Schedule labels the selected month's metrics and shows completed and remaining scheduled flight time when the current month has timed flights. The calendar highlights today in UTC, offers a way back from other months and uses distinct shapes for assignment statuses. Verified with 23 focused tests and sample data in Chrome at desktop and phone widths.
+- [x] Next scheduled shares the Flight Plan Brief route summary. It shows UTC dates, times and duration, flags missing arrivals and links to the roster entry. Timed activities show their end when available. The compact header and monthly metrics use a single background per card. Schedule tools now shows the latest import, partial-import warning and history link. Verified the layout with 27 focused tests and Chrome previews at 360 and 1,024 pixels.
 - [x] Admins can save airline policies by effective date. A newer version supersedes older versions. Configure authority, §121.513 applicability, both Part 117 elections, cargo defaults, UTC days and the applicable agreement from dated records. Equal confirmed elections need no cargo selection.
 - [x] Reviewed roster imports recover folded duty periods and count identified operating pilots. Reimport older rosters to recover evidence missing from previous extractions. A full-leg match can resolve competing duty links. Pilots can save encrypted event overrides, including single-leg report and release. Assignment or linked duty revisions invalidate those answers. Reconfirm surrounding coverage on each check.
 - Applicability requires dated authority, election, coverage and agreement evidence. See [Part 121 scope](docs/SCHEDULE_FAR_121.md) and 2021 CBA Part I §§2, 17–19, 25. The check-in timing follows §17.L.1.a and §18.D.1. Confirm amendments and letters for the date. Part 117, alternate §121.513 rules, augmented flag crews, combined reserve and exceptional sequences need separate review.
@@ -78,6 +79,8 @@ Follow-up commit message `perf: keep airport provider requests out of saved sche
 Commit message `feat: add a monthly roster with dated company policies and private duty and rest overrides`
 
 Follow-up commit message `feat: clarify monthly metrics and calendar status in My Schedule`
+
+Follow-up commit message `feat: reuse the flight brief route summary for the next scheduled assignment`
 
 ## Completed: Persistent pilot-owned schedule
 
