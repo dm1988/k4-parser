@@ -38,6 +38,18 @@ A current feature task is to add an airport info popover for each airport code i
 - The project already includes export functionality for calendar-style event output.
 - Documentation (Docs) only changes should not have their own repo branch.
 
+## Working Rules
+
+- Do not start code changes unless Sail is available. Request elevated access to Sail if needed. Documentation-only changes are the only exemption.
+- When working from `TODO.md`, work on one `##` task at a time.
+- Preserve unrelated working-tree changes.
+- At the final integration checkpoint:
+    1. Run only focused tests.
+    2. Run Pint if PHP files changed.
+    3. Run Larastan once, not after every small edit: `vendor/bin/sail bin phpstan analyse --memory-limit=1G`.
+    4. Write a commit message for each `##` task.
+    5. Update `TODO.md` with outcomes instead of adding another plan or duplicate checklist.
+
 ## Working Notes
 
 - Keep UI interactions subtle and intentional.

@@ -1,16 +1,3 @@
-# Codex Usage Rules
-
-Follow these rules for every remaining task:
-1. Do not start code change tasks unless sail is available. Use elevated sail access if needed. Document only changes are the only excemption.
-2. Work on one task at a time marked by ##.
-3. Preserve unrelated working-tree changes.
-4. At the final integration checkpoint:
-   1. Run only focused tests.
-   2. Run Pint after PHP files change.
-   3. Larastan once, not after every small edit.
-   4. Create a commit message for each ## task
-   5. Update TODO.md with outcomes instead of adding another plan or duplicate checklist.
-   
 <laravel-boost-guidelines>
 === .ai/GUIDELINES rules ===
 
@@ -49,6 +36,19 @@ A current feature task is to add an airport info popover for each airport code i
 - Frontend assets are built with Vite and Tailwind.
 - OCR and document parsing are part of the core workflow.
 - The project already includes export functionality for calendar-style event output.
+- Documentation (Docs) only changes should not have their own repo branch.
+
+## Working Rules
+
+- Do not start code changes unless Sail is available. Request elevated access to Sail if needed. Documentation-only changes are the only exemption.
+- When working from `TODO.md`, work on one `##` task at a time.
+- Preserve unrelated working-tree changes.
+- At the final integration checkpoint:
+    1. Run only focused tests.
+    2. Run Pint if PHP files changed.
+    3. Run Larastan once, not after every small edit: `vendor/bin/sail bin phpstan analyse --memory-limit=1G`.
+    4. Write a commit message for each `##` task.
+    5. Update `TODO.md` with outcomes instead of adding another plan or duplicate checklist.
 
 ## Working Notes
 
