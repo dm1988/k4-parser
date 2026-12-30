@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-mapfile -d '' php_files < <(
+# macOS ships Bash 3.2, which has no mapfile.
+php_files=()
+while IFS= read -r -d '' file; do
+    php_files+=("$file")
+done < <(
     git diff --cached \
         --name-only \
         --diff-filter=ACMR \
@@ -12,6 +16,11 @@ mapfile -d '' php_files < <(
 if (( ${#php_files[@]} == 0 )); then
     echo "No staged PHP files—skipping PHP checks."
     exit 0
+fi
+
+# Sail hangs when Docker's active context is not the one running the containers.
+if [[ -z "${DOCKER_CONTEXT:-}" ]] && grep -qs '^COMPOSE_FILE=.*compose\.colima\.yaml' .env; then
+    export DOCKER_CONTEXT=colima
 fi
 
 if ! ./vendor/bin/sail exec -T laravel.test true >/dev/null 2>&1; then
