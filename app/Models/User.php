@@ -291,7 +291,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
 
         return $this->canUseConfiguredFeature(
             enabled: (bool) config('features.pilot_schedule.enabled', true),
-            forAllUsers: (bool) config('features.pilot_schedule.for_all_users', true),
+            forAllUsers: (bool) config('features.pilot_schedule.for_all_users', false),
         );
     }
 

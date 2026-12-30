@@ -45,6 +45,14 @@ class PilotScheduleAccessTest extends TestCase
         $this->actingAs(User::factory()->admin()->create())->get(route('schedule.index'))->assertOk();
     }
 
+    public function test_only_admins_see_my_schedule_in_the_navigation_before_general_release(): void
+    {
+        config(['features.pilot_schedule.for_all_users' => false]);
+
+        $this->actingAs(User::factory()->create())->get(route('profile.edit'))->assertOk()->assertDontSee('My Schedule');
+        $this->actingAs(User::factory()->admin()->create())->get(route('profile.edit'))->assertOk()->assertSee('My Schedule');
+    }
+
     public function test_disabled_feature_hides_routes_and_keeps_saved_records(): void
     {
         $leg = PilotFlightLeg::factory()->create();

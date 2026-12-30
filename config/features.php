@@ -15,7 +15,7 @@ return [
     ],
     'pilot_schedule' => [
         'enabled' => env('FEATURES_PILOT_SCHEDULE_ENABLED', true),
-        'for_all_users' => env('FEATURES_PILOT_SCHEDULE_FOR_ALL_USERS', true),
+        'for_all_users' => env('FEATURES_PILOT_SCHEDULE_FOR_ALL_USERS', false),
     ],
     'schedule_api' => [
         'enabled' => env('FEATURES_SCHEDULE_API_ENABLED', false),
