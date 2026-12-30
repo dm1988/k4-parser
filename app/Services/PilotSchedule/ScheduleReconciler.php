@@ -50,26 +50,56 @@ class ScheduleReconciler
             ...$legs->pluck('carrier')->all(),
             ...array_map(static fn (ScheduleObservationData $observation): ?string => $observation->flight?->carrier, $observations),
         ]);
-        $claimed = [];
-        $items = [];
+        $items = $this->match($observations, $kind, $legs, $activities);
+        $observed = [];
 
-        foreach ($observations as $observation) {
-            $item = $observation->isLeg()
-                ? $this->matchLeg($observation, $kind, $legs, $claimed)
-                : $this->matchActivity($observation, $kind, $activities, $claimed);
-
-            if ($item->target !== null) {
-                $claimed[$this->reference($item->target)] = true;
+        foreach ($items as $item) {
+            foreach (array_filter([$item->target, ...$item->candidates]) as $record) {
+                $observed[$this->reference($record)] = true;
             }
-
-            foreach ($item->candidates as $candidate) {
-                $claimed[$this->reference($candidate)] = true;
-            }
-
-            $items[] = $item;
         }
 
-        return new ReconciliationPlan($items, $this->removals($user, $removalScope, $claimed));
+        return new ReconciliationPlan($items, $this->removals($user, $removalScope, $observed));
+    }
+
+    /**
+     * Match each observation to at most one record. An undecided observation holds none of its
+     * candidates, so a later one can still match its own record, and is matched again whenever
+     * another observation takes a record. The result therefore does not depend on which of them
+     * the source lists first.
+     *
+     * @param  list<ScheduleObservationData>  $observations
+     * @param  Collection<int, PilotFlightLeg>  $legs
+     * @param  Collection<int, ScheduleActivity>  $activities
+     * @return list<ReconciliationItem>
+     */
+    private function match(array $observations, ScheduleSourceKind $kind, Collection $legs, Collection $activities): array
+    {
+        $items = [];
+        $claimed = [];
+        $undecided = $observations;
+
+        do {
+            $claimedBefore = count($claimed);
+
+            foreach ($undecided as $index => $observation) {
+                $item = $observation->isLeg()
+                    ? $this->matchLeg($observation, $kind, $legs, $claimed)
+                    : $this->matchActivity($observation, $kind, $activities, $claimed);
+                $items[$index] = $item;
+                $match = $item->matchedRecord();
+
+                if ($match !== null) {
+                    $claimed[$this->reference($match)] = true;
+                }
+
+                if ($match !== null || $item->action !== ReconciliationAction::Review) {
+                    unset($undecided[$index]);
+                }
+            }
+        } while ($undecided !== [] && count($claimed) > $claimedBefore);
+
+        return array_values($items);
     }
 
     /**
@@ -219,7 +249,7 @@ class ScheduleReconciler
             ? 'You removed this assignment from your schedule. Apply this item only to restore it.'
             : $this->corrections->conflictReason($record, $observation);
 
-        return $reason === null ? null : new ReconciliationItem($observation, ReconciliationAction::Review, candidates: [$record], reason: $reason);
+        return $reason === null ? null : new ReconciliationItem($observation, ReconciliationAction::Review, candidates: [$record], reason: $reason, heldForPilot: true);
     }
 
     /**
@@ -268,6 +298,9 @@ class ScheduleReconciler
     }
 
     /**
+     * Changes this observation would apply, including the title and hotel, which calendar
+     * downloads show. Other details are saved without counting as a change.
+     *
      * @return list<string>
      */
     public function activityChanges(ScheduleActivity $activity, ScheduleObservationData $observation, ScheduleSourceKind $kind): array
@@ -295,6 +328,19 @@ class ScheduleReconciler
             $changes[] = 'Station '.($activity->station ?? 'unknown').' → '.$observation->station;
         }
 
+        $title = $activity->details['title'] ?? $activity->kind->label();
+
+        if ($title !== $observation->title) {
+            $changes[] = 'Title '.$title.' → '.$observation->title;
+        }
+
+        $hotel = $activity->details['hotel'] ?? null;
+        $observedHotel = $observation->details['hotel'] ?? null;
+
+        if ($observedHotel !== null && $hotel !== $observedHotel) {
+            $changes[] = 'Hotel '.($hotel ?? 'not recorded').' → '.$observedHotel;
+        }
+
         return [...$changes, ...$this->authorityChanges($activity, $kind)];
     }
 
@@ -320,10 +366,10 @@ class ScheduleReconciler
      * Records in the source's authoritative scope that it no longer contains. The pilot
      * approves each removal; nothing outside the scope is offered.
      *
-     * @param  array<string, true>  $claimed
+     * @param  array<string, true>  $observed  Records the source matched or may have matched.
      * @return list<PilotFlightLeg|ScheduleActivity>
      */
-    private function removals(User $user, ScheduleRemovalScope $scope, array $claimed): array
+    private function removals(User $user, ScheduleRemovalScope $scope, array $observed): array
     {
         if ($scope->isEmpty()) {
             return [];
@@ -344,8 +390,8 @@ class ScheduleReconciler
         }
 
         return [
-            ...$legs->orderBy('scheduled_departure_at')->orderBy('id')->get()->reject(fn (PilotFlightLeg $leg): bool => isset($claimed[$this->reference($leg)]))->values()->all(),
-            ...$activities->orderBy('service_date')->orderBy('id')->get()->reject(fn (ScheduleActivity $activity): bool => isset($claimed[$this->reference($activity)]))->values()->all(),
+            ...$legs->orderBy('scheduled_departure_at')->orderBy('id')->get()->reject(fn (PilotFlightLeg $leg): bool => isset($observed[$this->reference($leg)]))->values()->all(),
+            ...$activities->orderBy('service_date')->orderBy('id')->get()->reject(fn (ScheduleActivity $activity): bool => isset($observed[$this->reference($activity)]))->values()->all(),
         ];
     }
 

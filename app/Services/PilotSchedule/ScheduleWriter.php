@@ -88,6 +88,34 @@ class ScheduleWriter
     }
 
     /**
+     * Undecided items can list the same candidate, but only one of them can update it.
+     *
+     * @param  list<ReconciliationItem>  $items
+     * @param  array<string, string>  $decisions  Reviewer choices keyed by occurrence key.
+     */
+    public function ensureDistinctTargets(array $items, array $decisions): void
+    {
+        $chosen = [];
+
+        foreach ($items as $item) {
+            $decision = $this->decisionFor($item, $decisions);
+            $target = $this->skips($item, $decision) ? null : $this->target($item, $decision);
+
+            if ($target === null) {
+                continue;
+            }
+
+            $reference = $this->decisionReference($target);
+
+            if (isset($chosen[$reference])) {
+                throw ValidationException::withMessages(['decisions' => 'Two items cannot update the same assignment. Choose a different option for '.$item->observation->label().'.']);
+            }
+
+            $chosen[$reference] = true;
+        }
+    }
+
+    /**
      * The trips that the plan's trip references join. When an observation updates a record
      * that another kind of source already filed under a trip, its trip reference joins that
      * trip, so the rest of the source's trip lands there too. A partial roster therefore never
@@ -262,7 +290,7 @@ class ScheduleWriter
             ]));
 
             if (! $activity->authority->outranks($kind)) {
-                $activity->update(['corrected_fields' => $this->corrections->remainingAfter($activity, $observation)]);
+                $activity->update(['details' => $attributes['details'], 'corrected_fields' => $this->corrections->remainingAfter($activity, $observation)]);
             }
 
             return ['decision' => ObservationDecision::Unchanged, 'record' => $activity];
