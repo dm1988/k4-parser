@@ -69,12 +69,15 @@ Follow-up commit message `perf: keep airport provider requests out of saved sche
 - [x] My Schedule checks each saved assignment against the pilot's surrounding UTC duty history across month boundaries. Scheduled duty, rest and 24-hour relief findings show FAR and CBA citations separately, including the limiting duty rule, margins and missing evidence. Calendar exports are unchanged.
 - [x] Ambiguous links, partial times, proposals, unresolved revisions and recorded roster conflicts limit the conclusions. Scheduled estimates do not establish actual duty or legal clearance.
 - [x] The monthly calendar links to grouped UTC roster cards with scheduled and proposed filters. Schedule tools include import, bidding, search and company settings where available.
+- [x] My Schedule labels the selected month's metrics and shows completed and remaining scheduled flight time when the current month has timed flights. The calendar highlights today in UTC, offers a way back from other months and uses distinct shapes for assignment statuses. Verified with 23 focused tests and sample data in Chrome at desktop and phone widths.
 - [x] Admins can save airline policies by effective date. A newer version supersedes older versions. Configure authority, §121.513 applicability, both Part 117 elections, cargo defaults, UTC days and the applicable agreement from dated records. Equal confirmed elections need no cargo selection.
 - [x] Reviewed roster imports recover folded duty periods and count identified operating pilots. Reimport older rosters to recover evidence missing from previous extractions. A full-leg match can resolve competing duty links. Pilots can save encrypted event overrides, including single-leg report and release. Assignment or linked duty revisions invalidate those answers. Reconfirm surrounding coverage on each check.
 - Applicability requires dated authority, election, coverage and agreement evidence. See [Part 121 scope](docs/SCHEDULE_FAR_121.md) and 2021 CBA Part I §§2, 17–19, 25. The check-in timing follows §17.L.1.a and §18.D.1. Confirm amendments and letters for the date. Part 117, alternate §121.513 rules, augmented flag crews, combined reserve and exceptional sequences need separate review.
 - Verification in Sail covered 133 focused tests and 737 assertions. One existing parser test raised a PHPUnit mock notice. Pint and Vite passed. Documented encrypted override types and simplified two expressions after the single Larastan run.
 
 Commit message `feat: add a monthly roster with dated company policies and private duty and rest overrides`
+
+Follow-up commit message `feat: clarify monthly metrics and calendar status in My Schedule`
 
 ## Completed: Persistent pilot-owned schedule
 

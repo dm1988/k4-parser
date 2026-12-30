@@ -27,6 +27,18 @@ class PilotScheduleRosterTest extends TestCase
         $this->travelTo('2026-12-04 12:00:00');
     }
 
+    public function test_calendar_marks_today_even_without_assignments_and_offers_a_return_from_other_months(): void
+    {
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)->test(PilotSchedule::class)
+            ->assertSeeHtml('datetime="2026-12-04" aria-current="date"')
+            ->assertDontSeeHtml('aria-label="Today (UTC)"')
+            ->set('month', '2027-01')
+            ->assertDontSeeHtml('aria-current="date"')
+            ->assertSeeHtml('href="'.route('schedule.index').'" aria-label="Today (UTC)"');
+    }
+
     public function test_cancelled_assignments_have_a_filter_and_their_day_carries_only_the_cancelled_type(): void
     {
         $user = User::factory()->create();
@@ -108,8 +120,8 @@ class PilotScheduleRosterTest extends TestCase
         $user = User::factory()->create();
         $leg = $this->flight($user, '2026-12-05 07:00:00');
 
-        $component = Livewire::actingAs($user)->test(PilotSchedule::class, ['month' => '2026-12'])
-            ->call('checkSchedule', 'leg:'.$leg->public_id)
+        $component = Livewire::actingAs($user)->test(PilotSchedule::class, ['month' => '2026-12']);
+        $component->call('checkSchedule', 'leg:'.$leg->public_id)
             ->assertSeeHtmlInOrder(['Insufficient data.', 'Duty report and release', 'Operating authority', 'Applicable agreement', 'FAR §121.500'])
             ->assertViewHas('missingEvidence', fn (array $items): bool => in_array('cargo', array_column($items, 'field'), true));
 

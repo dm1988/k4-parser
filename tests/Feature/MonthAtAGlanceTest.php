@@ -35,7 +35,8 @@ class MonthAtAGlanceTest extends TestCase
         ScheduleImport::factory()->create(['completeness' => ImportCompleteness::Complete, 'coverage_ends_on' => '2026-12-31']);
 
         Livewire::actingAs($user)->test(PilotSchedule::class, ['month' => '2026-12'])
-            ->assertSeeInOrder(['Month at a glance', 'Scheduled flight time', '8:45', '2 operating flights · 6:30 completed · 2:15 remaining', 'Unassigned days', 'No data'])
+            ->assertSeeInOrder(['Month at a glance', 'December 2026', 'Scheduled flight time', '8:45', '2 operating flights', '6:30', 'completed', '2:15', 'remaining', 'Unassigned days', 'No data'])
+            ->assertSeeHtml('value="390" max="525"')
             ->assertSee('No complete roster covers 31 of 31 days, so these totals may be incomplete.');
     }
 

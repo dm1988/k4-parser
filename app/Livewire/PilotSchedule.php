@@ -305,6 +305,7 @@ class PilotSchedule extends Component
     {
         $user = $this->authorizedUser();
         $month = $this->monthStart();
+        $now = CarbonImmutable::now('UTC');
         $range = [$month, $month->endOfMonth()->startOfDay()];
         // The summary also needs entries that started earlier and run into this month.
         $overlapping = static fn (string $start, string $end): Closure => static fn ($query) => $query->whereBetween('service_date', $range)
@@ -333,11 +334,12 @@ class PilotSchedule extends Component
 
         return view('livewire.pilot-schedule', [
             'timeline' => $timeline,
+            'today' => $now,
             'summary' => MonthSummaryViewModel::fromSummary(
-                MonthSummary::build($month, $legs, $activities, $completeRosters, CarbonImmutable::now('UTC')),
+                MonthSummary::build($month, $legs, $activities, $completeRosters, $now),
                 $timeline->monthLabel,
             ),
-            'nextAssignment' => NextScheduledAssignment::for($user, CarbonImmutable::now('UTC')),
+            'nextAssignment' => NextScheduledAssignment::for($user, $now),
             'missingEvidence' => MissingEvidence::for($this->findings, $this->facts + $this->inherited),
             'filters' => ['all' => 'All', 'scheduled' => 'Scheduled', 'proposed' => 'Proposed bids', 'inactive' => $removed ? 'Cancelled or removed' : 'Cancelled'],
             'monthStart' => $month,

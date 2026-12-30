@@ -12,10 +12,13 @@ use Illuminate\Support\Str;
  * @phpstan-import-type Layover from MonthSummary
  *
  * @phpstan-type Metric array{label: string, value: string, notes: list<string>}
+ * @phpstan-type FlightProgress array{completedMinutes: int, totalMinutes: int, completed: string, remaining: string}
  */
 final readonly class MonthSummaryViewModel
 {
     /**
+     * @param  list<string>  $flightNotes
+     * @param  FlightProgress|null  $flightProgress
      * @param  list<Metric>  $metrics
      * @param  ?string  $coverageWarning  Null when complete rosters cover the whole month.
      */
@@ -23,7 +26,9 @@ final readonly class MonthSummaryViewModel
         public bool $isEmpty,
         public string $monthLabel,
         public string $flightTime,
-        public string $flightDetails,
+        public string $operatingFlights,
+        public array $flightNotes,
+        public ?array $flightProgress,
         public array $metrics,
         public ?string $coverageWarning,
     ) {}
@@ -34,7 +39,9 @@ final readonly class MonthSummaryViewModel
             isEmpty: $summary->isEmpty,
             monthLabel: $monthLabel,
             flightTime: self::hoursAndMinutes($summary->flight['minutes']),
-            flightDetails: self::flightDetails($summary),
+            operatingFlights: self::counted($summary->flight['count'], 'operating flight'),
+            flightNotes: self::untimedNotes($summary->flight),
+            flightProgress: self::flightProgress($summary),
             metrics: [
                 self::timeMetric('Deadhead', 'flight', $summary->deadhead),
                 self::timeMetric('Reserve', 'period', $summary->reserve),
@@ -52,16 +59,20 @@ final readonly class MonthSummaryViewModel
         return sprintf('%d:%02d', intdiv($minutes, 60), $minutes % 60);
     }
 
-    private static function flightDetails(MonthSummary $summary): string
+    /** @return FlightProgress|null */
+    private static function flightProgress(MonthSummary $summary): ?array
     {
-        $details = [self::counted($summary->flight['count'], 'operating flight')];
-
-        if ($summary->completedMinutes !== null) {
-            $details[] = self::hoursAndMinutes($summary->completedMinutes).' completed';
-            $details[] = self::hoursAndMinutes($summary->flight['minutes'] - $summary->completedMinutes).' remaining';
+        $totalMinutes = $summary->flight['minutes'];
+        if ($summary->completedMinutes === null || $totalMinutes === 0) {
+            return null;
         }
 
-        return implode(' · ', [...$details, ...self::untimedNotes($summary->flight)]);
+        return [
+            'completedMinutes' => $summary->completedMinutes,
+            'totalMinutes' => $totalMinutes,
+            'completed' => self::hoursAndMinutes($summary->completedMinutes),
+            'remaining' => self::hoursAndMinutes($totalMinutes - $summary->completedMinutes),
+        ];
     }
 
     /**

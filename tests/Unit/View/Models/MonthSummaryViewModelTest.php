@@ -25,7 +25,11 @@ class MonthSummaryViewModelTest extends TestCase
         ]);
 
         $this->assertSame('8:45', $view->flightTime);
-        $this->assertSame('3 operating flights · 6:30 completed · 2:15 remaining · 1 without times, not in the total', $view->flightDetails);
+        $this->assertSame('3 operating flights', $view->operatingFlights);
+        $this->assertSame(['1 without times, not in the total'], $view->flightNotes);
+        $this->assertSame([
+            'completedMinutes' => 390, 'totalMinutes' => 525, 'completed' => '6:30', 'remaining' => '2:15',
+        ], $view->flightProgress);
         $this->assertSame(['label' => 'Deadhead', 'value' => '2:05', 'notes' => ['1 flight']], $view->metrics[0]);
         $this->assertSame(['label' => 'Reserve', 'value' => '0:00', 'notes' => ['0 periods']], $view->metrics[1]);
     }
@@ -34,7 +38,16 @@ class MonthSummaryViewModelTest extends TestCase
     {
         $view = $this->present(legs: [$this->leg('2026-12-03 15:00', '2026-12-03 21:30')], now: '2027-01-02');
 
-        $this->assertSame('1 operating flight', $view->flightDetails);
+        $this->assertSame('1 operating flight', $view->operatingFlights);
+        $this->assertNull($view->flightProgress);
+    }
+
+    public function test_leaves_out_progress_when_no_operating_flight_has_a_duration(): void
+    {
+        $view = $this->present(legs: [$this->leg('2026-12-03 15:00', null)]);
+
+        $this->assertNull($view->flightProgress);
+        $this->assertSame(['1 without times, not in the total'], $view->flightNotes);
     }
 
     /** @param  list<string>  $notes */

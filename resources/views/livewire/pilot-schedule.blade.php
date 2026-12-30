@@ -47,6 +47,11 @@
             '<svg class="'.$icon[1].'" aria-hidden="true"><use href="#schedule-icon-'.$name.'"/></svg>'
         ));
         $latestImport = $imports->first();
+        $markers = [
+            'scheduled' => 'size-1.5 rounded-full bg-indigo-600 dark:bg-indigo-300',
+            'proposed' => 'size-1.5 rotate-45 bg-amber-700 dark:bg-[#C5A059]',
+            'inactive' => 'h-0.5 w-2 rounded-full bg-slate-600 dark:bg-slate-300',
+        ];
     @endphp
     <svg class="hidden" aria-hidden="true">
         @foreach ($sprite as $name => [$icon])
@@ -102,19 +107,24 @@
         @include('schedule.month-summary')
     @endif
 
-    <div class="my-3 grid gap-5 md:grid-cols-2">
+    <div class="grid gap-4 md:grid-cols-2">
         <section class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
-            <nav aria-label="Month" class="flex items-center justify-end gap-3">
-                <a href="{{ route('schedule.index', ['month' => $timeline->previousMonth]) }}" class="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-sm text-[#4A5568] hover:text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-300">
-                    <x-heroicon-o-chevron-left class="h-4 w-4" aria-hidden="true" /><span class="sr-only">Previous</span>
-                </a>
-                <h2 class="order-first mr-auto font-mono text-base font-semibold text-[#0B0E14] dark:text-slate-100" aria-live="polite">{{ $timeline->monthLabel }}</h2>
-                <a href="{{ route('schedule.index', ['month' => $timeline->nextMonth]) }}" class="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-sm text-[#4A5568] hover:text-[#1B365D] focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-300">
-                    <span class="sr-only">Next</span><x-heroicon-o-chevron-right class="h-4 w-4" aria-hidden="true" />
-                </a>
+            <nav aria-label="Month" class="flex flex-wrap items-center gap-1">
+                <h2 class="mr-auto font-mono text-base font-semibold text-[#0B0E14] dark:text-slate-100" aria-live="polite">{{ $timeline->monthLabel }}</h2>
+                <div class="ml-auto flex items-center gap-1">
+                    @if (! $today->isSameMonth($monthStart))
+                        <a href="{{ route('schedule.index') }}" aria-label="Today (UTC)" class="inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold text-[#1B365D] hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200 dark:hover:bg-slate-800">Today</a>
+                    @endif
+                    <a href="{{ route('schedule.index', ['month' => $timeline->previousMonth]) }}" aria-label="Previous month" class="grid size-11 place-items-center rounded-lg border border-slate-200 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-700 dark:hover:bg-slate-800">
+                        <x-heroicon-o-chevron-left class="size-4" aria-hidden="true" />
+                    </a>
+                    <a href="{{ route('schedule.index', ['month' => $timeline->nextMonth]) }}" aria-label="Next month" class="grid size-11 place-items-center rounded-lg border border-slate-200 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:border-slate-700 dark:hover:bg-slate-800">
+                        <x-heroicon-o-chevron-right class="size-4" aria-hidden="true" />
+                    </a>
+                </div>
             </nav>
 
-            <div class="mt-3 grid grid-cols-7 text-center font-mono text-sm">
+            <div class="mt-3 grid grid-cols-7 gap-1 text-center font-mono text-sm">
                 @foreach (['MO','TU','WE','TH','FR','SA','SU'] as $weekday)
                     <span class="pb-2 text-xs text-slate-500 dark:text-slate-400">{{ $weekday }}</span>
                 @endforeach
@@ -122,30 +132,34 @@
                     <span></span>
                 @endfor
                 @for ($i = 1; $i <= $monthStart->daysInMonth; $i++)
-                    @php($date = $monthStart->day($i)->toDateString())
-                    @if (isset($calendar[$date]))
-                        <a wire:key="cell-{{ $date }}-{{ implode('-', $calendar[$date]) }}" x-data="{ types: @js($calendar[$date]) }"
-                            href="#day-{{ $date }}" aria-label="{{ $monthStart->day($i)->format('M j') }}, {{ count($calendar[$date]) }} {{ Str::plural('assignment', count($calendar[$date])) }}"
-                            x-bind:href="matching(types).length ? '#day-{{ $date }}' : null"
-                            x-bind:aria-label="matching(types).length ? '{{ $monthStart->day($i)->format('M j') }}, ' + summary(types) : null"
-                            x-bind:class="matching(types).length ? 'bg-indigo-100 text-indigo-900 hover:ring-1 hover:ring-indigo-400 dark:bg-indigo-400/15 dark:text-indigo-200' : 'text-slate-600 dark:text-slate-300'"
-                            class="relative grid h-11 place-items-center rounded-md focus-visible:ring-2 focus-visible:ring-[#C5A059]">
-                            {{ $i }}
-                            <span class="absolute bottom-1.5 flex gap-1" aria-hidden="true">
-                                @foreach (array_unique($calendar[$date]) as $type)
-                                    <span x-show="roster === 'all' || roster === '{{ $type }}'" @class(['size-1 rounded-full', 'bg-[#C5A059]' => $type === 'proposed', 'bg-indigo-500 dark:bg-indigo-300' => $type === 'scheduled', 'bg-slate-400' => $type === 'inactive'])></span>
-                                @endforeach
-                            </span>
-                        </a>
-                    @else
-                        <span class="grid h-11 place-items-center text-slate-600 dark:text-slate-300">{{ $i }}</span>
-                    @endif
+                    @php($day = $monthStart->day($i))
+                    @php($date = $day->toDateString())
+                    <time datetime="{{ $date }}" aria-current="{{ $day->isSameDay($today) ? 'date' : 'false' }}"
+                        class="grid h-11 rounded-lg text-slate-600 aria-[current=date]:font-bold aria-[current=date]:outline-2 aria-[current=date]:outline-[#C5A059] dark:text-slate-300">
+                        @if (isset($calendar[$date]))
+                            <a wire:key="cell-{{ $date }}-{{ implode('-', $calendar[$date]) }}" x-data="{ types: @js($calendar[$date]) }"
+                                href="#day-{{ $date }}" aria-label="{{ $day->format('M j') }}, {{ count($calendar[$date]) }} {{ Str::plural('assignment', count($calendar[$date])) }}"
+                                x-bind:href="matching(types).length ? '#day-{{ $date }}' : null"
+                                x-bind:aria-label="matching(types).length ? '{{ $day->format('M j') }}, ' + summary(types) : null"
+                                x-bind:class="matching(types).length ? 'bg-indigo-50 text-indigo-950 hover:bg-indigo-100 dark:bg-indigo-400/15 dark:text-indigo-100 dark:hover:bg-indigo-400/25' : ''"
+                                class="relative grid place-items-center rounded-lg pb-1 transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500 dark:focus-visible:ring-indigo-300">
+                                {{ $i }}
+                                <span class="absolute bottom-1.5 flex items-center gap-1" aria-hidden="true">
+                                    @foreach (array_unique($calendar[$date]) as $type)
+                                        <span x-show="roster === 'all' || roster === '{{ $type }}'" class="{{ $markers[$type] }}"></span>
+                                    @endforeach
+                                </span>
+                            </a>
+                        @else
+                            <span class="grid place-items-center pb-1">{{ $i }}</span>
+                        @endif
+                    </time>
                 @endfor
             </div>
-            <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pb-2 pt-4 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-400">
-                <span class="size-1.5 rounded-full bg-indigo-500 dark:bg-indigo-300"></span> Scheduled
-                <span class="ml-2 size-1.5 rounded-full bg-[#C5A059]"></span> Proposed bid
-                <span class="ml-2 size-1.5 rounded-full bg-slate-400"></span> {{ $filters['inactive'] }}
+            <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-200 pt-3 text-xs text-slate-600 sm:text-sm dark:border-slate-700 dark:text-slate-300">
+                @foreach ($markers as $type => $marker)
+                    <span class="inline-flex items-center gap-2"><span aria-hidden="true" class="{{ $marker }}"></span>{{ $filters[$type] }}</span>
+                @endforeach
             </div>
         </section>
         <section class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
