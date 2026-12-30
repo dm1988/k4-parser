@@ -298,6 +298,9 @@ class ScheduleReconciler
     }
 
     /**
+     * Changes this observation would apply, including the title and hotel, which calendar
+     * downloads show. Other details are saved without counting as a change.
+     *
      * @return list<string>
      */
     public function activityChanges(ScheduleActivity $activity, ScheduleObservationData $observation, ScheduleSourceKind $kind): array
@@ -323,6 +326,19 @@ class ScheduleReconciler
 
         if ($observation->station !== null && $activity->station !== $observation->station) {
             $changes[] = 'Station '.($activity->station ?? 'unknown').' → '.$observation->station;
+        }
+
+        $title = $activity->details['title'] ?? $activity->kind->label();
+
+        if ($title !== $observation->title) {
+            $changes[] = 'Title '.$title.' → '.$observation->title;
+        }
+
+        $hotel = $activity->details['hotel'] ?? null;
+        $observedHotel = $observation->details['hotel'] ?? null;
+
+        if ($observedHotel !== null && $hotel !== $observedHotel) {
+            $changes[] = 'Hotel '.($hotel ?? 'not recorded').' → '.$observedHotel;
         }
 
         return [...$changes, ...$this->authorityChanges($activity, $kind)];

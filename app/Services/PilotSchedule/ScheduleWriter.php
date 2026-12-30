@@ -290,7 +290,7 @@ class ScheduleWriter
             ]));
 
             if (! $activity->authority->outranks($kind)) {
-                $activity->update(['corrected_fields' => $this->corrections->remainingAfter($activity, $observation)]);
+                $activity->update(['details' => $attributes['details'], 'corrected_fields' => $this->corrections->remainingAfter($activity, $observation)]);
             }
 
             return ['decision' => ObservationDecision::Unchanged, 'record' => $activity];

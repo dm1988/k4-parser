@@ -479,6 +479,45 @@ class PilotScheduleWorkflowTest extends TestCase
             ->map(fn (ScheduleActivity $activity): string => $activity->starts_at->format('Y-m-d H:i'))->all());
     }
 
+    public function test_a_reimport_that_changes_only_the_layover_hotel_updates_the_calendar(): void
+    {
+        $user = User::factory()->create();
+        $times = ['2026-12-03T10:00:00+00:00', '2026-12-04T10:00:00+00:00'];
+        $first = $this->extractRoster($user, [$this->layoverEvent(...$times, hotel: 'Old Harbor Inn')]);
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $first])->call('apply')->assertHasNoErrors();
+        $second = $this->extractRoster($user, [$this->layoverEvent(...$times, hotel: 'New Summit Hotel')]);
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $second])
+            ->assertSee('Hotel Old Harbor Inn → New Summit Hotel')
+            ->call('apply')->assertHasNoErrors();
+
+        $layover = $user->scheduleActivities()->sole();
+        $this->assertSame(2, $layover->revision);
+        $ics = str_replace("\r\n ", '', $this->actingAs($user)->get(route('schedule.calendar'))->assertOk()->getContent());
+        $this->assertStringContainsString('New Summit Hotel', $ics);
+        $this->assertStringNotContainsString('Old Harbor Inn', $ics);
+        $this->assertStringContainsString('UID:'.$layover->calendar_uid.'@crew-compass', $ics);
+        $this->assertStringContainsString('SEQUENCE:1', $ics);
+    }
+
+    public function test_a_reimport_without_a_hotel_keeps_the_saved_hotel_and_revision(): void
+    {
+        $user = User::factory()->create();
+        $times = ['2026-12-03T10:00:00+00:00', '2026-12-04T10:00:00+00:00'];
+        $first = $this->extractRoster($user, [$this->layoverEvent(...$times, hotel: 'Old Harbor Inn')]);
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $first])->call('apply')->assertHasNoErrors();
+        $sparse = $this->layoverEvent(...$times);
+        $sparse['metadata']['activity_code'] = 'LAY';
+        $second = $this->extractRoster($user, [$sparse]);
+
+        Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $second])->call('apply')->assertHasNoErrors();
+
+        $layover = $user->scheduleActivities()->sole();
+        $this->assertSame('Old Harbor Inn', $layover->details['hotel']);
+        $this->assertSame('LAY', $layover->details['activity_code']);
+        $this->assertSame(1, $layover->revision);
+    }
+
     public function test_apply_from_a_stale_preview_is_rejected_without_saving(): void
     {
         $user = User::factory()->create();

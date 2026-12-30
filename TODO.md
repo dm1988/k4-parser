@@ -31,9 +31,6 @@ Optionally add references and constraints.
 
 Priority order. Unified upload is the largest remaining change.
 
-## Outdated calendar details: 
-if a re-import changes only details such as the layover hotel, calendar downloads keep the old hotel (ScheduleWriter.php:262).
-
 ## 6. Unified upload
 
 **Goal** — One upload path. The service determines whether a schedule or a flight plan was uploaded.
@@ -47,6 +44,14 @@ if a re-import changes only details such as the layover hotel, calendar download
 # Completed Tasks
 
 Usage: keep only the 5 most recent completed tasks. Add the newest at the top, just below this line.
+
+## Completed: Schedule: Outdated calendar details
+
+- [x] A re-import that changes only an activity's title or hotel now lists the change in the review, updates the saved activity and advances its calendar revision under the same event UID.
+- [x] Other changed details, such as the activity code, are saved without a new revision. An import that omits the hotel keeps the saved one.
+- Covered by two new import tests, which failed before the fix. With both schedule fixes in place, 265 schedule tests and 1,502 assertions passed.
+
+Commit message `fix: update saved activity details when a re-import changes them`
 
 ## Completed: Schedule: Possible duplicate entries
 
@@ -92,12 +97,3 @@ Commit message `feat: add a monthly roster with dated company policies and priva
 Follow-up commit message `feat: clarify monthly metrics and calendar status in My Schedule`
 
 Follow-up commit message `feat: reuse the flight brief route summary for the next scheduled assignment`
-
-## Completed: Persistent pilot-owned schedule
-
-- [x] Active, verified pilots can review and save rosters, selected bid lines and verified awards in My Schedule. Partial imports keep unrelated assignments. Ambiguous matches wait for review.
-- [x] The UTC agenda links duties and legs. Pilots can search flights, correct, remove and restore assignments, and download the whole schedule or one event with stable calendar IDs. Import history links back to the extraction request.
-- [x] Roster imports preserve 1-in-7 markers, available source times, time zones and crew counts. Missing bounds trigger a partial import.
-- Verification covered 171 focused tests in Sail, including the private OCR fixture run separately. The frontend build and Pint passed. Fixed redundant list and timestamp handling reported by Larastan, then reran 37 affected tests. Static analysis ran once.
-
-Commit message `feat: add a persistent pilot-owned schedule with reviewed imports and calendar downloads`
