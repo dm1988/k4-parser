@@ -5,6 +5,9 @@
             <div class="flex min-w-0">
                 <!-- Navigation Links -->
                 <div class="hidden items-stretch gap-1 sm:flex">
+                    @can('use-pilot-schedule')
+                        <x-nav-link :href="route('schedule.index')" :active="request()->routeIs('schedule.*', 'flights.search')">My Schedule</x-nav-link>
+                    @endcan
                     @if (Auth::user()?->canUseScheduleExtractor())
                     <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                         {{ __('Extract Schedule') }}
@@ -115,6 +118,9 @@
     <!-- Responsive Navigation Menu -->
     <div id="mobile-navigation" :class="{'block': open, 'hidden': ! open}" class="hidden sm:hidden">
         <div class="pt-2 pb-3 space-y-1">
+            @can('use-pilot-schedule')
+                <x-responsive-nav-link :href="route('schedule.index')" :active="request()->routeIs('schedule.*', 'flights.search')">My Schedule</x-responsive-nav-link>
+            @endcan
             @if (Auth::user()?->canUseScheduleExtractor())
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                 {{ __('Extract Schedule') }}

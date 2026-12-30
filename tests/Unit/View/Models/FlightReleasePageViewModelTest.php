@@ -1617,6 +1617,7 @@ class FlightReleasePageViewModelTest extends TestCase
 
             $this->assertCount(1, $summaryButtons, $task->value);
             $summaryButton = $summaryButtons->item(0);
+            $this->assertInstanceOf(\DOMElement::class, $summaryButton, $task->value);
             $this->assertFalse($summaryButton->hasAttribute('hidden'), $task->value);
             $this->assertFalse($summaryButton->hasAttribute('x-bind:hidden'), $task->value);
         }

@@ -283,6 +283,9 @@ TEXT;
         $this->assertSame(ScheduleEventType::OneInSeven->value, $eventsByDate['2026-07-26']['type']);
         $this->assertSame('R2', $eventsByDate['2026-07-25']['metadata']['activity_code']);
         $this->assertSame('1IN7', $eventsByDate['2026-07-26']['metadata']['activity_code']);
+        $this->assertStringStartsWith('2026-07-20T17:00', $eventsByDate['2026-07-20']['start']);
+        $this->assertStringStartsWith('2026-07-21T17:00', $eventsByDate['2026-07-20']['end']);
+        $this->assertStringStartsWith('2026-07-24T15:00', $eventsByDate['2026-07-24']['end']);
     }
 
     public function test_it_falls_back_to_the_bundled_airline_data_when_the_database_has_no_matching_airline(): void

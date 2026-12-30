@@ -116,6 +116,7 @@ class BidWindowTest extends TestCase
 
     public function test_sandbox_edits_and_practice_submission_never_change_the_saved_list(): void
     {
+        config(['crew_bids.submission.enabled' => false]);
         $this->travelTo('2026-10-20 12:00:00');
         [$user, $workspace] = $this->workspace();
 

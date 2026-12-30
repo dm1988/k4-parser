@@ -1,4 +1,4 @@
-@props(['model'])
+@props(['model', 'dutyHref' => null, 'expanded' => false])
 
 <article class="overflow-visible rounded-lg border border-[#1B365D]/15 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
     <!-- REVISED HEADER: Changed background to clean, light blue-gray tint with navy text -->
@@ -81,14 +81,14 @@
         </div>
 
         <div class="flex flex-col gap-2">
-            <x-extract.flight-card.accordion icon="heroicon-o-paper-airplane" title="Flight">
+            <x-extract.flight-card.accordion icon="heroicon-o-paper-airplane" title="Flight" :open="$expanded">
                 @include('extract.partials.flight-card.flight-details', [
                 'model' => $model,
                 ])
             </x-extract.flight-card.accordion>
 
             @if ($model->hasCrewDetails())
-            <x-extract.flight-card.accordion icon="heroicon-o-user-group" title="Crew">
+            <x-extract.flight-card.accordion icon="heroicon-o-user-group" title="Crew" :open="$expanded">
                 @include('extract.partials.flight-card.crew-details', [
                 'model' => $model,
                 ])
@@ -111,10 +111,10 @@
         </div>
 
         <div class="flex items-center gap-2">
-            @if ($model->showsDutyDownload() && $model->dutyDownloadUrl())
-            <a href="{{ $model->dutyDownloadUrl() }}"
+            @if ($dutyHref ?? $model->dutyDownloadUrl())
+            <a href="{{ $dutyHref ?? $model->dutyDownloadUrl() }}"
                 class="inline-flex h-10 w-10 items-center justify-center rounded-md bg-[#4C5C74] text-[#F8F9FA] transition hover:bg-[#374357]"
-                title="Download duty .ics">
+                title="Download duty .ics" aria-label="Download duty .ics">
                 <x-heroicon-o-briefcase class="h-5 w-5" />
             </a>
             @endif

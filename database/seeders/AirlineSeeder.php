@@ -25,7 +25,7 @@ class AirlineSeeder extends Seeder
             $handle = fopen($path, 'r');
             $skippedInvalidRows = 0;
 
-            while (($row = fgetcsv($handle)) !== false) {
+            while (($row = fgetcsv($handle, escape: '\\')) !== false) {
                 /**
                  * OpenFlights format:
                  *

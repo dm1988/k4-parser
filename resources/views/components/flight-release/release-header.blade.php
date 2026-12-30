@@ -24,56 +24,19 @@
             </div>
         </div>
 
-        <div class="flex w-full min-w-0 max-w-xl flex-1 items-center gap-3 rounded-lg bg-slate-50 p-2 backdrop-blur-sm dark:bg-slate-800/80 sm:gap-5 lg:bg-transparent lg:p-0">
-            <div class="shrink-0 text-left">
-                <p class="font-mono text-xl font-black tracking-[0.06em] text-[#1B365D] dark:text-slate-100 sm:text-2xl">
-                    {{ $model->departure() }}
-                </p>
-                <p class="text-xs font-bold uppercase tracking-[0.1em] text-[#4A5568] dark:text-slate-400">
-                    {{ $model->releaseHeaderDepartureDate() ?? 'Date not present' }}
-                </p>
-                <p class="font-mono text-xs font-bold text-blue-700 dark:text-blue-300">
-                    @if ($model->releaseHeaderDepartureTime())
-                        {{ $model->releaseHeaderDepartureTime() }}<span class="text-xs">z</span>
-                    @else
-                        Time not present
-                    @endif
-                </p>
-            </div>
-
-            <div class="flex min-w-12 flex-1 flex-col items-center gap-1.5">
-                <x-flight-release.planning-qualifier :show="$model->isPreliminary()" label="Preliminary route" />
-                <p class="font-mono text-xs font-bold uppercase tracking-[0.12em] text-[#4A5568] dark:text-slate-400">
-                    {{ $model->duration() !== '' ? $model->duration() : 'Duration not present' }}
-                </p>
-                <div class="flex w-full items-center" aria-hidden="true">
-                    <div class="h-px flex-1 bg-[#1B365D]/20 dark:bg-slate-600"></div>
-                    <div class="h-2.5 w-2.5 shrink-0 rounded-full border-2 border-[#C5A059] bg-white dark:bg-slate-800"></div>
-                    <div class="h-px flex-1 bg-[#1B365D]/20 dark:bg-slate-600"></div>
-                </div>
-                @if ($model->etopsBadgeLabel())
-                    <span class="inline-flex rounded-full bg-[#C5A059]/20 px-2 py-0.5 font-mono text-xs font-bold text-[#1B365D] dark:bg-[#C5A059]/15 dark:text-[#E7C873]">
-                        {{ $model->etopsBadgeLabel() }}
-                    </span>
-                @endif
-            </div>
-
-            <div class="shrink-0 text-right">
-                <p class="font-mono text-xl font-black tracking-[0.06em] text-[#1B365D] dark:text-slate-100 sm:text-2xl">
-                    {{ $model->destination() }}
-                </p>
-                <p class="text-xs font-bold uppercase tracking-[0.1em] text-[#4A5568] dark:text-slate-400">
-                    {{ $model->releaseHeaderArrivalDate() ?? 'Date not present' }}
-                </p>
-                <p class="font-mono text-xs font-bold text-blue-700 dark:text-blue-300">
-                    @if ($model->releaseHeaderArrivalTime())
-                        {{ $model->releaseHeaderArrivalTime() }}<span class="text-xs">z</span>
-                    @else
-                        Time not present
-                    @endif
-                </p>
-            </div>
-        </div>
+        <x-flight-route-summary
+            :departure="$model->departure()"
+            :destination="$model->destination()"
+            :departure-date="$model->releaseHeaderDepartureDate()"
+            :departure-time="$model->releaseHeaderDepartureTime()"
+            :arrival-date="$model->releaseHeaderArrivalDate() ?? 'Date not present'"
+            :arrival-time="$model->releaseHeaderArrivalTime()"
+            :duration="$model->duration() !== '' ? $model->duration() : 'Duration not present'"
+            :badge="$model->etopsBadgeLabel()"
+            class="max-w-xl flex-1 items-center gap-3 rounded-lg bg-slate-50 p-2 backdrop-blur-sm dark:bg-slate-800/80 sm:gap-5 lg:bg-transparent lg:p-0"
+        >
+            <x-flight-release.planning-qualifier :show="$model->isPreliminary()" label="Preliminary route" />
+        </x-flight-route-summary>
 
         @if ($model->releaseRevision())
             <div class="flex justify-end lg:w-28 lg:shrink-0">

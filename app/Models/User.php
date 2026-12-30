@@ -211,6 +211,30 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
         return $this->deviceRememberRecord;
     }
 
+    /** @return HasMany<PilotFlightLeg, $this> */
+    public function pilotFlightLegs(): HasMany
+    {
+        return $this->hasMany(PilotFlightLeg::class);
+    }
+
+    /** @return HasMany<ScheduleActivity, $this> */
+    public function scheduleActivities(): HasMany
+    {
+        return $this->hasMany(ScheduleActivity::class);
+    }
+
+    /** @return HasMany<ScheduleTrip, $this> */
+    public function scheduleTrips(): HasMany
+    {
+        return $this->hasMany(ScheduleTrip::class);
+    }
+
+    /** @return HasMany<ScheduleImport, $this> */
+    public function scheduleImports(): HasMany
+    {
+        return $this->hasMany(ScheduleImport::class);
+    }
+
     public function canUseCrewBids(): bool
     {
         return $this->is_active
@@ -253,6 +277,22 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
     public function canUseScheduleApi(): bool
     {
         return $this->is_active && $this->canUseScheduleExtractor();
+    }
+
+    /**
+     * The persistent pilot schedule is released to an enabled cohort: every verified user when
+     * `for_all_users` is on, otherwise administrators only.
+     */
+    public function canUsePilotSchedule(): bool
+    {
+        if (! $this->is_active || ! $this->hasVerifiedEmail()) {
+            return false;
+        }
+
+        return $this->canUseConfiguredFeature(
+            enabled: (bool) config('features.pilot_schedule.enabled', true),
+            forAllUsers: (bool) config('features.pilot_schedule.for_all_users', false),
+        );
     }
 
     public function canExportScheduleExtractorDuty(): bool
