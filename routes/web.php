@@ -21,6 +21,8 @@ use App\Http\Middleware\UseSavedCrewBidCredentials;
 use App\Livewire\CrewBids;
 use App\Livewire\FlightPlanBrief;
 use App\Livewire\PilotSchedule;
+use App\Livewire\RosterImport;
+use App\Livewire\ScheduleImportReceipt;
 use App\Livewire\ScheduleImportReview;
 use Illuminate\Support\Facades\Route;
 
@@ -88,6 +90,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->middleware('throttle:30,1')
             ->whereUlid('eventId')
             ->name('schedule.calendar.duty');
+        Route::livewire('/schedule/import', RosterImport::class)
+            ->middleware(['feature:schedule_extractor', 'can:use-schedule-extractor'])
+            ->name('schedule.imports.create');
+        Route::livewire('/schedule/import/receipts/{import}', ScheduleImportReceipt::class)
+            ->whereUlid('import')
+            ->name('schedule.imports.receipt');
         Route::livewire('/schedule/import/roster/{parseKey}', ScheduleImportReview::class)
             ->middleware(['feature:schedule_extractor', 'can:use-schedule-extractor'])
             ->whereUlid('parseKey')

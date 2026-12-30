@@ -12,7 +12,7 @@
             <x-heroicon-o-arrow-up-tray class="h-4 w-4 shrink-0" aria-hidden="true" />
             {{ $files === [] ? 'Choose files' : 'Choose more files' }}
         </label>
-        <p id="schedule-import-help" class="text-sm text-[#4A5568] dark:text-slate-300">Choose one roster PDF or up to five screenshots.</p>
+        <p id="schedule-import-help" class="text-sm text-[#4A5568] dark:text-slate-300">Choose one or more roster PDFs, or up to five screenshots of one roster. Each PDF is reviewed separately.</p>
     </div>
 
     <p wire:loading wire:target="files" role="status" class="text-sm text-[#4A5568] dark:text-slate-300">Reading your upload…</p>

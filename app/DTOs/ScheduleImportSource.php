@@ -15,6 +15,10 @@ final readonly class ScheduleImportSource
     /**
      * @param  list<ScheduleObservationData>  $observations
      * @param  list<string>  $warnings
+     * @param  ?RosterPeriod  $rosterPeriod  The period a roster prints for itself; null for other sources.
+     * @param  ?string  $assignmentsStartOn  First date with a parsed assignment, whatever the coverage.
+     * @param  array<string, list<string>>  $sourceFiles  Filenames keyed by occurrence, when several files were uploaded.
+     * @param  ?CarbonImmutable  $documentCreatedAt  When the roster says it was created.
      */
     public function __construct(
         public ScheduleSourceKind $kind,
@@ -33,5 +37,10 @@ final readonly class ScheduleImportSource
         public ?int $bidAwardReportId = null,
         public ?string $sourceRevision = null,
         public ?int $extractRequestId = null,
+        public ?RosterPeriod $rosterPeriod = null,
+        public ?string $assignmentsStartOn = null,
+        public ?string $assignmentsEndOn = null,
+        public array $sourceFiles = [],
+        public ?CarbonImmutable $documentCreatedAt = null,
     ) {}
 }

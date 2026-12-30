@@ -292,10 +292,10 @@
             <ul class="mt-2 flex flex-col gap-1 text-xs text-[#4A5568] dark:text-slate-400">
                 @foreach ($imports as $import)
                     <li wire:key="import-{{ $import->public_id }}">
-                        <span class="text-[#0B0E14] dark:text-slate-200">{{ $import->label }}</span>
+                        <a href="{{ route('schedule.imports.receipt', ['import' => $import->public_id]) }}" class="wrap-anywhere rounded text-[#0B0E14] underline decoration-[#C5A059] underline-offset-2 focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200">{{ $import->label }}</a>
                         · {{ $import->completeness->label() }}
                         · {{ $import->created_at?->utc()->format('M j H:i') }}Z
-                        · {{ collect($import->summary)->filter()->map(fn (int $count, string $outcome): string => $count.' '.$outcome)->implode(', ') ?: 'no changes' }}
+                        · {{ $import->outcome() }}
                     </li>
                 @endforeach
             </ul>

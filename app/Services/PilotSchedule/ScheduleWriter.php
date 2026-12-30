@@ -180,6 +180,35 @@ class ScheduleWriter
         throw ValidationException::withMessages(['decisions' => 'Choose one of the listed assignments for '.$item->observation->label().'.']);
     }
 
+    /**
+     * The changes a decision is about to make to a saved record, for the import's receipt.
+     *
+     * @return list<string>
+     */
+    public function plannedChanges(ReconciliationItem $item, string $decision, ScheduleSourceKind $kind): array
+    {
+        $target = $this->skips($item, $decision) ? null : $this->target($item, $decision);
+
+        return match (true) {
+            $target instanceof PilotFlightLeg => $this->reconciler->legChanges($target, $item->observation, $kind),
+            $target instanceof ScheduleActivity => $this->reconciler->activityChanges($target, $item->observation, $kind),
+            default => [],
+        };
+    }
+
+    /**
+     * A saved assignment with its planned UTC time.
+     */
+    public function describe(PilotFlightLeg|ScheduleActivity $record): string
+    {
+        if ($record instanceof PilotFlightLeg) {
+            return $record->displayDesignator().' '.$record->routeLabel().' · '.$record->scheduled_departure_at->utc()->format('M j H:i').'Z';
+        }
+
+        return ($record->details['title'] ?? $record->kind->label()).' · '
+            .($record->starts_at !== null ? $record->starts_at->utc()->format('M j H:i').'Z' : $record->service_date->format('M j').' all day');
+    }
+
     public function decisionReference(PilotFlightLeg|ScheduleActivity $record): string
     {
         return ($record instanceof PilotFlightLeg ? 'leg:' : 'activity:').$record->public_id;
