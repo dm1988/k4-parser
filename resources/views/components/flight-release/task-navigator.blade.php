@@ -9,15 +9,15 @@
     $flightSummary = $model->stickyFlightSummary();
 @endphp
 
-<div {{ $attributes->merge(['class' => 'min-w-0 max-lg:sticky max-lg:top-0 max-lg:z-30 lg:border-r lg:border-[#1B365D]/10 lg:dark:border-slate-700']) }}>
+<div {{ $attributes->merge(['class' => 'sticky top-0 min-w-0 max-lg:z-30 lg:self-start']) }}>
     <nav
-        class="hidden min-w-0 bg-white dark:bg-slate-900 lg:sticky lg:top-0 lg:block lg:max-h-dvh lg:rounded-l-xl lg:overflow-y-auto"
+        class="hidden min-w-0 lg:flex lg:max-h-dvh lg:flex-col"
         aria-labelledby="flight-plan-task-navigation-heading"
     >
-        <div class="flex min-h-11 items-center justify-between gap-2 rounded-tl-xl border-b border-[#1B365D]/10 bg-[#F8F9FA] px-4 py-2 dark:border-slate-700 dark:bg-slate-800">
+        <div class="flex min-h-11 shrink-0 items-center justify-between gap-2 rounded-tl-xl border-b border-[#1B365D]/10 bg-[#F8F9FA] px-4 py-2 dark:border-slate-700 dark:bg-slate-800">
             <h2
                 id="flight-plan-task-navigation-heading"
-                class="text-xs font-bold uppercase tracking-[0.18em] text-[#1B365D] dark:text-slate-200"
+                class="shrink-0 text-xs font-bold uppercase tracking-[0.18em] text-[#1B365D] dark:text-slate-200"
             >
                 Task
             </h2>
@@ -25,10 +25,8 @@
             @if ($flightSummary !== '')
                 <button
                     type="button"
-                    hidden
-                    x-bind:hidden="releaseHeaderInView"
                     x-on:click="$dispatch('scroll-to-release-summary')"
-                    class="min-w-0 truncate rounded font-mono text-xs font-bold text-[#1B365D] hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200"
+                    class="min-w-0 wrap-anywhere rounded text-right font-mono text-xs font-bold text-[#1B365D] hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#C5A059] dark:text-slate-200"
                     aria-label="{{ $flightSummary }}, back to release summary"
                 >
                     {{ $flightSummary }}
@@ -36,7 +34,7 @@
             @endif
         </div>
 
-        <div class="flex flex-col gap-1 p-3">
+        <div class="flex min-h-0 flex-col gap-1 overflow-y-auto overscroll-y-contain p-3 *:shrink-0">
             @foreach ($tasks as $task)
                 <x-flight-release.task-navigation-item
                     :task="$task"

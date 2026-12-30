@@ -45,6 +45,13 @@ Priority order. Unified upload is the largest remaining change.
 
 Usage: keep only the 5 most recent completed tasks. Add the newest at the top, just below this line.
 
+## Completed: Keep Flight Plan Brief tasks accessible in landscape
+
+- [x] The sidebar pins to the top of the viewport as the brief scrolls. When space is tight, the task list scrolls independently under the Task heading. Verified with an FMS sample at tablet sizes in desktop Chrome. Physical iPad verification remains open.
+- [x] The flight number and route stay visible beside Task on every sidebar page at widths of 1,024 pixels and above. Checked all 14 task types at 1,024, 1,280 and 1,440 pixels in desktop Chrome, including the return-to-summary button.
+
+Commit message `fix: keep the flight plan task sidebar pinned while links scroll`
+
 ## Completed: Schedule: Retain extracted event cards and duty downloads
 
 - [x] **View details** opens the saved flight card with available local flight and duty times, aircraft, tracking, airport information and crew names, roles and counts. Activity details include available hotel, crew and duration. New roster observations keep display data encrypted without crew identifiers or raw OCR. Older imports need reimporting to recover omitted fields.
@@ -83,9 +90,3 @@ Commit message `feat: add a persistent pilot-owned schedule with reviewed import
 - [x] Route and ETOPS have larger touch targets and a selection fallback for clipboard failures. Route feedback appears beside the button. The ETOPS grid uses available space alongside the sticky navigation. Checked in desktop Chrome at landscape widths with sample data. Physical iPad verification remains open.
 
 Commit message `fix: improve Jepp copy controls and tablet layout`
-
-## Completed: Label ETOPS entry and exit in Fuel
-
-- [x] The `EENT` and `EEXP` rows read "ETOPS entry" and "ETOPS exit" in Fuel and the offline fuel calculator, with a gold edge and the release code underneath. Saved briefs show the labels without a new upload, and saved calculator inputs are kept.
-
-Commit message `feat: label ETOPS entry and exit in waypoint fuel`

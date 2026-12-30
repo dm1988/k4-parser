@@ -1603,10 +1603,23 @@ class FlightReleasePageViewModelTest extends TestCase
         $viewModel = $this->viewModel($this->resultPayload());
 
         foreach ($viewModel->tasks() as $task) {
+            $html = $this->renderWorkspace($viewModel, $task);
+
             $this->assertStringContainsString(
                 'wire:key="flight-plan-task-panel-'.$task->value.'"',
-                $this->renderWorkspace($viewModel, $task),
+                $html,
             );
+
+            $document = new \DOMDocument;
+            @$document->loadHTML('<meta charset="utf-8">'.$html);
+            $xpath = new \DOMXPath($document);
+            $summaryButtons = $xpath->query('//nav[@aria-labelledby="flight-plan-task-navigation-heading"]//button[@aria-label="CKS241 · PANC → KMIA, back to release summary"]');
+
+            $this->assertCount(1, $summaryButtons, $task->value);
+            $summaryButton = $summaryButtons->item(0);
+            $this->assertInstanceOf(\DOMElement::class, $summaryButton, $task->value);
+            $this->assertFalse($summaryButton->hasAttribute('hidden'), $task->value);
+            $this->assertFalse($summaryButton->hasAttribute('x-bind:hidden'), $task->value);
         }
     }
 
