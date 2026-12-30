@@ -24,6 +24,7 @@ use App\Models\User;
 use App\Services\Clients\AirportLookupClient;
 use App\Services\Infrastructure\EngineResultCache;
 use App\Services\PilotSchedule\BidScheduleSource;
+use App\Services\PilotSchedule\PilotScheduleCalendar;
 use App\Services\PilotSchedule\ReconciliationItem;
 use App\Services\PilotSchedule\ScheduleReconciler;
 use App\Services\Schedule\Extractor\ScheduleFormatParser;
@@ -516,6 +517,27 @@ class PilotScheduleWorkflowTest extends TestCase
         $this->assertSame('Old Harbor Inn', $layover->details['hotel']);
         $this->assertSame('LAY', $layover->details['activity_code']);
         $this->assertSame(1, $layover->revision);
+    }
+
+    public function test_a_reimport_that_changes_only_the_block_time_updates_the_calendar(): void
+    {
+        $user = User::factory()->create();
+        $flight = $this->flightEvent('K4 255', 'ANC', 'YHM', '2026-12-03T15:00:00+00:00', '2026-12-03T21:30:00+00:00');
+        foreach (['6:30', '6:10', null] as $blockTime) {
+            $flight['metadata']['block_time'] = $blockTime;
+            $flight['metadata']['aircraft'] = $blockTime ?? 'B77F';
+            $parseKey = $this->extractRoster($user, [$flight]);
+            $review = Livewire::actingAs($user)->test(ScheduleImportReview::class, ['parseKey' => $parseKey]);
+            if ($blockTime === '6:10') {
+                $review->assertSee('Block 6:30 → 6:10');
+            }
+            $review->call('apply')->assertHasNoErrors();
+        }
+
+        $leg = $user->pilotFlightLegs()->sole();
+        $this->assertSame(370, $leg->block_minutes);
+        $this->assertSame(2, $leg->revision);
+        $this->assertSame('6:10', app(PilotScheduleCalendar::class)->legEvent($leg)['metadata']['block_time']);
     }
 
     public function test_apply_from_a_stale_preview_is_rejected_without_saving(): void
