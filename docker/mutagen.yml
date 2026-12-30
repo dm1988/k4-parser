@@ -1,0 +1,24 @@
+# Local development only: two-way sync between the Mac folder and the sail-code volume.
+# Started by docker/k4-colima.sh. If both sides change a file, the Mac's version wins.
+sync:
+    defaults:
+        mode: two-way-resolved
+        symlink:
+            mode: posix-raw
+        permissions:
+            defaultFileMode: 0644
+            defaultDirectoryMode: 0755
+        ignore:
+            paths:
+                # Mounted from the Mac folder in compose.colima.yaml.
+                - '/.git'
+                - '/.worktrees'
+                - '/database'
+                - '/node_modules'
+                - '/storage'
+                # Local leftovers.
+                - '.DS_Store'
+                - '/.phpunit.result.cache'
+                - '/testing'
+                - '/testing-journal'
+                - '/testing_test_*'
