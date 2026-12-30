@@ -77,6 +77,13 @@ Commit message `docs: plan per-event schedule duty and rest checks`
 
 Usage: keep only the 5 most recent completed tasks. Add the newest at the top, just below this line.
 
+## Completed: Keep Flight Plan Brief tasks accessible in landscape
+
+- [x] The sidebar pins to the top of the viewport as the brief scrolls. When space is tight, the task list scrolls independently under the Task heading. Verified with an FMS sample at tablet sizes in desktop Chrome. Physical iPad verification remains open.
+- [x] The flight number and route stay visible beside Task on every sidebar page at widths of 1,024 pixels and above. Checked all 14 task types at 1,024, 1,280 and 1,440 pixels in desktop Chrome, including the return-to-summary button.
+
+Commit message `fix: keep the flight plan task sidebar pinned while links scroll`
+
 ## Completed: Improve Jepp copying and tablet layout
 
 - [x] Route and ETOPS have larger touch targets and a selection fallback for clipboard failures. Route feedback appears beside the button. The ETOPS grid uses available space alongside the sticky navigation. Checked in desktop Chrome at landscape widths with sample data. Physical iPad verification remains open.
@@ -103,9 +110,3 @@ Commit message `fix: show FIR crossings by default in the offline fuel calculato
 Changing the schedule cache key causes one re-read of each cached screenshot.
 
 Commit message `feat: set OCR page segmentation mode per extraction call`
-
-## Completed: Fix the Livewire save-state JavaScript test
-
-- [x] The test finds Livewire's `$wire` setup by pattern instead of a generated variable name (`1268b52`). All 72 tests in `crew-bids.test.js` pass.
-
-Commit message `test: find Livewire's $wire setup by pattern, not bundler name`

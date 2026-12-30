@@ -33,7 +33,7 @@
         <section
             id="flight-plan-task-panel"
             wire:key="flight-plan-task-panel-{{ $activeTask->value }}"
-            class="min-w-0"
+            class="min-w-0 lg:border-l lg:border-[#1B365D]/10 lg:dark:border-slate-700"
             aria-labelledby="flight-plan-task-title-{{ $activeTask->value }}"
         >
             <x-flight-release.section-header
