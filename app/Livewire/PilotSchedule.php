@@ -8,13 +8,16 @@ use App\Actions\PilotSchedule\ResolvePendingObservation;
 use App\Actions\PilotSchedule\RestoreScheduleAssignment;
 use App\DTOs\ScheduleObservationData;
 use App\Enums\FlightParticipation;
+use App\Enums\ImportCompleteness;
 use App\Enums\ScheduleDisposition;
+use App\Enums\ScheduleSourceKind;
 use App\Livewire\Concerns\FindsScheduleAssignments;
 use App\Models\PilotFlightLeg;
 use App\Models\ScheduleActivity;
 use App\Models\ScheduleObservation;
 use App\Models\User;
 use App\Services\PilotSchedule\MissingEvidence;
+use App\Services\PilotSchedule\MonthSummary;
 use App\Services\PilotSchedule\NextScheduledAssignment;
 use App\Services\PilotSchedule\PilotScheduleTimeline;
 use App\Services\PilotSchedule\ScheduleCompliance;
@@ -23,6 +26,7 @@ use App\Services\PilotSchedule\ScheduleEvidence;
 use App\Services\PilotSchedule\ScheduleObservationNormalizer;
 use App\Services\PilotSchedule\ScheduleWriter;
 use App\ValueObjects\FlightDesignator;
+use App\View\Models\MonthSummaryViewModel;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Validation\Rule;
@@ -302,14 +306,20 @@ class PilotSchedule extends Component
         $user = $this->authorizedUser();
         $month = $this->monthStart();
         $range = [$month, $month->endOfMonth()->startOfDay()];
-        $legs = $user->pilotFlightLegs()->with(['trip', 'duty', 'baselineObservation', 'corrections'])->where('disposition', '!=', ScheduleDisposition::Duplicate)->whereBetween('service_date', $range)
+        // The summary also needs entries that started earlier and run into this month.
+        $overlapping = static fn (string $start, string $end): Closure => static fn ($query) => $query->whereBetween('service_date', $range)
+            ->orWhere(static fn ($carried) => $carried->where($start, '<', $month)->where($end, '>', $month));
+        $legs = $user->pilotFlightLegs()->with(['trip', 'duty', 'baselineObservation', 'corrections'])->where('disposition', '!=', ScheduleDisposition::Duplicate)->where($overlapping('scheduled_departure_at', 'scheduled_arrival_at'))
             ->orderBy('scheduled_departure_at')->orderBy('public_id')->get();
-        $activities = $user->scheduleActivities()->with(['trip', 'legs', 'corrections'])->where('disposition', '!=', ScheduleDisposition::Duplicate)->whereBetween('service_date', $range)
+        $activities = $user->scheduleActivities()->with(['trip', 'legs', 'corrections'])->where('disposition', '!=', ScheduleDisposition::Duplicate)->where($overlapping('starts_at', 'ends_at'))
             ->orderBy('service_date')->orderBy('public_id')->get();
+        $completeRosters = $user->scheduleImports()->where('source_kind', ScheduleSourceKind::Roster)->where('completeness', ImportCompleteness::Complete)
+            ->where('coverage_starts_on', '<=', $range[1])->where('coverage_ends_on', '>=', $month)->get(['coverage_starts_on', 'coverage_ends_on']);
+        $startsThisMonth = static fn (PilotFlightLeg|ScheduleActivity $record): bool => $record->service_date->isSameMonth($month);
         $pendingQuery = ScheduleObservation::query()->ownedBy($user)->pendingReview();
         $pendingCount = (clone $pendingQuery)->count();
 
-        $timeline = PilotScheduleTimeline::build($month, $legs, $activities, $this->scheduleCorrections);
+        $timeline = PilotScheduleTimeline::build($month, $legs->filter($startsThisMonth), $activities->filter($startsThisMonth), $this->scheduleCorrections);
         $calendar = [];
         $removed = false;
         $counts = ['all' => $timeline->entryCount, 'scheduled' => 0, 'proposed' => 0, 'inactive' => 0];
@@ -323,6 +333,10 @@ class PilotSchedule extends Component
 
         return view('livewire.pilot-schedule', [
             'timeline' => $timeline,
+            'summary' => MonthSummaryViewModel::fromSummary(
+                MonthSummary::build($month, $legs, $activities, $completeRosters, CarbonImmutable::now('UTC')),
+                $timeline->monthLabel,
+            ),
             'nextAssignment' => NextScheduledAssignment::for($user, CarbonImmutable::now('UTC')),
             'missingEvidence' => MissingEvidence::for($this->findings, $this->facts + $this->inherited),
             'filters' => ['all' => 'All', 'scheduled' => 'Scheduled', 'proposed' => 'Proposed bids', 'inactive' => $removed ? 'Cancelled or removed' : 'Cancelled'],

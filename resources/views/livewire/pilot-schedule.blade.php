@@ -99,6 +99,7 @@
                 </div>
             @endif
         </section>
+        @include('schedule.month-summary')
     @endif
 
     <div class="my-3 grid gap-5 md:grid-cols-2">
