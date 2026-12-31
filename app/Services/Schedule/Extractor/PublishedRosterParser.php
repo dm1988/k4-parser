@@ -29,9 +29,18 @@ class PublishedRosterParser
         $events = [];
         $pendingFlight = null;
         $pendingDuty = null;
+        $pendingReport = null;
 
         foreach ($entries as $index => $entry) {
             $body = $entry['body'];
+            $pendingReport = $this->reportTime($entry) ?? $pendingReport;
+
+            if (preg_match('/^\d{2}:\d{2}$/', $body) === 1) {
+                continue;
+            }
+
+            $report = $pendingReport;
+            $pendingReport = null;
             $compactBody = $this->compact($body);
 
             if ($compactBody === '' || str_contains($compactBody, 'OFF') || str_starts_with($compactBody, 'LAYOVER:')) {
@@ -54,6 +63,7 @@ class PublishedRosterParser
             $flightFragment = $this->extractFlightFragment($entry);
 
             if ($flightFragment !== null) {
+                $flightFragment['report'] = $report;
                 [$parsedEvents, $pendingFlight, $fragmentTripIds] = $this->consumeFlightFragment($flightFragment, $pendingFlight);
 
                 $events = [...$events, ...$parsedEvents];
@@ -111,6 +121,58 @@ class PublishedRosterParser
         return [
             'trip' => $this->extractTripSummary($lines, $events, $tripIds),
             'calendar_events' => $events,
+            'roster_document' => $this->documentFacts($lines),
+        ];
+    }
+
+    /**
+     * What the roster prints about itself: its date range, planning month, creation time, and
+     * any page its footers count but the text does not contain.
+     *
+     * @param  list<string>  $lines
+     * @return array{ranges: list<string>, planning_months: list<string>, created_at: list<string>, missing_pages: list<string>}
+     */
+    private function documentFacts(array $lines): array
+    {
+        $ranges = [];
+        $months = [];
+        $created = [];
+        $pages = [];
+        $pageCount = 0;
+        $headings = 0;
+
+        foreach ($lines as $line) {
+            $headings += preg_match('/^Published Roster\b/i', $line);
+
+            if (preg_match('/^(\d{2}[A-Za-z]{3}-\d{2}[A-Za-z]{3}\d{4})\b/', $line, $matches) === 1) {
+                $ranges[$matches[1]] = $matches[1];
+            }
+
+            if (preg_match('/Planning period:\s*([A-Za-z]+)\s+(\d{4})/i', $line, $matches) === 1
+                && Carbon::hasFormat('1 '.ucfirst(strtolower($matches[1])).' '.$matches[2], 'j F Y')) {
+                $month = Carbon::parse('1 '.$matches[1].' '.$matches[2])->format('Y-m');
+                $months[$month] = $month;
+            }
+
+            if (preg_match('/^Created (\d{2}[A-Za-z]{3}\d{4} \d{2}:\d{2}) \(UTC\)(?:.*?\s(\d+)\s*\(\s*(\d+)\))?/', $line, $matches) === 1) {
+                $time = Carbon::parse($matches[1], 'UTC')->toIso8601String();
+                $created[$time] = $time;
+
+                if (isset($matches[3])) {
+                    $pages[] = (int) $matches[2];
+                    $pageCount = max($pageCount, (int) $matches[3]);
+                }
+            }
+        }
+
+        // A page counts as present by its footer or, when extraction drops a footer, its heading.
+        $missing = $pageCount > 0 && $headings < $pageCount ? array_values(array_diff(range(1, $pageCount), $pages)) : [];
+
+        return [
+            'ranges' => array_values($ranges),
+            'planning_months' => array_values($months),
+            'created_at' => array_values($created),
+            'missing_pages' => array_map(static fn (int $page): string => $page.' of '.$pageCount, $missing),
         ];
     }
 
@@ -269,7 +331,8 @@ class PublishedRosterParser
      *     layover_duration?: ?string,
      *     deadhead: bool,
      *     trip_id?: ?string,
-     *     airline_name: ?string
+     *     airline_name: ?string,
+     *     report?: ?Carbon
      * }|null
      */
     private function extractFlightFragment(array $entry): ?array
@@ -355,7 +418,8 @@ class PublishedRosterParser
      *     layover_duration?: ?string,
      *     deadhead: bool,
      *     trip_id?: ?string,
-     *     airline_name: ?string
+     *     airline_name: ?string,
+     *     report?: ?Carbon
      * } $fragment
      * @param array{
      *     start_date: Carbon,
@@ -365,7 +429,8 @@ class PublishedRosterParser
      *     aircraft?: ?string,
      *     deadhead: bool,
      *     trip_id?: ?string,
-     *     airline_name: ?string
+     *     airline_name: ?string,
+     *     report?: ?Carbon
      * }|null $pendingFlight
      * @return array{0: list<array<string, mixed>>, 1: array<string, mixed>|null, 2: list<string>}
      */
@@ -388,6 +453,7 @@ class PublishedRosterParser
                 'deadhead' => $fragment['deadhead'],
                 'trip_id' => $fragment['trip_id'] ?? null,
                 'airline_name' => $fragment['airline_name'] ?? null,
+                'report' => $fragment['report'] ?? null,
             ], $tripIds];
         }
 
@@ -404,6 +470,7 @@ class PublishedRosterParser
                 aircraft: $fragment['aircraft'] ?? $pendingFlight['aircraft'] ?? null,
                 tripId: $pendingFlight['trip_id'] ?? $fragment['trip_id'] ?? null,
                 airlineName: $pendingFlight['airline_name'] ?? $fragment['airline_name'] ?? null,
+                report: $pendingFlight['report'] ?? null,
             );
 
             $events[] = $flightEvent;
@@ -432,6 +499,7 @@ class PublishedRosterParser
                 aircraft: $fragment['aircraft'] ?? null,
                 tripId: $fragment['trip_id'] ?? null,
                 airlineName: $fragment['airline_name'] ?? null,
+                report: $fragment['report'] ?? null,
             );
 
             $events[] = $flightEvent;
@@ -448,6 +516,19 @@ class PublishedRosterParser
         }
 
         return [$events, null, $tripIds];
+    }
+
+    /**
+     * The report time printed before an activity. A duty that reports late in the evening
+     * prints it alone on the day before its first flight.
+     *
+     * @param  array{date: Carbon, report_time: ?string, body: string}  $entry
+     */
+    private function reportTime(array $entry): ?Carbon
+    {
+        $time = $entry['report_time'] ?? (preg_match('/^(\d{2}:\d{2})(?:\s|$)/', $entry['body'], $matches) === 1 ? $matches[1] : null);
+
+        return $time === null ? null : $this->applyTime($entry['date'], $time);
     }
 
     /**
@@ -606,6 +687,7 @@ class PublishedRosterParser
         ?string $aircraft,
         ?string $tripId,
         ?string $airlineName,
+        ?Carbon $report = null,
     ): array {
         $start = $this->applyTime($startDate, $startTime);
         $end = $this->applyTime($endDate, $endTime);
@@ -628,6 +710,7 @@ class PublishedRosterParser
                 ...($deadhead ? ['duty_type' => DutyEventType::Deadhead->value] : []),
                 'trip_id' => $tripId,
                 'airline_name' => $airlineName,
+                MetadataKey::RosterReportUtc->value => $report !== null && $report <= $start && $report->diffInHours($start) <= 24 ? $report->toIso8601String() : null,
             ], fn (mixed $value): bool => $value !== null && $value !== ''),
         );
     }

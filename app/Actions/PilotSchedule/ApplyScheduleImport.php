@@ -108,12 +108,23 @@ class ApplyScheduleImport
         $this->writer->ensureDistinctTargets($plan->items, $decisions);
         $joinedTrips = $this->writer->joinedTrips($plan->items, $decisions);
 
+        $changes = [];
+
         foreach ($plan->items as $item) {
-            $summary[$this->writer->apply($user, $import, $item, $this->writer->decisionFor($item, $decisions), joinedTrips: $joinedTrips)->value]++;
+            $decision = $this->writer->decisionFor($item, $decisions);
+            $details = $this->writer->plannedChanges($item, $decision, $source->kind);
+            $outcome = $this->writer->apply($user, $import, $item, $decision, joinedTrips: $joinedTrips);
+            $summary[$outcome->value]++;
+
+            if ($outcome !== ObservationDecision::Unchanged) {
+                $changes[] = ['outcome' => $outcome->value, 'assignment' => $item->observation->labelWithTime(), 'details' => $details];
+            }
         }
 
         foreach (array_unique($approvedRemovals) as $reference) {
-            $this->writer->cancel($removals->get($reference));
+            $record = $removals->get($reference);
+            $changes[] = ['outcome' => 'cancelled', 'assignment' => $this->writer->describe($record), 'details' => []];
+            $this->writer->cancel($record);
         }
 
         $observed = array_map(static fn (ScheduleObservationData $observation): array => $observation->interval(), $source->observations);
@@ -124,7 +135,7 @@ class ApplyScheduleImport
         ]);
 
         $combined = array_filter($this->duplicates->repair($user, apply: true), static fn (array $repair): bool => $repair['action'] === ScheduleDuplicates::COMBINED);
-        $import->update(['summary' => [...$summary, 'cancelled' => count(array_unique($approvedRemovals)), 'duplicates combined' => count($combined)]]);
+        $import->update(['summary' => [...$summary, 'cancelled' => count(array_unique($approvedRemovals)), 'duplicates combined' => count($combined)], 'changes' => $changes]);
 
         return $import;
     }

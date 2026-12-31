@@ -4,7 +4,10 @@ namespace App\Services\PilotSchedule;
 
 use App\DTOs\ScheduleObservationData;
 use App\DTOs\ScheduleRemovalScope;
+use App\DTOs\ScheduleTimeChange;
+use App\Enums\ObservationDecision;
 use App\Enums\ReconciliationAction;
+use App\Enums\ScheduleActivityKind;
 use App\Enums\ScheduleDisposition;
 use App\Enums\ScheduleSourceKind;
 use App\Models\PilotFlightLeg;
@@ -117,7 +120,7 @@ class ScheduleReconciler
         $uids = array_values(array_filter(array_map(static fn (ScheduleObservationData $observation): ?string => $observation->calendarUid, $observations)));
         $tripRefs = array_values(array_unique(array_filter(array_map(static fn (ScheduleObservationData $observation): ?string => $observation->tripRef, $observations))));
 
-        $legs = $user->pilotFlightLegs()->with('trip')->where('disposition', '!=', ScheduleDisposition::Duplicate)
+        $legs = $user->pilotFlightLegs()->with(['trip', 'observations'])->where('disposition', '!=', ScheduleDisposition::Duplicate)
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $window) => $window->where('disposition', '!=', ScheduleDisposition::Cancelled)->whereBetween('scheduled_departure_at', [$from, $until]))
                 ->orWhereIn('calendar_uid', $uids)
@@ -199,6 +202,11 @@ class ScheduleReconciler
                 && ($activityStart->equalTo($start) || ($activityStart < $end && $start < $activityEnd));
         });
 
+        if ($overlapping->count() === 1 && $this->reserveCodesDiffer($overlapping->first(), $observation)) {
+            return new ReconciliationItem($observation, ReconciliationAction::Review, candidates: [$overlapping->first()],
+                reason: 'The windows overlap but the codes differ: '.$observation->details['activity_code'].' in this file, '.$overlapping->first()->details['activity_code'].' on your schedule.');
+        }
+
         if ($overlapping->count() === 1) {
             return $this->activityOutcome($observation, $kind, $overlapping->first());
         }
@@ -220,7 +228,8 @@ class ScheduleReconciler
         $changes = $this->legChanges($leg, $observation, $kind);
 
         return new ReconciliationItem($observation, $changes === [] ? ReconciliationAction::Unchanged : ReconciliationAction::Update, $leg, $changes,
-            reason: $leg->authority->outranks($kind) ? 'Kept the '.strtolower($leg->authority->label()).' details, which take precedence.' : null);
+            reason: $leg->authority->outranks($kind) ? 'Kept the '.strtolower($leg->authority->label()).' details, which take precedence.' : null,
+            timeChanges: $changes === [] ? [] : $this->legTimeChanges($leg, $observation));
     }
 
     private function activityOutcome(ScheduleObservationData $observation, ScheduleSourceKind $kind, ScheduleActivity $activity): ReconciliationItem
@@ -232,7 +241,8 @@ class ScheduleReconciler
         $changes = $this->activityChanges($activity, $observation, $kind);
 
         return new ReconciliationItem($observation, $changes === [] ? ReconciliationAction::Unchanged : ReconciliationAction::Update, $activity, $changes,
-            reason: $activity->authority->outranks($kind) ? 'Kept the '.strtolower($activity->authority->label()).' details, which take precedence.' : null);
+            reason: $activity->authority->outranks($kind) ? 'Kept the '.strtolower($activity->authority->label()).' details, which take precedence.' : null,
+            timeChanges: $changes === [] ? [] : $this->activityTimeChanges($activity, $observation));
     }
 
     /**
@@ -264,18 +274,13 @@ class ScheduleReconciler
         }
 
         $changes = [];
-        $time = static fn (?CarbonImmutable $value): string => $value?->utc()->format('M j H:i') ?? 'unknown';
 
         if ($leg->disposition->isOffSchedule()) {
             $changes[] = 'Reinstated';
         }
 
-        if (! $leg->scheduled_departure_at->equalTo($observation->startsAt)) {
-            $changes[] = 'Departure '.$time($leg->scheduled_departure_at).' → '.$time($observation->startsAt).' UTC';
-        }
-
-        if ($observation->endsAt !== null && ($leg->scheduled_arrival_at === null || ! $leg->scheduled_arrival_at->equalTo($observation->endsAt))) {
-            $changes[] = 'Arrival '.$time($leg->scheduled_arrival_at).' → '.$time($observation->endsAt).' UTC';
+        foreach ($this->legTimeChanges($leg, $observation) as $timeChange) {
+            $changes[] = $timeChange->summary();
         }
 
         if ($leg->origin !== $observation->origin || $leg->destination !== $observation->destination) {
@@ -315,7 +320,6 @@ class ScheduleReconciler
         }
 
         $changes = [];
-        $time = static fn (?CarbonImmutable $value): string => $value?->utc()->format('M j H:i') ?? 'all day';
 
         if ($activity->disposition->isOffSchedule()) {
             $changes[] = 'Reinstated';
@@ -325,8 +329,8 @@ class ScheduleReconciler
             $changes[] = $activity->kind->label().' → '.$observation->activityKind->label();
         }
 
-        if ($activity->all_day !== $observation->allDay || ! $this->sameInstant($activity->starts_at, $observation->startsAt) || ! $this->sameInstant($activity->ends_at, $observation->endsAt)) {
-            $changes[] = $time($activity->starts_at).'–'.$time($activity->ends_at).' → '.$time($observation->startsAt).'–'.$time($observation->endsAt).($observation->allDay ? '' : ' UTC');
+        foreach ($this->activityTimeChanges($activity, $observation) as $timeChange) {
+            $changes[] = $timeChange->summary();
         }
 
         if ($observation->station !== null && $activity->station !== $observation->station) {
@@ -347,6 +351,82 @@ class ScheduleReconciler
         }
 
         return [...$changes, ...$this->authorityChanges($activity, $kind)];
+    }
+
+    /**
+     * @return list<ScheduleTimeChange>
+     */
+    private function legTimeChanges(PilotFlightLeg $leg, ScheduleObservationData $observation): array
+    {
+        $changes = [];
+        $report = $observation->reportsAt();
+        $savedReport = $report === null ? null : $this->savedReport($leg);
+
+        if ($savedReport !== null && ! $savedReport->equalTo($report)) {
+            $changes[] = new ScheduleTimeChange('Report', $savedReport, $report, isReport: true);
+        }
+
+        if (! $leg->scheduled_departure_at->equalTo($observation->startsAt)) {
+            $changes[] = new ScheduleTimeChange('Departure', $leg->scheduled_departure_at, $observation->startsAt);
+        }
+
+        if ($observation->endsAt !== null && ! $this->sameInstant($leg->scheduled_arrival_at, $observation->endsAt)) {
+            $changes[] = new ScheduleTimeChange('Arrival', $leg->scheduled_arrival_at, $observation->endsAt);
+        }
+
+        return $changes;
+    }
+
+    /**
+     * @return list<ScheduleTimeChange>
+     */
+    private function activityTimeChanges(ScheduleActivity $activity, ScheduleObservationData $observation): array
+    {
+        $changes = [];
+        $isDuty = in_array($observation->activityKind, [ScheduleActivityKind::FlightDuty, ScheduleActivityKind::Duty], true);
+        $isReport = $isDuty || in_array($observation->activityKind, [ScheduleActivityKind::Reserve, ScheduleActivityKind::Training], true);
+
+        if ($activity->all_day !== $observation->allDay || ! $this->sameInstant($activity->starts_at, $observation->startsAt)) {
+            $changes[] = new ScheduleTimeChange($isDuty ? 'Report' : 'Start', $activity->starts_at, $observation->startsAt, $isReport, 'all day');
+        }
+
+        if ($activity->all_day !== $observation->allDay || ! $this->sameInstant($activity->ends_at, $observation->endsAt)) {
+            $changes[] = new ScheduleTimeChange($isDuty ? 'Release' : 'End', $activity->ends_at, $observation->endsAt, missing: 'all day');
+        }
+
+        return $changes;
+    }
+
+    /**
+     * The report time the latest applied evidence gave for this flight. Not every source
+     * prints one, so an import that omits it does not clear it.
+     */
+    private function savedReport(PilotFlightLeg $leg): ?CarbonImmutable
+    {
+        foreach ($leg->loadMissing('observations')->observations as $evidence) {
+            $report = $evidence->decision === ObservationDecision::Pending || $evidence->decision === ObservationDecision::Dismissed
+                ? null
+                : ScheduleObservationData::fromArray($evidence->occurrence_key, $evidence->payload)->reportsAt();
+
+            if ($report !== null) {
+                return $report;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Rosters name a flight duty reserve and a plain reserve with different codes, such as
+     * FDR1 and R1. With different windows they may be two assignments, so the pilot decides.
+     */
+    private function reserveCodesDiffer(ScheduleActivity $activity, ScheduleObservationData $observation): bool
+    {
+        $saved = $activity->details['activity_code'] ?? null;
+        $observed = $observation->details['activity_code'] ?? null;
+
+        return $activity->kind === ScheduleActivityKind::Reserve && $saved !== null && $observed !== null && $saved !== $observed
+            && (! $this->sameInstant($activity->starts_at, $observation->startsAt) || ! $this->sameInstant($activity->ends_at, $observation->endsAt));
     }
 
     /**

@@ -4,7 +4,6 @@ namespace App\Livewire;
 
 use App\Actions\PilotSchedule\ApplyScheduleImport;
 use App\DTOs\ScheduleImportSource;
-use App\Enums\ReconciliationAction;
 use App\Models\BidAwardReport;
 use App\Models\BidPackage;
 use App\Models\PilotFlightLeg;
@@ -12,11 +11,13 @@ use App\Models\ScheduleActivity;
 use App\Models\User;
 use App\Services\CrewBids\AwardedBidSchedule;
 use App\Services\Infrastructure\EngineResultCache;
+use App\Services\Infrastructure\RosterImportQueue;
 use App\Services\PilotSchedule\BidScheduleSource;
-use App\Services\PilotSchedule\ReconciliationItem;
 use App\Services\PilotSchedule\RosterScheduleSource;
+use App\Services\PilotSchedule\ScheduleImportPreview;
 use App\Services\PilotSchedule\ScheduleReconciler;
 use App\Services\PilotSchedule\ScheduleWriter;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -56,6 +57,11 @@ class ScheduleImportReview extends Component
 
     public bool $complete = false;
 
+    /** The dates the pilot confirms a complete roster covers when it does not state them clearly. */
+    public string $coverageFrom = '';
+
+    public string $coverageUntil = '';
+
     /** @var array<string, string> */
     public array $decisions = [];
 
@@ -76,6 +82,8 @@ class ScheduleImportReview extends Component
 
     protected AwardedBidSchedule $awardedBidSchedule;
 
+    protected RosterImportQueue $rosterImportQueue;
+
     public function boot(
         BidScheduleSource $bidScheduleSource,
         RosterScheduleSource $rosterScheduleSource,
@@ -84,6 +92,7 @@ class ScheduleImportReview extends Component
         EngineResultCache $engineResultCache,
         ScheduleWriter $scheduleWriter,
         AwardedBidSchedule $awardedBidSchedule,
+        RosterImportQueue $rosterImportQueue,
     ): void {
         $this->bidScheduleSource = $bidScheduleSource;
         $this->rosterScheduleSource = $rosterScheduleSource;
@@ -92,6 +101,7 @@ class ScheduleImportReview extends Component
         $this->engineResultCache = $engineResultCache;
         $this->scheduleWriter = $scheduleWriter;
         $this->awardedBidSchedule = $awardedBidSchedule;
+        $this->rosterImportQueue = $rosterImportQueue;
     }
 
     public function mount(?string $parseKey = null, ?string $package = null, ?string $line = null, ?string $report = null): void
@@ -136,15 +146,35 @@ class ScheduleImportReview extends Component
         } catch (ValidationException $exception) {
             $this->addError('preview', $exception->validator->errors()->first());
 
+            if ($this->sourceType === self::SOURCE_ROSTER) {
+                $this->removals = [];
+            }
+
             return;
         }
 
-        $summary = collect($outcome->import->summary)->filter()->map(fn (int $count, string $outcome): string => $count.' '.$outcome)->implode(', ');
+        if ($this->sourceType === self::SOURCE_ROSTER) {
+            $this->rosterImportQueue->markSaved((string) $this->parseKey, $outcome->import->public_id);
+            $this->redirectRoute('schedule.imports.receipt', ['import' => $outcome->import->public_id]);
+
+            return;
+        }
+
         session()->flash('status', $outcome->replayed
             ? 'This source was already saved on '.$outcome->import->created_at?->utc()->format('M j H:i').'Z. Your schedule was not changed.'
-            : 'Saved '.$outcome->import->label.($summary !== '' ? ': '.$summary.'.' : '.'));
+            : 'Saved '.$outcome->import->label.': '.$outcome->import->outcome().'.');
 
         $this->redirectRoute('schedule.index', array_filter(['month' => $outcome->import->coverage_starts_on?->format('Y-m')]));
+    }
+
+    /**
+     * A change of coverage changes which cancellations are offered, so earlier picks are dropped.
+     */
+    public function updated(string $property): void
+    {
+        if (in_array($property, ['complete', 'coverageFrom', 'coverageUntil'], true)) {
+            $this->removals = [];
+        }
     }
 
     public function render(): View
@@ -163,6 +193,10 @@ class ScheduleImportReview extends Component
         $plan = $source === null || $existing !== null ? null : $this->reconciler->plan($user, $source->kind, $source->observations, $source->removalScope);
         $this->fingerprint = $plan->fingerprint ?? '';
 
+        if ($existing !== null && $this->sourceType === self::SOURCE_ROSTER) {
+            $this->rosterImportQueue->markSaved((string) $this->parseKey, $existing->public_id);
+        }
+
         return view('livewire.schedule-import-review', [
             'source' => $source,
             'error' => $error,
@@ -170,13 +204,10 @@ class ScheduleImportReview extends Component
             'existing' => $existing,
             'plan' => $plan,
             'counts' => $plan?->counts(),
-            'reviewItems' => $plan === null ? [] : array_values(array_filter($plan->items, static fn (ReconciliationItem $item): bool => $item->action === ReconciliationAction::Review)),
-            'changedItems' => $plan === null ? [] : array_values(array_filter($plan->items, static fn (ReconciliationItem $item): bool => $item->action === ReconciliationAction::Update)),
-            'newItems' => $plan === null ? [] : array_values(array_filter($plan->items, static fn (ReconciliationItem $item): bool => $item->action === ReconciliationAction::Create)),
+            'preview' => $plan === null ? null : ScheduleImportPreview::build($plan, $source, $this->scheduleWriter),
             'canDeclareComplete' => $this->sourceType === self::SOURCE_ROSTER && $source !== null && $source->warnings === [],
+            'date' => static fn (?string $date): string => $date === null ? 'none' : CarbonImmutable::parse($date)->format('M j, Y'),
             'lineFallback' => $error !== null && $this->sourceType === self::SOURCE_AWARD ? $this->lineFallback($user) : null,
-            'reference' => fn (PilotFlightLeg|ScheduleActivity $record): string => $this->scheduleWriter->decisionReference($record),
-            'describe' => fn (PilotFlightLeg|ScheduleActivity $record): string => $this->describe($record),
         ]);
     }
 
@@ -194,7 +225,7 @@ class ScheduleImportReview extends Component
     {
         $evidence = $this->parseKey === null ? null : $this->engineResultCache->evidence($this->parseKey);
 
-        return $evidence === null ? null : $this->rosterScheduleSource->fromEvidence($evidence, $this->complete);
+        return $evidence === null ? null : $this->rosterScheduleSource->fromEvidence($evidence, $this->complete, $this->coverageFrom, $this->coverageUntil);
     }
 
     /**
@@ -216,22 +247,6 @@ class ScheduleImportReview extends Component
         $line = reset($lines);
 
         return ['label' => 'Add '.$line['id'].' as a selected line', 'href' => route('schedule.imports.bid-line', ['package' => $report->bid_package_id, 'line' => $line['id']])];
-    }
-
-    /**
-     * A saved assignment as the review lists it, noting when the pilot corrected it.
-     */
-    private function describe(PilotFlightLeg|ScheduleActivity $record): string
-    {
-        $corrected = ($record->corrected_fields ?? []) === [] ? '' : ' · corrected by you';
-
-        if ($record instanceof PilotFlightLeg) {
-            return $record->displayDesignator().' '.$record->routeLabel().' · '.$record->scheduled_departure_at->utc()->format('M j H:i').'Z · '.$record->disposition->label().$corrected;
-        }
-
-        $when = $record->starts_at !== null ? $record->starts_at->utc()->format('M j H:i').'Z' : $record->service_date->format('M j').' all day';
-
-        return ($record->details['title'] ?? $record->kind->label()).' · '.$when.' · '.$record->disposition->label().$corrected;
     }
 
     private function authorizedUser(): User

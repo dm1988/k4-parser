@@ -37,6 +37,7 @@ enum MetadataKey: string
     case FlightUtcStart = 'flight_utc_start';
     case FlightUtcEnd = 'flight_utc_end';
     case DutyUtcStart = 'duty_utc_start';
+    case RosterReportUtc = 'roster_report_utc';
     case DutyUtcEnd = 'duty_utc_end';
     case SlotTimesUtc = 'slot_times_utc';
     case SlotTimesLocal = 'slot_times_local';
