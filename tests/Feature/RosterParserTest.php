@@ -301,6 +301,8 @@ TEXT;
 
     public function test_roster_parser_recovers_flight_event_from_noisy_ocr_image_text(): void
     {
+        $this->travelTo('2026-06-15');
+
         $text = <<<'TEXT'
 Jun 15 23:45 - Jun 1603:45 — ETOyAG?5))
 - (ETDIIG#5)
