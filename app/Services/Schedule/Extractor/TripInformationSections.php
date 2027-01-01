@@ -51,20 +51,33 @@ class TripInformationSections
         return $lines;
     }
 
-    /** @param list<string> $lines */
-    public function detectRosterYear(array $lines): int
+    /**
+     * The date that places the roster in time: its first printed month, else the printed trip
+     * date, else today.
+     *
+     * @param  list<string>  $lines
+     */
+    public function detectRosterDate(array $lines): CarbonImmutable
     {
         foreach ($lines as $line) {
             if (preg_match('/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}\s+\d{2}:\d{2}\b/', $line)) {
                 continue;
             }
 
-            if (preg_match('/\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b/', $line, $matches)) {
-                return (int) $matches[1];
+            if (preg_match('/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b/', $line, $matches)) {
+                return CarbonImmutable::parse("1 {$matches[1]} {$matches[2]}", 'UTC');
             }
         }
 
-        return (int) now()->year;
+        foreach ($lines as $line) {
+            $tripDate = $this->tripDate($line);
+
+            if ($tripDate !== null && CarbonImmutable::canBeCreatedFromFormat($tripDate, 'dMY')) {
+                return CarbonImmutable::createFromFormat('!dMY', $tripDate, 'UTC');
+            }
+        }
+
+        return CarbonImmutable::now('UTC')->startOfDay();
     }
 
     /**
@@ -88,11 +101,11 @@ class TripInformationSections
     /**
      * The year of a date printed without one. A printed month heading names its own year. Any
      * other date takes the year that puts it within three months of the printed months, or of
-     * today when none is printed, so a roster can cross New Year in either direction.
+     * the roster date when none is printed, so a roster can cross New Year in either direction.
      *
      * @param  array<string, int>  $monthYears
      */
-    public function resolveYear(string $month, int $day, array $monthYears, int $defaultYear): int
+    public function resolveYear(string $month, int $day, array $monthYears, CarbonImmutable $rosterDate): int
     {
         $month = ucfirst(strtolower($month));
 
@@ -106,17 +119,17 @@ class TripInformationSections
             $anchors[] = CarbonImmutable::parse("1 {$printedMonth} {$printedYear}", 'UTC');
         }
 
-        $anchors = $anchors ?: [CarbonImmutable::now('UTC')->startOfDay()];
+        $anchors = $anchors ?: [$rosterDate];
         $from = min($anchors)->subMonthsNoOverflow(self::YEAR_INFERENCE_MONTHS);
         $until = max($anchors)->addMonthsNoOverflow(self::YEAR_INFERENCE_MONTHS);
 
-        foreach ([$defaultYear, $defaultYear + 1, $defaultYear - 1] as $year) {
+        foreach ([$rosterDate->year, $rosterDate->year + 1, $rosterDate->year - 1] as $year) {
             if (CarbonImmutable::parse("{$day} {$month} {$year}", 'UTC')->betweenIncluded($from, $until)) {
                 return $year;
             }
         }
 
-        return $defaultYear;
+        return $rosterDate->year;
     }
 
     /**
@@ -265,11 +278,14 @@ class TripInformationSections
             $summary['layovers'] = array_values(array_unique($stations));
         }
 
-        if (preg_match('/Date:\s*(\d{2}[A-Za-z]{3}\d{4})/', $fullText, $matches)) {
-            $summary['roster_range'] = $matches[1];
-        }
+        $summary['roster_range'] = $this->tripDate($fullText);
 
         return $summary;
+    }
+
+    private function tripDate(string $text): ?string
+    {
+        return preg_match('/Date:\s*(\d{2}[A-Za-z]{3}\d{4})/', $text, $matches) === 1 ? $matches[1] : null;
     }
 
     public function isDateRange(string $line): bool
