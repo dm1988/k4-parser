@@ -13,10 +13,6 @@ return [
     | a conventional file to locate the various service credentials.
     |
     */
-    'airport_provider' => [
-        'url' => env('AIRPORT_PROVIDER_URL', 'http://localhost/api/v1'),
-    ],
-
     'flightaware' => [
         'url' => env('FLIGHTAWARE_URL', 'https://www.flightaware.com/live/flight'),
     ],

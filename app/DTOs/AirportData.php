@@ -13,21 +13,6 @@ class AirportData
         public string $country,
     ) {}
 
-    /**
-     * Instantiates the DTO from the provider's specific API response array structure.
-     */
-    public static function fromApi(array $data): self
-    {
-        return new self(
-            icao: self::stringValue($data['icao'] ?? null),
-            iata: self::stringValue($data['iata'] ?? null),
-            name: self::stringValue($data['name'] ?? null),
-            city: self::stringValue($data['city'] ?? null),
-            state: self::nullableStringValue($data['state'] ?? null),
-            country: self::stringValue($data['country'] ?? null),
-        );
-    }
-
     public function isUsable(): bool
     {
         return $this->icao !== ''
@@ -35,7 +20,7 @@ class AirportData
     }
 
     /**
-     * Restore the DTO from application-controlled cached data.
+     * Create the DTO from an airport record or from cached data.
      *
      * @param  array<string, mixed>  $data
      */

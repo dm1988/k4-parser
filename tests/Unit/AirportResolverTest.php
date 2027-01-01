@@ -4,30 +4,27 @@ namespace Tests\Unit;
 
 use App\DTOs\AirportData;
 use App\DTOs\AirportResolution;
+use App\Models\Airport;
 use App\Services\Infrastructure\AirportCodeCache;
 use App\Services\Schedule\AirportResolver;
-use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class AirportResolverTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_it_resolves_four_letter_icao_codes(): void
     {
-        Config::set('services.airport_provider.url', 'https://airports.example.test');
-        Http::preventStrayRequests();
-        Http::fake([
-            'https://airports.example.test/airports/lookup?icao=PANC' => Http::response([
-                'data' => ['icao' => 'PANC', 'iata' => 'ANC'],
-            ]),
-        ]);
+        Airport::factory()->create(['code_icao' => 'PANC', 'code_iata' => 'ANC']);
 
         $resolved = app(AirportResolver::class)->resolveMany([' panc ', 'PANC']);
 
         $this->assertSame(['PANC'], array_keys($resolved));
         $this->assertTrue($resolved['PANC']->wasFound());
         $this->assertSame('ANC', $resolved['PANC']->airport?->iata);
-        Http::assertSentCount(1);
     }
 
     public function test_it_resolves_mixed_cache_hits_and_misses_and_caches_each_outcome(): void
@@ -39,15 +36,9 @@ class AirportResolverTest extends TestCase
             'AUS',
             new AirportData('KAUS', 'AUS', 'Austin Airport', 'Austin', 'Texas', 'United States'),
         ));
-        Config::set('services.airport_provider.url', 'https://airports.example.test');
-        Http::preventStrayRequests();
-        Http::fake([
-            'https://airports.example.test/airports/lookup?icao=KSEA' => Http::response([
-                'data' => ['icao' => 'KSEA', 'iata' => 'SEA'],
-            ]),
-            'https://airports.example.test/airports/lookup?iata=HKG' => Http::response(status: 404),
-            'https://airports.example.test/airports/lookup?iata=YYZ' => Http::response(status: 503),
-        ]);
+        $cache->put(AirportResolution::unavailable('YYZ'));
+        Airport::factory()->create(['code_icao' => 'KSEA', 'code_iata' => 'SEA']);
+        DB::enableQueryLog();
 
         $resolver = app(AirportResolver::class);
         $resolved = $resolver->resolveMany([' ksea ', ' aus ', 'KSEA', 'bad-code', '', 'HKG', 'YYZ']);
@@ -57,7 +48,7 @@ class AirportResolverTest extends TestCase
         $this->assertSame('KAUS', $resolved['AUS']->airport?->icao);
         $this->assertTrue($resolved['HKG']->isMissing());
         $this->assertTrue($resolved['YYZ']->isUnavailable());
-        Http::assertSentCount(5);
+        $this->assertCount(1, DB::getQueryLog());
 
         $cached = $resolver->resolveMany(['KSEA', 'AUS', 'HKG', 'YYZ']);
 
@@ -65,7 +56,7 @@ class AirportResolverTest extends TestCase
         $this->assertSame('KAUS', $cached['AUS']->airport?->icao);
         $this->assertTrue($cached['HKG']->isMissing());
         $this->assertTrue($cached['YYZ']->isUnavailable());
-        Http::assertSentCount(5);
+        $this->assertCount(1, DB::getQueryLog());
 
         $this->travelTo($startedAt->addMinutes(5)->subSecond());
         $this->assertTrue($cache->get('YYZ')?->isUnavailable());
@@ -82,5 +73,18 @@ class AirportResolverTest extends TestCase
         $this->travelTo($startedAt->addDays(30));
         $this->assertNull($cache->get('KSEA'));
         $this->travelBack();
+    }
+
+    public function test_database_failure_is_cached_as_unavailable_for_five_minutes_only(): void
+    {
+        $this->freezeTime();
+        Schema::drop('airports');
+
+        $resolved = app(AirportResolver::class)->resolveMany(['KSDF']);
+
+        $this->assertTrue($resolved['KSDF']->isUnavailable());
+        $this->assertTrue(app(AirportCodeCache::class)->get('KSDF')?->isUnavailable());
+        $this->travel(5)->minutes();
+        $this->assertNull(app(AirportCodeCache::class)->get('KSDF'));
     }
 }
