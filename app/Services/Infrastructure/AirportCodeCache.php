@@ -32,6 +32,6 @@ final class AirportCodeCache
 
     private function key(string $code): string
     {
-        return 'airport:v1:'.(strlen($code) === 4 ? 'icao:' : 'iata:').strtoupper(trim($code));
+        return 'airport:v2:'.(strlen($code) === 4 ? 'icao:' : 'iata:').strtoupper(trim($code));
     }
 }

@@ -1,9 +1,15 @@
 <?php
 
 use App\Actions\Auth\IssueDeviceToken;
+use App\Http\Controllers\Api\V1\AirportLookupController;
 use App\Http\Controllers\Api\V1\AuthTokenController;
 use App\Http\Controllers\Api\V1\ScheduleExtractionController;
+use App\Http\Middleware\EnsureKnownAirportClient;
 use Illuminate\Support\Facades\Route;
+
+Route::match(['GET', 'POST'], '/v1/airports/lookup', AirportLookupController::class)
+    ->middleware(['throttle:airport-lookup', EnsureKnownAirportClient::class])
+    ->name('api.v1.airports.lookup');
 
 Route::prefix('v1')->name('api.v1.')->middleware('feature:schedule_api')->group(function () {
     Route::post('/auth/token', [AuthTokenController::class, 'store'])->middleware('throttle:schedule-api-sign-in')->name('auth.token.store');

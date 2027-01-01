@@ -439,7 +439,7 @@ TEXT;
         $airport = new AirportData('SBKP', 'VCP', 'Viracopos International Airport', 'Campinas', 'Sao Paulo', 'Brazil');
         Cache::shouldReceive('get')
             ->once()
-            ->with('airport:v1:icao:SBKP')
+            ->with('airport:v2:icao:SBKP')
             ->andReturnNull();
         Cache::shouldReceive('put')->once();
         $airportLookupClient = $this->createMock(AirportLookupClient::class);

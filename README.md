@@ -142,6 +142,7 @@ Never commit `.env`; it contains machine-specific settings and secrets. The most
 | `CREW_BIDS_SECRETS_RUNTIME_ATTESTED` | Defaults to `false`; outside local/testing, explicitly attest that the host, logging, swap, dumps, backup and replication controls below have been verified |
 | `FEATURES_SCHEDULE_API_ENABLED` | Enable the Crew Compass iPhone API; defaults to `false`. Requires the `schedule-extractions` worker and the scheduler. See [iPhone API](#iphone-api) |
 | `SCHEDULE_API_*` | iPhone API token lifetime, retention, active-upload, request-size, PDF-page and image-pixel limits; defaults are in `config/schedule.php` |
+| `AIRPORT_LOOKUP_CERTIFICATE_SERIALS`, `AIRPORT_LOOKUP_TOKEN_HASHES` | Clients allowed to use the [airport lookup API](#airport-lookup-api), as comma-separated `name:certificate-serial` and `name:sha256-of-token`. With both empty, every request is refused |
 | `MAIL_MAILER`, `MAIL_*` | Account email, announcements and system alerts. The example environment uses the `log` mailer |
 | `MAIL_ADMIN_ADDRESS` | Recipient for scheduled system-health alerts; must be a valid email address |
 | `APP_PORT`, `VITE_PORT` | Optional host ports for the Docker web and Vite services |
@@ -204,6 +205,27 @@ To enable it:
 4. Set `FEATURES_SCHEDULE_API_ENABLED=true`, rebuild the configuration cache and restart workers.
 
 Uploads and events are kept in `storage/app/private/schedule_extractions`. Web and worker processes must share that directory and the database.
+
+## Airports
+
+Airport names and codes come from the `airports` table. Load it from a CSV file after migrating; until then, airport details are unavailable:
+
+```bash
+./vendor/bin/sail artisan airports:import storage/app/private/airports.csv --dry-run
+./vendor/bin/sail artisan airports:import storage/app/private/airports.csv
+```
+
+The file needs the columns `id`, `code_icao`, `code_iata`, `name`, `type`, `city`, `state`, `country`, `latitude`, `longitude`, `elevation` and `timezone`.
+
+### Airport lookup API
+
+`/api/v1/airports/lookup` finds one airport by `icao` or `iata`, with a GET query string or a POST JSON body. It needs no user account, but only accepts known clients: a certificate checked by nginx, or a bearer token. Each IP address can make 60 requests a minute.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" "https://k4.crewcompass.cc/api/v1/airports/lookup?icao=KSDF"
+```
+
+Setup, client management and undo steps are in the [go-live guide](docs/AIRPORT_LOOKUP_GO_LIVE.md).
 
 ## Testing
 
@@ -271,6 +293,7 @@ Discover all installed commands and the full arguments/options for any command:
 | --- | --- |
 | `parse:schedule {file}` | Extract a Trip Information PDF and print extracted data and parsed schedule JSON, including flight DTOs when available. Requires a readable file. Missing files return `1`; extraction failures return `2`. A flight-DTO-only failure emits a warning while preserving parsed schedule output |
 | `app:cleanup-user-uploads` | Delete files older than five days from the configured `user_uploads` and `user_flight_releases` disks. Runs immediately; there is no dry-run option |
+| `airports:import {path} [--dry-run]` | Replace all airports with the rows of a CSV file. The file is checked first and replaced in one transaction, so an error changes nothing. Keeps the lowest `id` for each ICAO code and lists duplicates that differ |
 | `schedule-extractions:maintain` | Purge expired iPhone API extractions, delete abandoned uploads and OCR images, requeue uploads left pending for 15 minutes, and fail uploads whose worker died |
 | `system:check-alerts` | Check storage free space, signups and extraction volume. Requires valid `MAIL_ADMIN_ADDRESS`; matching alerts dispatch `SystemAlertNotification` on the default queue. Disk thresholds: warning below 20%, critical below 10%. Volume warnings require more than six times the historical daily maximum, using the preceding 30-day history. Critical alerts are throttled for one hour; warnings for 12 hours |
 | `crew-bids:import-portal [--period=YYYY-MM] [--fleet=747\|777] [--admin-id=ID]` | Download and validate Lines PDF, Trips PDF and Overview XLSX directly from the public portal. Period defaults to next UTC month; fleet defaults to both; administrator defaults to `CREW_BIDS_PORTAL_IMPORT_ADMIN_ID`. Requires an active, verified administrator with K4 Bids access. Runs synchronously in the CLI/scheduler, independently of the shared-refresh job |
@@ -507,11 +530,12 @@ This index covers the registered commands in the development installation (Larav
 Application behavior is defined by [console commands](app/Console/Commands), [scheduled tasks](routes/console.php), [jobs](app/Jobs), [queue configuration](config/queue.php), and [development process registration](app/Providers/AppServiceProvider.php). Keep this reference in sync when those change.
 
 <details>
-<summary>All 208 registered commands, grouped by namespace</summary>
+<summary>All 209 registered commands, grouped by namespace</summary>
 
 | Namespace | Commands |
 | --- | --- |
 | general | `about`, `clear-compiled`, `completion`, `db`, `dev`, `docs`, `down`, `env`, `help`, `inspire`, `list`, `migrate`, `optimize`, `pail`, `reload`, `serve`, `sloppy`, `test`, `tinker`, `up` |
+| airports | `airports:import` |
 | app | `app:cleanup-user-uploads` |
 | schedule-extractions | `schedule-extractions:maintain` |
 | auth | `auth:clear-resets` |

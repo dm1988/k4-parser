@@ -65,6 +65,7 @@ class AppServiceProvider extends ServiceProvider
         ]);
         RateLimiter::for('schedule-api-submissions', fn (Request $request): Limit => Limit::perMinute(10)->by('user:'.$request->user()?->id));
         RateLimiter::for('schedule-api-reads', fn (Request $request): Limit => Limit::perMinute(60)->by('user:'.$request->user()?->id));
+        RateLimiter::for('airport-lookup', fn (Request $request): Limit => Limit::perMinute(60)->by('ip:'.$request->ip()));
         View::composer('components.crew-bids.portal-credentials', function (\Illuminate\View\View $view): void {
             $user = request()->user();
             $connection = ['connected' => false, 'unlocked' => false, 'hint' => null];
