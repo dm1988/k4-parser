@@ -12,6 +12,7 @@ use App\Services\Clients\AirlineCodeLookupClient;
 use App\Services\Schedule\DutyTypeResolver;
 use App\Services\Schedule\FlightTrackerUrlGenerator;
 use App\Services\Schedule\ScheduleAirlineCodes;
+use Carbon\CarbonImmutable;
 use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Support\Carbon;
 
@@ -33,14 +34,14 @@ class TripInformationParser
     public function parse(string $text): array
     {
         $lines = $this->sections->normaliseLines($text);
-        $defaultYear = $this->sections->detectRosterYear($lines);
+        $rosterDate = $this->sections->detectRosterDate($lines);
         $monthYears = $this->sections->detectMonthYears($lines);
         $detailLines = $this->sections->detailSectionLines($lines);
 
         $events = [];
 
         foreach ($this->sections->detailBlocks($detailLines) as $block) {
-            $event = $this->parseDetailBlock($block, $monthYears, $defaultYear);
+            $event = $this->parseDetailBlock($block, $monthYears, $rosterDate);
 
             if ($event !== null) {
                 $events[] = $event;
@@ -90,10 +91,10 @@ class TripInformationParser
         ));
     }
 
-    private function parseDetailBlock(array $block, array $monthYears, int $defaultYear): ?array
+    private function parseDetailBlock(array $block, array $monthYears, CarbonImmutable $rosterDate): ?array
     {
         if ($this->sections->isDateRange($block[0] ?? '')) {
-            return $this->parseDateRangeDetailBlock($block, $monthYears, $defaultYear);
+            return $this->parseDateRangeDetailBlock($block, $monthYears, $rosterDate);
         }
 
         if (count($block) < 3) {
@@ -109,7 +110,7 @@ class TripInformationParser
 
         $day = $dateMatches[1];
         $monthStr = $dateMatches[2];
-        $year = $this->sections->resolveYear($monthStr, (int) $day, $monthYears, $defaultYear);
+        $year = $this->sections->resolveYear($monthStr, (int) $day, $monthYears, $rosterDate);
 
         preg_match_all('/\d{2}:\d{2}/', $lineData, $timeMatchesAll);
         $timeMatches = $timeMatchesAll[0];
@@ -175,14 +176,14 @@ class TripInformationParser
         return $dutyType === DutyEventType::GeneralDuty ? ScheduleEventType::Flight : ScheduleEventType::Duty;
     }
 
-    private function parseDateRangeDetailBlock(array $block, array $monthYears, int $defaultYear): ?array
+    private function parseDateRangeDetailBlock(array $block, array $monthYears, CarbonImmutable $rosterDate): ?array
     {
         if (! preg_match('/^('.self::MONTH_ABBREVIATION_PATTERN.'\s+\d{1,2}\s+\d{2}:\d{2})\s+-\s+('.self::MONTH_ABBREVIATION_PATTERN.'\s+\d{1,2}\s+\d{2}:\d{2})$/', $block[0], $matches)) {
             return null;
         }
 
-        $start = $this->extractRosterDate($matches[1], $monthYears, $defaultYear);
-        $end = $this->extractRosterDate($matches[2], $monthYears, $defaultYear);
+        $start = $this->extractRosterDate($matches[1], $monthYears, $rosterDate);
+        $end = $this->extractRosterDate($matches[2], $monthYears, $rosterDate);
 
         if ($end->lessThanOrEqualTo($start)) {
             $end->addYear();
@@ -337,11 +338,11 @@ class TripInformationParser
         );
     }
 
-    private function extractRosterDate(string $value, array $monthYears, int $defaultYear): Carbon
+    private function extractRosterDate(string $value, array $monthYears, CarbonImmutable $rosterDate): Carbon
     {
         preg_match('/^('.self::MONTH_ABBREVIATION_PATTERN.')\s+(\d{1,2})\s+(\d{2}:\d{2})$/', $value, $matches);
 
-        $year = $this->sections->resolveYear($matches[1], (int) $matches[2], $monthYears, $defaultYear);
+        $year = $this->sections->resolveYear($matches[1], (int) $matches[2], $monthYears, $rosterDate);
 
         return Carbon::createFromFormat('Y M j H:i', "{$year} {$matches[1]} {$matches[2]} {$matches[3]}");
     }

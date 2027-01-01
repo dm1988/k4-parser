@@ -521,6 +521,9 @@ TEXT;
     #[TestWith(['2026-12-28', '', 'Jul 5 08:10 - Jul 5 19:45', '2026-07-05T08:10', '2026-07-05T19:45'])]
     #[TestWith(['2028-06-01', 'December 2026', 'Jan 1 08:10 - Jan 1 19:45', '2027-01-01T08:10', '2027-01-01T19:45'])]
     #[TestWith(['2026-12-28', 'January 2026', 'Jan 1 08:10 - Jan 1 19:45', '2026-01-01T08:10', '2026-01-01T19:45'])]
+    #[TestWith(['2028-06-01', 'Date:12Jul2026 Trip ID:15463', 'Aug 3 03:10 - Aug 3 13:25', '2026-08-03T03:10', '2026-08-03T13:25'])]
+    #[TestWith(['2028-06-01', 'Date:28Dec2026 Trip ID:15463', 'Dec 31 23:45 - Jan 1 01:00', '2026-12-31T23:45', '2027-01-01T01:00'])]
+    #[TestWith(['2028-06-01', 'Date:02Jan2027 Trip ID:15463', 'Dec 30 23:00 - Dec 31 09:00', '2026-12-30T23:00', '2026-12-31T09:00'])]
     public function test_a_date_without_a_year_takes_the_year_nearest_the_roster(string $today, string $heading, string $period, string $start, string $end): void
     {
         $this->travelTo($today);
